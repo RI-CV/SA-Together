@@ -1,735 +1,576 @@
-# Arquitectura de SA:COOP — Documentación técnica completa
+# Arquitectura de SA:Together
+
+Este documento describe cómo está construido SA:Together 1.0 (protocolo 67): los programas que lo forman, cómo se
+comunican, quién decide qué en el mundo compartido y dónde está cada cosa en `src/`. Está pensado para quien va a
+modificar el código. Lo que el mod hace para el jugador está en el [README](../README.md) y en [FORK.md](FORK.md).
+
+Los nombres de archivos, mensajes y constantes que se citan aquí existen en el código; si algo de este documento no
+coincide con el código, el código manda.
 
 ## Índice
 
-1. [Resumen general del proyecto](#1-resumen-general-del-proyecto)
-2. [Estructura del repositorio](#2-estructura-del-repositorio)
-3. [Proceso de compilación y dependencias](#3-proceso-de-compilación-y-dependencias)
-4. [Arquitectura de red](#4-arquitectura-de-red)
-5. [Arquitectura del cliente (sa_coop)](#5-arquitectura-del-cliente-sa_coop)
-6. [Arquitectura del servidor (sa_coop_server)](#6-arquitectura-del-servidor-sa_coop_server)
-7. [Protocolo de red y paquetes](#7-protocolo-de-red-y-paquetes)
-8. [Sistema de sincronización](#8-sistema-de-sincronización)
-9. [Sistema de hooks e ingeniería inversa del motor de GTA SA](#9-sistema-de-hooks-e-ingeniería-inversa-del-motor-de-gta-sa)
-10. [Sistema de comandos de script (SCM / Opcodes)](#10-sistema-de-comandos-de-script-scm--opcodes)
-11. [Historia y misiones](#11-historia-y-misiones)
-12. [SDK / API de plugins](#12-sdk--api-de-plugins)
-13. [GUI y renderizado](#13-gui-y-renderizado)
-14. [Archivo de configuración](#14-archivo-de-configuración)
-15. [Anexo: Tabla completa de paquetes](#15-anexo-tabla-completa-de-paquetes)
-16. [Anexo: Tabla completa de hooks](#16-anexo-tabla-completa-de-hooks)
+1. [Resumen](#1-resumen)
+2. [Programas y estructura del código](#2-programas-y-estructura-del-código)
+3. [Compilación](#3-compilación)
+4. [Red](#4-red)
+5. [Protocolo](#5-protocolo)
+6. [Servidor](#6-servidor)
+7. [Cliente](#7-cliente)
+8. [Modelo de autoridad y sincronización](#8-modelo-de-autoridad-y-sincronización)
+9. [Historia, mundo y progreso](#9-historia-mundo-y-progreso)
+10. [Acceso al motor](#10-acceso-al-motor)
+11. [Interfaz](#11-interfaz)
+12. [Chat de voz](#12-chat-de-voz)
+13. [Mods de los jugadores](#13-mods-de-los-jugadores)
+14. [Configuración y archivos](#14-configuración-y-archivos)
+15. [Diagnóstico](#15-diagnóstico)
+16. [Límites de la arquitectura](#16-límites-de-la-arquitectura)
 
 ---
 
-## 1. Resumen general del proyecto
-
-**SA:COOP** (*San Andreas Cooperative*) es un mod multijugador cooperativo para **Grand Theft Auto: San Andreas (1.0 US)** que permite a varios jugadores jugar juntos en un mundo compartido:
-
-- **Completar misiones de la historia** en modo cooperativo (incluyendo los scripts originales `main.scm`).
-- **Sincronizar NPCs (peatones), vehículos, proyectiles y pickups** entre todos los jugadores.
-- **Utilizar el chat de voz** (Opus + PortAudio + sonido 3D a través de DirectSound / OpenAL / XAudio2).
-- **Ampliar la funcionalidad del servidor mediante plugins C/C++** (SDK).
-- **Conectar mediante IP directa o a través de la lista maestra de servidores** (Master Server List).
-
-### Características clave
+## 1. Resumen
 
 | Parámetro | Valor |
 |---|---|
-| Versión objetivo del juego | GTA: San Andreas 1.0 US (`gta_sa.exe`) |
-| Lenguaje de desarrollo | C++17 |
-| Arquitectura objetivo | Win32 (x86) para el cliente; Win32 / Linux (x86/x64) para el servidor |
-| Biblioteca de red | RakNet (UDP, protocolo confiable) |
-| Framework de enganche (hooking) | Plugin-SDK + Injector |
-| Códec de voz | Opus 48 kHz + PortAudio + sonido posicional 3D |
-| Interfaz de usuario | Dear ImGui + DirectX 9 |
-| Formato del cliente | Biblioteca ASI (`sa_coop.asi`) cargada mediante ASI Loader |
-| Formato del servidor | Aplicación de consola (`sa_coop_server.exe` / binario de Linux) |
+| Juego | GTA San Andreas 1.0 US (`gta_sa.exe`, se comprueba la firma en `0x82457C`) |
+| Lenguaje | C++ (llvm-mingw, i686) y Python para las herramientas |
+| Plataforma | Windows de 32 bits: cliente, servidor y cargador |
+| Transporte | [ENet](http://enet.bespin.org) sobre UDP, 4 canales |
+| Hooks | [MinHook](https://github.com/TsudaKageyu/minhook) y redirección de llamadas `call rel32` |
+| Interfaz | Renderizador 2D propio sobre `IDirect3DDevice9`, con fuentes rasterizadas por GDI |
+| Voz | WinMM, 16 kHz mono, IMA ADPCM |
+| Jugadores | 2 a 4 (`proto::kMaxPlayers = 4`) |
+| Puerto por defecto | 7788/UDP (`kDefaultPort`) |
+| Versión del protocolo | `kProtocolVersion` en `src/common/config/version/Version.h` |
+
+La idea central: **el juego del host es el dueño de la historia**. Su partida guardada es el mundo de todos, y solo
+en su juego corren las misiones de `main.scm`. El servidor no ejecuta GTA: acepta conexiones, guarda la partida del
+host y los perfiles de los compañeros, y retransmite los mensajes de juego sin leerlos. Cada juego simula lo que le
+pertenece (su jugador, los peatones y vehículos que creó) y muestra copias, llamadas *espejos*, de lo que pertenece a
+los demás.
 
 ---
 
-## 2. Estructura del repositorio
+## 2. Programas y estructura del código
 
-```
-sa-coop/
-├── sa_coop.sln                  # Solución de Visual Studio
-├── project.lua                  # Script de generación de proyecto Premake5
-├── LICENSE
-├── README.md
-│
-├── client/                      # Código fuente del cliente (sa_coop.asi)
-│   ├── src/
-│   │   ├── main.cpp             # Punto de entrada DLLMain, inicialización de hooks y del hilo principal
-│   │   ├── CCore.h / .cpp       # Núcleo del cliente: ciclo de actualización, renderizado, conexión
-│   │   ├── CNetwork.h / .cpp    # Capa de red del cliente (RakPeerInterface, envío/recepción de paquetes)
-│   │   ├── CNetworkPlayer.h / .cpp     # Representación de un jugador remoto en el mundo del juego
-│   │   ├── CNetworkPed.h / .cpp        # Representación de un NPC remoto
-│   │   ├── CNetworkVehicle.h / .cpp    # Representación de un vehículo remoto
-│   │   ├── CPlayerManager.h / .cpp     # Almacenamiento y gestión de jugadores remotos
-│   │   ├── CPedManager.h / .cpp        # Almacenamiento y gestión de NPCs sincronizados
-│   │   ├── CVehicleManager.h / .cpp    # Almacenamiento y gestión de vehículos sincronizados
-│   │   ├── CLocalPlayer.h / .cpp       # Lógica del jugador local, detección de cambios
-│   │   ├── CPad.h / .cpp               # Emulación de controles (teclas/gamepad) para jugadores remotos
-│   │   ├── CChat.h / .cpp              # Chat dentro del juego (ImGui) y registro de mensajes
-│   │   ├── CMenu.h / .cpp              # Menú principal / navegador de servidores / ajustes (ImGui)
-│   │   ├── CNametag.h / .cpp           # Renderizado de nombres y barras de vida/blindaje sobre los jugadores
-│   │   ├── CNetStats.h / .cpp          # Estadísticas de red (ping, pérdida de paquetes, tráfico)
-│   │   ├── CVoiceChat.h / .cpp         # Captura de micrófono, codificación Opus, reproducción 3D
-│   │   ├── CMasterServer.h / .cpp      # Consulta HTTP a la lista maestra de servidores
-│   │   ├── CConfig.h / .cpp            # Lectura/escritura de sa_coop.ini (inih / mINI)
-│   │   ├── CScriptCommands.h / .cpp    # Invocación de opcodes de GTA SA desde C++
-│   │   ├── CMissionManager.h / .cpp    # Gestión de misiones cooperativas y estados de script
-│   │   ├── CDebug.h / .cpp             # Herramientas de depuración en pantalla
-│   │   ├── Hooks/                      # Módulos de intercepción de funciones del motor
-│   │   │   ├── HookManager.h / .cpp    # Instalación centralizada de todos los hooks
-│   │   │   ├── PedHooks.h / .cpp       # Hooks de creación/eliminación/daño/tareas de peatones
-│   │   │   ├── VehicleHooks.h / .cpp   # Hooks de vehículos (entrada/salida, explosión, daño)
-│   │   │   ├── PlayerHooks.h / .cpp    # Hooks del jugador local (aparecer, morir, armas)
-│   │   │   ├── ScriptHooks.h / .cpp    # Hooks de CRunningScript (opcodes, inicio de misiones)
-│   │   │   ├── WorldHooks.h / .cpp     # Hooks del mundo (clima, hora, tráfico, disparos, explosiones)
-│   │   │   ├── AudioHooks.h / .cpp     # Hooks de audio y sonido 3D
-│   │   │   └── RenderHooks.h / .cpp    # Hooks de DirectX 9 (EndScene, Reset) y WndProc
-│   │   └── Utils/                      # Utilidades auxiliares
-│   │       ├── Math.h / .cpp           # Cuaterniones, matrices, interpolación (Lerp/Slerp)
-│   │       ├── Memory.h / .cpp         # Parches de memoria, llamadas a funciones del juego
-│   │       └── CrashHandler.h / .cpp   # Manejador SEH de excepciones y volcados de fallos (crash dumps)
-│
-├── server/                      # Código fuente del servidor (sa_coop_server)
-│   ├── src/
-│   │   ├── main.cpp             # Punto de entrada, bucle principal de actualización (tick loop)
-│   │   ├── CServer.h / .cpp     # Núcleo del servidor: red, ticks, broadcast, transmisión de mundo (streaming)
-│   │   ├── CPlayer.h / .cpp     # Datos del jugador conectado en el servidor
-│   │   ├── CPed.h / .cpp        # Estado del NPC en el servidor y propietario de sincronización (syncer)
-│   │   ├── CVehicle.h / .cpp    # Estado del vehículo en el servidor y propietario de sincronización (syncer)
-│   │   ├── CConfig.h / .cpp     # Configuración del servidor (server.ini)
-│   │   ├── CConsole.h / .cpp    # Entrada/salida de consola, comandos del administrador
-│   │   ├── CMasterAnnouncer.h / .cpp   # Envío de latidos (heartbeat) al servidor maestro
-│   │   └── CPluginManager.h / .cpp     # Carga y gestión de plugins (.dll / .so)
-│
-├── shared/                      # Código y definiciones compartidas entre cliente y servidor
-│   ├── Packets.h                # Enumeración de IDs de paquetes (PacketID) y estructuras de datos
-│   ├── CBitStream.h             # Envoltorio sobre RakNet::BitStream con tipos comprimidos
-│   ├── Limits.h                 # Constantes de límites (MAX_PLAYERS, MAX_PEDS, MAX_VEHICLES, etc.)
-│   ├── MathTypes.h              # CVector, CQuaternion, CMatrix (independientes del SDK de GTA)
-│   └── Version.h                # Versión del protocolo y compatibilidad
-│
-├── sdk/                         # SDK para desarrolladores de plugins del servidor
-│   ├── sacoopsdk.h              # Funciones API exportadas y callbacks de eventos
-│   └── plugin_example/          # Ejemplo de plugin
-│
-└── vendor/                      # Dependencias de terceros
-    ├── raknet/                  # RakNet 4.x
-    ├── plugin-sdk/              # DK22Pac Plugin-SDK para GTA SA
-    ├── imgui/                   # Dear ImGui
-    ├── opus/                    # libopus
-    ├── portaudio/               # PortAudio
-    └── ini/                     # Analizador sintáctico de INI
-```
+El repositorio produce tres programas:
 
----
-
-## 3. Proceso de compilación y dependencias
-
-### Árbol de dependencias
-
-```
-sa_coop.asi (Cliente, Win32 x86)
- ├── Plugin-SDK (estructuras de clases de GTA SA 1.0 US, Injector)
- ├── RakNet (pila de red UDP)
- ├── Dear ImGui (backend DX9 + Win32)
- ├── libopus (compresión de audio de voz)
- ├── PortAudio (captura de audio desde el micrófono)
- └── DirectX 9 SDK (d3d9.lib, d3dx9.lib, dsound.lib)
-
-sa_coop_server (Servidor, Win32 x86/x64 | Linux x86/x64)
- ├── RakNet (pila de red UDP)
- └── Biblioteca estándar de C++17 (std::filesystem, std::thread, dlopen/LoadLibrary)
-```
-
-### Generación del proyecto mediante Premake5
-
-```bash
-# Generar solución para Visual Studio 2022
-premake5 vs2022
-
-# Generar Makefiles para Linux (solo servidor)
-premake5 gmake2
-```
-
-Variables de entorno necesarias para compilar el cliente:
-- `PLUGIN_SDK_DIR` — ruta a la raíz del `plugin-sdk` compilado.
-- `DIRECTX9_SDK_DIR` — ruta al Microsoft DirectX SDK (June 2010).
-
----
-
-## 4. Arquitectura de red
-
-### Topología y modelo de autoridad
-
-SA:COOP utiliza una arquitectura **Cliente-Servidor con autoridad distribuida sobre las entidades** (*Distributed Entity Ownership / Syncer Model*):
-
-```
-                    ┌─────────────────────────┐
-                    │     sa_coop_server      │
-                    │  (Retransmisor y árbitro│
-                    │   de estado del mundo)  │
-                    └────┬───────┬───────┬────┘
-                         │       │       │
-            UDP / RakNet │       │       │ UDP / RakNet
-                         ▼       ▼       ▼
-                    ┌────────┐┌────────┐┌────────┐
-                    │Cliente1││Cliente2││Cliente3│
-                    │ (Host) ││        ││        │
-                    └────────┘└────────┘└────────┘
-```
-
-#### Principios fundamentales del modelo:
-
-1. **El servidor no ejecuta una instancia de GTA SA.** El servidor es un proceso ligero que mantiene el estado abstracto del mundo (coordenadas, vida, propietario de cada entidad, estado de las misiones), valida los paquetes y los retransmite a los demás clientes según la distancia (streaming).
-2. **Jugador anfitrión (Host / Líder de misión):** El primer jugador conectado (o el designado explícitamente) es el encargado de iniciar las misiones de la historia y sincronizar los scripts globales.
-3. **Propietario de entidad (Syncer):**
-   - Cada jugador es siempre el único responsable (syncer) de su propio personaje (`CLocalPlayer`).
-   - Para cada NPC (`CPed`) y vehículo (`CVehicle`), el servidor asigna un **único syncer** (normalmente el jugador que creó la entidad o el jugador más cercano).
-   - Solo el syncer envía actualizaciones de posición, velocidad y estado de esa entidad; los demás clientes reciben estos datos y los aplican mediante interpolación.
-   - Si el syncer se aleja más allá del radio de streaming o se desconecta, el servidor **reasigna automáticamente** un nuevo syncer entre los jugadores cercanos (`ID_ENTITY_SET_SYNCER`).
-
-### Frecuencia de actualización (Tick Rates)
-
-| Flujo de datos | Frecuencia (Hz) | Intervalo (ms) | Canal RakNet | Confiabilidad |
-|---|---|---|---|---|
-| Sincronización a pie (`PLAYER_ONFOOT`) | 30 Hz | ~33 ms | Canal 0 | `UNRELIABLE_SEQUENCED` |
-| Sincronización en vehículo (`PLAYER_INCAR`) | 30 Hz | ~33 ms | Canal 0 | `UNRELIABLE_SEQUENCED` |
-| Sincronización de NPC (`PED_SYNC`) | 20 Hz | 50 ms | Canal 1 | `UNRELIABLE_SEQUENCED` |
-| Sincronización de vehículo vacío (`VEHICLE_SYNC`) | 20 Hz | 50 ms | Canal 1 | `UNRELIABLE_SEQUENCED` |
-| Disparos y proyectiles (`BULLET_SYNC`) | Por evento | 0 ms | Canal 2 | `RELIABLE_ORDERED` |
-| Eventos de mundo, misiones, chat | Por evento | 0 ms | Canal 3 | `RELIABLE_ORDERED` |
-| Datos de voz (`VOICE_DATA`) | 50 Hz (trama de 20 ms) | 20 ms | Canal 4 | `UNRELIABLE_SEQUENCED` |
-
----
-
-## 5. Arquitectura del cliente (`sa_coop`)
-
-### Ciclo de vida de `sa_coop.asi`
-
-```
-[Inicio de gta_sa.exe]
-        │
-        ▼
-   DllMain(DLL_PROCESS_ATTACH)
-        │  ├─ Instalación de CrashHandler (SetUnhandledExceptionFilter)
-        │  ├─ Lectura de sa_coop.ini (CConfig)
-        │  └─ Instalación de parches básicos e inicio de HookManager
-        ▼
-[Carga del motor de GTA SA (RwEngineInit / CGame::Initialise)]
-        │
-        ├─ Desactivación de peatones/tráfico aleatorios (opcionalmente gestionados por el host)
-        ├─ Parcheo de límites de pools (PedPool, VehiclePool, BuildingPool)
-        ├─ Bloqueo de pausa al perder el foco de la ventana (Alt-Tab)
-        └─ Inicialización de DirectX 9 -> RenderHooks::OnDeviceInit() -> ImGui::CreateContext()
-        │
-        ▼
-[Bucle principal del juego (CGame::Process -> Hook: CCore::Process)]
-        │
-        ├─ 1. CNetwork::Process()          -> Lectura de paquetes entrantes de RakNet
-        ├─ 2. CMissionManager::Process()   -> Sincronización de misiones y scripts
-        ├─ 3. CLocalPlayer::Process()      -> Recopilación y envío del estado del jugador local
-        ├─ 4. CPlayerManager::Process()    -> Interpolación y actualización de jugadores remotos
-        ├─ 5. CPedManager::Process()       -> Actualización/envío de NPCs sincronizados
-        ├─ 6. CVehicleManager::Process()   -> Actualización/envío de vehículos sincronizados
-        └─ 7. CVoiceChat::Process()        -> Procesamiento de flujos de audio
-        │
-        ▼
-[Renderizado de fotograma (IDirect3DDevice9::EndScene -> Hook: RenderHooks::OnEndScene)]
-        │
-        ├─ CNametag::Render()   -> Nombres y barras de vida sobre las cabezas (WorldToScreen)
-        ├─ CChat::Render()      -> Ventana de chat
-        ├─ CNetStats::Render()  -> Superposición de estadísticas de red (F5)
-        └─ CMenu::Render()      -> Menú principal / lista de servidores (ESC / F9)
-```
-
-### Componentes clave del cliente
-
-#### 5.1 `CCore`
-Clase singleton central que coordina todos los subsistemas del cliente. Mantiene el estado actual de la conexión (`DISCONNECTED`, `CONNECTING`, `CONNECTED`, `IN_GAME`), gestiona la transición desde el menú principal al mundo multijugador y controla la limpieza de entidades al desconectarse.
-
-#### 5.2 `CNetwork`
-Encapsula `RakNet::RakPeerInterface`.
-- Administra el hilo o sondeo sin bloqueo (`Receive()`) en cada fotograma.
-- Serializa las estructuras de paquetes en `CBitStream` utilizando compresión de vectores (`WriteNormVector`) y cuantificación de ángulos para ahorrar ancho de banda.
-- Maneja los eventos del sistema de RakNet: `ID_CONNECTION_REQUEST_ACCEPTED`, `ID_CONNECTION_ATTEMPT_FAILED`, `ID_DISCONNECTION_NOTIFICATION`, `ID_CONNECTION_LOST`.
-
-#### 5.3 `CLocalPlayer`
-Supervisa al jugador controlado por el usuario (`FindPlayerPed()`):
-- Compara el estado actual con el último estado enviado (posición, rotación, velocidad, salud, chaleco, arma en mano, teclas presionadas `CPad`, estado de apuntado).
-- Determina si el jugador está a pie o dentro de un vehículo (`bInVehicle`), eligiendo el tipo de paquete adecuado (`ID_PLAYER_ONFOOT` o `ID_PLAYER_INCAR`).
-- Realiza un seguimiento de los cambios de estado importantes (muerte, reaparición, cambio de arma, entrada/salida de un vehículo) y envía paquetes confiables de eventos.
-
-#### 5.4 `CNetworkPlayer`
-Representa a otro jugador conectado en el mundo de GTA SA:
-- Crea un objeto `CPlayerPed` en la memoria del juego a través de las funciones internas del motor (`CPlayerPed::SetupPlayerPed`), asignándole un índice libre en `CWorld::Players[]` (o utilizando un `CCivilianPed` especial con IA desactivada).
-- **Emulación de entrada (`CPad`):** Para que las animaciones de correr, saltar, apuntar y disparar se reproduzcan de forma natural mediante el motor de GTA SA, los estados de las teclas recibidos del jugador remoto se escriben en su propia estructura `CPad` antes de llamar a `CPed::ProcessControl()`, restaurándose después.
-- **Interpolación:** La posición y los ángulos de rotación se suavizan mediante interpolación lineal (`Lerp`) y esférica (`Slerp`) entre la última posición recibida y la posición objetivo, compensando los saltos de red (jitter).
-
-#### 5.5 `CNetworkPed` y `CPedManager`
-Gestionan todos los NPCs sincronizados en el mundo:
-- Cada NPC sincronizado tiene un identificador de red único de 16 bits (`NetworkID`, de `0` a `65534`).
-- Si el cliente local es el **syncer** de un NPC, lee sus coordenadas, velocidad, salud, arma y tarea actual (`CTask`) y los envía al servidor.
-- Si el cliente local **no es el syncer**, desactiva la IA estándar de generación de decisiones del NPC para evitar conflictos con las coordenadas entrantes, aplicando las posiciones recibidas y reproduciendo sus animaciones y disparos.
-
-#### 5.6 `CNetworkVehicle` y `CVehicleManager`
-Gestionan todos los vehículos sincronizados:
-- Cada vehículo tiene un `NetworkID` único de 16 bits.
-- Sincroniza: posición, matriz de rotación (comprimida en un cuaternión), vector de velocidad lineal, velocidad angular, salud del motor (`fHealth`), estado de deformación de paneles y puertas (`CDamageManager`), estado de las sirenas, luces, tren de aterrizaje (aviones), torreta (tanques/camiones de bomberos) y color.
-- Si un jugador remoto conduce el vehículo, la física se calcula en el lado del conductor y los demás clientes aplican la posición y el ángulo de giro de las ruedas (`m_fSteerAngle`).
-
----
-
-## 6. Arquitectura del servidor (`sa_coop_server`)
-
-### Estructura interna del servidor
-
-```
-┌────────────────────────────────────────────────────────────────┐
-│                       sa_coop_server                           │
-│                                                                │
-│  ┌──────────────┐   ┌──────────────┐   ┌────────────────────┐  │
-│  │   RakNet     │   │ CPluginMgr   │   │  CMasterAnnouncer  │  │
-│  │  (UDP Socket)│   │ (SDK Events) │   │  (HTTP Heartbeat)  │  │
-│  └──────┬───────┘   └──────▲───────┘   └─────────▲──────────┘  │
-│         │                  │                     │             │
-│         ▼                  │                     │             │
-│  ┌──────────────────────────────────────────────────────────┐  │
-│  │                     CServer (Core)                       │  │
-│  │                                                          │  │
-│  │  ┌────────────────┐ ┌────────────────┐ ┌──────────────┐  │  │
-│  │  │  Players Pool  │ │   Peds Pool    │ │Vehicles Pool │  │  │
-│  │  │  [0..MAX_PL]   │ │  [0..MAX_PEDS] │ │ [0..MAX_VEH] │  │  │
-│  │  └────────────────┘ └────────────────┘ └──────────────┘  │  │
-│  │                                                          │  │
-│  │  ┌────────────────────────────────────────────────────┐  │  │
-│  │  │        Streaming & Syncer Assignment Engine        │  │  │
-│  │  └────────────────────────────────────────────────────┘  │  │
-│  └──────────────────────────────────────────────────────────┘  │
-└────────────────────────────────────────────────────────────────┘
-```
-
-### Bucle principal del servidor (`CServer::Process`)
-
-El servidor funciona con un intervalo de tick configurable (por defecto `5 ms`, es decir, hasta `200` iteraciones por segundo):
-
-1. **Recepción de paquetes de red:** Lee todos los paquetes acumulados en la cola de `RakPeerInterface`.
-2. **Validación y procesamiento de paquetes:** Comprueba la validez del remitente, actualiza las estructuras internas (`CPlayer`, `CPed`, `CVehicle`), dispara los callbacks correspondientes en los plugins y reenvía los datos a los destinatarios.
-3. **Actualización de streaming y asignación de syncers (cada 250 ms):**
-   - Para cada entidad (`CPed`, `CVehicle`), calcula la distancia a todos los jugadores conectados.
-   - Si el syncer actual está desconectado o se encuentra fuera del radio de streaming (`STREAM_DISTANCE`, por defecto `300.0` unidades), busca el jugador más cercano dentro del radio y le envía `ID_ENTITY_SET_SYNCER`.
-   - Si una entidad no tiene ningún jugador cerca, pasa al estado *unstreamed* (suspendida) hasta que alguien se acerque.
-4. **Anuncio al servidor maestro (cada 30 segundos):** Envía información actualizada (nombre del servidor, número de jugadores, mapa/modo, puerto) al Master Server.
-5. **Procesamiento de comandos de consola:** Lee la entrada estándar (`stdin`) de forma asíncrona sin bloquear el hilo de red.
-
----
-
-## 7. Protocolo de red y paquetes
-
-Todos los paquetes comienzan con un byte `PacketID` (después de `ID_USER_PACKET_ENUM` de RakNet). Para reducir el consumo de tráfico, se emplean tipos comprimidos en `CBitStream`:
-- **Cuaterniones de rotación:** Se comprimen a 4-6 bytes (`WriteNormQuat`) en lugar de 36 bytes de una matriz de rotación completa `3x3`.
-- **Vectores de velocidad:** Se escriben como enteros con signo de 16 bits escalados (`int16_t`, rango `[-32.768, +32.767]`).
-- **Salud y blindaje:** Se comprimen en `uint8_t` (0–255) o `uint16_t` (para vehículos, donde la salud máxima es `1000.0`).
-
-### Estructuras principales de paquetes
-
-#### `ID_PLAYER_JOIN_DATA` (Cliente -> Servidor)
-Se envía inmediatamente después de establecer la conexión RakNet:
-```cpp
-struct PlayerJoinData {
-    uint32_t protocolVersion;   // Versión del protocolo para comprobar compatibilidad
-    char     nickname[24];      // Nombre del jugador
-    uint32_t serialHash;        // Identificador único del cliente
-};
-```
-
-#### `ID_PLAYER_ONFOOT` (Cliente <-> Servidor)
-Se envía cuando el jugador está a pie (30 Hz):
-```cpp
-struct OnFootSyncData {
-    uint16_t playerId;          // Rellenado por el servidor al retransmitir
-    uint16_t keys;              // Máscara de bits de teclas presionadas (CPad)
-    CVector  position;          // Coordenadas X, Y, Z (12 bytes)
-    float    rotationZ;         // Ángulo de giro (heading) en radianes
-    int16_t  velocity[3];       // Vector de velocidad comprimido (6 bytes)
-    uint8_t  health;            // Salud (0-200)
-    uint8_t  armor;             // Blindaje (0-200)
-    uint8_t  currentWeapon;     // ID del arma activa (0-46)
-    uint16_t ammo;              // Munición en el cargador
-    uint8_t  specialAction;     // Acción especial (jetpack, agachado, saltando, etc.)
-    // Si el jugador está apuntando:
-    bool     isAiming;
-    CVector  aimTarget;         // Punto al que apunta la cámara/arma
-    CVector  cameraPos;         // Posición de la cámara (para calcular el vector de disparo)
-};
-```
-
-#### `ID_PLAYER_INCAR` (Cliente <-> Servidor)
-Se envía cuando el jugador conduce un vehículo (30 Hz):
-```cpp
-struct InCarSyncData {
-    uint16_t playerId;
-    uint16_t vehicleNetId;      // ID de red del vehículo
-    uint16_t keys;              // Teclas de conducción (acelerador, freno, dirección, bocina)
-    CVector  position;          // Coordenadas X, Y, Z
-    int16_t  quat[4];           // Cuaternión de rotación comprimido (8 bytes)
-    int16_t  velocity[3];       // Velocidad lineal
-    int16_t  turnSpeed[3];      // Velocidad angular
-    uint16_t vehicleHealth;     // Salud del vehículo (0-1000)
-    uint8_t  playerHealth;      // Salud del conductor
-    uint8_t  playerArmor;       // Blindaje del conductor
-    uint8_t  currentWeapon;     // Arma para Drive-By
-    bool     sirenState;        // Sirena encendida/apagada
-    float    landingGear;       // Posición del tren de aterrizaje / hidráulica
-};
-```
-
-#### `ID_BULLET_SYNC` (Cliente <-> Servidor)
-Se envía en el momento del disparo (`RELIABLE_ORDERED`):
-```cpp
-struct BulletSyncData {
-    uint16_t shooterId;         // ID del tirador (jugador o NPC)
-    bool     isPedShooter;      // true si disparó un NPC, false si fue un jugador
-    uint8_t  weaponId;          // Tipo de arma
-    uint8_t  hitType;           // 0 = aire, 1 = jugador, 2 = vehículo, 3 = NPC, 4 = objeto
-    uint16_t hitEntityId;       // ID de red del objetivo impactado
-    CVector  origin;            // Punto de salida de la bala
-    CVector  target;            // Punto de impacto
-    CVector  centerOfHit;       // Desplazamiento relativo al centro de la entidad impactada
-};
-```
-
----
-
-## 8. Sistema de sincronización
-
-### 8.1 Sincronización de NPCs (Peatones)
-
-Uno de los aspectos más complejos de los mods cooperativos de GTA SA es la sincronización de NPCs de misiones y peatones ambientales:
-
-1. **Creación de un NPC:**
-   - Cuando el script de una misión o el generador ambiental del jugador anfitrión crea un `CPed` (a través del opcode `009A: create_char` o mediante `CPopulation::AddPed`), el hook `PedHooks::OnPedCreate` intercepta el evento.
-   - Si el NPC no fue creado por un paquete de red entrante, el cliente asigna un ID temporal y envía `ID_PED_CREATE` al servidor con los parámetros: modelo (`modelId`), tipo de peatón (`pedType`), coordenadas, rotación y misión asociada.
-   - El servidor asigna un `NetworkID` permanente, nombra al creador como syncer y envía `ID_PED_CREATE` a todos los demás clientes.
-   - Los demás clientes crean el mismo NPC localmente y vinculan su puntero `CPed*` con el `NetworkID` recibido.
-
-2. **Sincronización de estado y tareas (`PED_SYNC`):**
-   - El syncer envía periódicamente la posición, rotación, velocidad, salud y estado de combate del NPC.
-   - **Importante:** En los clientes que no son syncers, se intercepta `CPedIntelligence::Process()` para evitar que la IA local envíe al NPC en una dirección distinta a la del syncer.
-
-3. **Daño y muerte:**
-   - Cuando un jugador dispara a un NPC o lo atropella, se envía `ID_PED_DAMAGE` / `ID_PED_DEATH` con el ID del atacante y el arma utilizada. Esto garantiza que los contadores de muertes requeridos por los scripts de las misiones (por ejemplo, *"Elimina a todos los miembros de la banda"*) se actualicen correctamente en todos los clientes.
-
-### 8.2 Sincronización de vehículos
-
-- **Creación:** Interceptada mediante `VehicleHooks::OnVehicleCreate` (opcode `00A5: create_car` o aparición en tráfico). Se transmite el `modelId`, coordenadas, rotación, colores primario/secundario y modificaciones (tuning).
-- **Entrada y salida:**
-  - Al comenzar la animación de entrada (`CTaskComplexEnterCarAsDriver` / `AsPassenger`), el cliente envía `ID_VEHICLE_ENTER` indicando el asiento (`seatId`: `0` = conductor, `1..3` = pasajeros).
-  - Si un jugador ocupa el asiento del conductor (`seatId == 0`), el servidor lo convierte automáticamente en el **nuevo syncer** de ese vehículo.
-  - Los pasajeros ven el movimiento del vehículo calculado por el conductor y pueden disparar por la ventana (Drive-By).
-- **Daño de componentes:** Los cambios en `CDamageManager` (puertas arrancadas, neumáticos pinchados, capó abierto, luces rotas) se comparan mediante una máscara de bits y se sincronizan en cuanto cambian.
-
-### 8.3 Interpolación y predicción de movimiento
-
-Para evitar el movimiento entrecortado (teletransporte) con un ping de 50–150 ms:
-
-$$\vec{P}_{\text{render}}(t) = \vec{P}_{\text{prev}} + (\vec{P}_{\text{target}} - \vec{P}_{\text{prev}}) \cdot \alpha + \vec{V}_{\text{target}} \cdot \Delta t$$
-
-donde:
-- $\alpha = \min\left(1.0,\ \frac{t - t_{\text{recv}}}{T_{\text{interp}}}\right)$ es el factor de interpolación ($T_{\text{interp}} \approx 65\text{ ms}$).
-- $\vec{V}_{\text{target}} \cdot \Delta t$ es la extrapolación lineal basada en el vector de velocidad recibido, que compensa el retraso de red.
-- Si la distancia $|\vec{P}_{\text{current}} - \vec{P}_{\text{target}}| > 10.0\text{ m}$ (por ejemplo, tras un teletransporte de misión o un interior), la posición se aplica instantáneamente sin interpolación.
-
----
-
-## 9. Sistema de hooks e ingeniería inversa del motor de GTA SA
-
-El proyecto utiliza la biblioteca **Injector** (parte de Plugin-SDK) para redirigir llamadas (`MakeCALL`, `MakeJMP`) y aplicar parches de bytes en la memoria de `gta_sa.exe` (versión 1.0 US).
-
-### Parches críticos del motor para el modo multijugador
-
-| Dirección (1.0 US) | Descripción del parche | Motivo |
+| Programa | Origen | Qué es |
 |---|---|---|
-| `0x53E981` | Desactivación de pausa al perder el foco (`Alt-Tab`) | El juego debe seguir procesando paquetes de red aunque la ventana esté en segundo plano |
-| `0x53BEE0` | Redirección del bucle principal (`CGame::Process`) | Punto de actualización de toda la lógica de red de `CCore::Process` |
-| `0x7F99B0` | Hook en `IDirect3DDevice9::EndScene` | Renderizado de la interfaz ImGui, chat y nombres de jugadores |
-| `0x7F9A90` | Hook en `IDirect3DDevice9::Reset` | Liberación y recreación de recursos de ImGui al cambiar resolución o Alt-Tab |
-| `0x614490` | Intercepción de `CPopulation::AddPed` | Control sobre la aparición de peatones ambientales para evitar duplicados |
-| `0x421440` | Intercepción de `CCarCtrl::GenerateOneRandomCar` | Control sobre la aparición de tráfico ambiental |
-| `0x469F00` | Intercepción de `CRunningScript::ProcessOneCommand` | Seguimiento y sincronización de comandos de script (opcodes) |
-| `0x4D3AA0` | Bloqueo de `CGameLogic::RestorePlayerStuffDuringResurrection` | Control personalizado de la reaparición tras morir o ser arrestado, evitando el reinicio del estado global |
-| `0x5684A0` | Parche en `CWorld::Players` | Ampliación de la lógica de procesamiento para soportar múltiples `CPlayerPed` simultáneos |
-| `0x736480` | Hook en `CBulletInfo::AddBullet` | Captura de trayectoria de balas e impactos para `ID_BULLET_SYNC` |
-| `0x737C80` | Hook en `CExplosion::AddExplosion` | Sincronización de explosiones entre jugadores |
+| `coop.asi` (`coop.dll` al compilar) | `src/client` | El cliente. Lo carga un cargador ASI dentro de `gta_sa.exe` |
+| `coop-server.exe` | `src/server` | El servidor. Lo lanza el juego del host al crear la partida |
+| `vorbisFile.dll` | `src/loader` | Cargador ASI mínimo para un juego sin cargador; reenvía las funciones reales a `vorbisHooked.dll` |
 
-### Gestión segura de `CPlayerPed` remotos
+El código sigue Feature-Sliced Design. Cada programa es una aplicación con las capas
+`app > pages > widgets > features > entities > shared`. Un archivo solo incluye capas inferiores, su propia porción
+(*slice*) o `src/common`. `tools/fsd_check.py` revisa estas reglas y la CI falla si se rompen.
 
-En el motor original de GTA SA, muchas funciones internas asumen que solo existe un jugador activo en `CWorld::Players[0]` (accedido mediante `FindPlayerPed()`). Cuando el motor actualiza un `CPlayerPed` remoto, podría leer por error las teclas del teclado local o cambiar la cámara hacia ese jugador.
+```
+src/
+├── common/                    código de los tres programas (solo se incluye a sí mismo)
+│   ├── api/protocol/          Protocol.h: canales, ids de mensaje, Hello y Welcome
+│   ├── api/net/               ENet: MTU, límites de paquetes, envío por canal
+│   ├── api/nat-traversal/     UPnP, STUN, códigos de invitación, canal de señalización
+│   ├── config/version/        nombre, versión, versión del protocolo, puerto, tamaño del exe
+│   └── lib/                   buffer (Writer/Reader), ini, log, util
+│
+├── server/
+│   ├── app/entry/             main.cpp: argumentos, server.ini, carpeta de datos
+│   ├── app/server/            Server: conexiones, jugadores, mundo, perfiles, comandos, retransmisión
+│   ├── features/internet/     UPnP, STUN, código de invitación, perforación de NAT
+│   └── shared/api/turn-relay/ cliente TURN para amigos detrás de cualquier NAT
+│
+├── loader/app/entry/          vorbisFile.dll
+│
+└── client/
+    ├── app/
+    │   ├── entry/             DllMain
+    │   ├── core/              Init, hooks de cuadro, módulos, teclas, chat, instantánea del mundo
+    │   ├── patches/           parches del motor para el modo cooperativo
+    │   ├── crash-handler/     crash.log y detector de bloqueos
+    │   └── diagnostics/       registro detallado del arranque (verbose_log)
+    ├── pages/                 ventanas: connect-menu (F9), players-menu (F2), skins-menu (F4),
+    │                          vehicles-menu (F5), anims-menu (U y rueda F10)
+    ├── widgets/               overlay (avisos y preguntas en pantalla), party (lista de jugadores)
+    ├── features/              una carpeta por función; la más grande es story/ (misiones, cinemáticas,
+    │                          carreras, billar, desafíos, trabajos secundarios...)
+    ├── entities/              session (flujo de la partida), player, vehicle, ped, personal-car, skin,
+    │                          mission, profile, mods
+    └── shared/
+        ├── api/net-client/    hilo de ENet del cliente
+        ├── api/net-session/   Session: conexión, handshake, lista de jugadores, enrutado de mensajes
+        ├── game/              tipos y direcciones del motor, Script (opcodes), animaciones
+        ├── lib/               Core.h (interfaz Module), memory (hooks), firewall
+        ├── ui/                renderer, chat, input, widgets
+        └── config/            coop.ini y textos en español (Spanish.cpp)
+```
 
-**Solución implementada en SA:COOP (Context Switching):**
-Antes de llamar a `remotePlayerPed->ProcessControl()`:
-1. Se guarda el puntero original de `CWorld::Players[0].m_pPed` y el estado de `CPad::GetPad(0)`.
-2. Se sustituye temporalmente `CPad::GetPad(0)` por los datos de entrada recibidos por red del jugador remoto.
-3. Se ejecuta `ProcessControl()` del jugador remoto.
-4. Se restauran inmediatamente los datos del jugador local.
-
-De este modo, el motor nativo de GTA SA ejecuta todas las físicas, animaciones, escalada de muros, natación y colisiones del jugador remoto con total precisión sin afectar al jugador local.
+`third_party/` contiene ENet, MinHook y Font Awesome. `tools/re/` tiene scripts de ingeniería inversa (desensamblado de
+SCM, lista de misiones, referencias cruzadas, símbolos) que no forman parte de la compilación.
 
 ---
 
-## 10. Sistema de comandos de script (SCM / Opcodes)
+## 3. Compilación
 
-SA:COOP incluye un motor de invocación directa de opcodes de GTA SA (`CScriptCommands`), que permite ejecutar funciones nativas del lenguaje de scripts del juego (SCM) directamente desde C++.
-
-### Mecanismo de ejecución (`CommandProcess`)
-
-GTA SA utiliza la clase `CRunningScript` para interpretar el bytecode de `main.scm`. Para ejecutar un opcode desde C++:
-
-```cpp
-// Ejemplo de llamada interna a un opcode desde C++
-template <typename... Args>
-bool CScriptCommands::CallOpcode(uint16_t opcodeId, Args... args) {
-    CRunningScript script;
-    memset(&script, 0, sizeof(CRunningScript));
-    strcpy(script.m_szName, "sacoop");
-    script.m_bIsMission = false;
-    script.m_bUseMissionCleanup = false;
-    script.m_bNotFlag = (opcodeId & 0x8000) != 0;
-
-    // Empaquetado de argumentos en el buffer de bytecode simulado
-    uint8_t bytecodeBuffer[256];
-    PackArguments(bytecodeBuffer, opcodeId, args...);
-    script.m_pCurrentIP = bytecodeBuffer;
-
-    // Ejecución a través del despachador nativo del motor
-    script.ProcessOneCommand();
-
-    // Extracción de valores de retorno de CTheScripts::ScriptParams
-    UnpackReturnValues(args...);
-    return script.m_bCondResult;
-}
+```
+powershell -ExecutionPolicy Bypass -File tools/get-toolchain.ps1   # descarga llvm-mingw en toolchain/
+python tools/build.py              # coop.dll, coop-server.exe y vorbisFile.dll en build/release/bin
+python tools/build.py client       # solo el cliente
+python tools/build.py --debug      # -O0
+python tools/build.py dist         # además arma el paquete en dist/
+python tools/build.py --with DIR   # compila también los .cpp de DIR dentro de coop.dll (el bot de pruebas)
+python tools/fsd_check.py          # reglas de capas
+python tools/i18n_check.py         # cada texto del juego tiene su versión en inglés
+python tools/spanish_check.py      # cada texto tiene su versión en español
 ```
 
-### Ejemplos de opcodes utilizados por el mod
+`build.py` compila sin sistema de proyectos: define los grupos de fuentes (ENet, MinHook, common, cada programa) y
+llama a `i686-w64-mingw32-clang++` en paralelo. La versión del recurso de Windows sale de `COOP_VERSION_STR`.
 
-- `0247` (`REQUEST_MODEL`) / `0248` (`HAS_MODEL_LOADED`) — Carga asíncrona de modelos de skins, vehículos y armas antes de crear entidades remotas.
-- `009A` (`CREATE_CHAR`) — Creación de NPCs sincronizados.
-- `00A5` (`CREATE_CAR`) — Creación de vehículos sincronizados.
-- `01B2` (`GIVE_WEAPON_TO_CHAR`) — Entrega de armas con munición a jugadores o NPCs.
-- `016A` (`DO_FADE`) — Control de fundidos de pantalla durante transiciones de misión.
-- `04BB` (`SET_AREA_VISIBLE`) / `0860` (`LINK_CHAR_TO_INTERIOR`) — Sincronización de interiores (edificios, tiendas, casas).
+`.github/workflows/build.yml` corre en `windows-latest` en cada push a `main` y en cada pull request: descarga el
+compilador, revisa las capas y las traducciones, arma el paquete y lo guarda como artefacto. Una etiqueta `v*`
+publica una versión con el texto de `.github/release-notes.md`.
+
+Los textos se escriben en ruso en el código, como en el SA:COOP original, con su versión en inglés al lado
+(`TR(ruso, inglés)`); `shared/config/Spanish.cpp` agrega el español.
 
 ---
 
-## 11. Historia y misiones
+## 4. Red
 
-Uno de los pilares de SA:COOP es permitir jugar la campaña original de GTA San Andreas en cooperativo.
-
-### Arquitectura de sincronización de misiones (`CMissionManager`)
+### Topología
 
 ```
-[Jugador Anfitrión (Host)]                         [Otros Jugadores (Clientes)]
-         │                                                      │
-         ├─ Entra en el marcador rojo de misión                 │
-         ├─ El script lanza el inicio de misión                 │
-         │  (Hook en CRunningScript::ProcessOneCommand)         │
-         │                                                      │
-         ├─────── ID_MISSION_START (missionId, scriptName) ────►│
-         │                                                      ├─ Carga el mismo script de misión
-         │                                                      ├─ Teletransporta cerca del anfitrión (si es necesario)
-         │                                                      │
-         ├─ Los NPCs y vehículos de misión reciben NetworkID    │
-         ├─────── ID_PED_CREATE / ID_VEHICLE_CREATE ───────────►├─ Vincula las entidades de su script local
-         │                                                      │  con los NetworkID recibidos
-         │                                                      │
-         ├─ Avance de objetivos / escenas (cutscenes)           │
-         ├─────── ID_MISSION_STATE / ID_CUTSCENE_SYNC ─────────►├─ Sincroniza cinemáticas y estados
-         │                                                      │
-         ├─ Misión completada / fallida                         │
-         ├─────── ID_MISSION_END (result: PASSED / FAILED) ────►├─ Muestra cartel de misión completada y otorga dinero/respeto
+   juego del host ──┐
+   (coop.asi)       │   ENet/UDP
+                    ├──────────────►  coop-server.exe  (en el PC del host)
+   compañero 1 ─────┤                 · handshake, lista de jugadores, chat, comandos
+   compañero 2 ─────┤                 · guarda el mundo del host y los perfiles
+   compañero 3 ─────┘                 · retransmite los mensajes de juego sin leerlos
 ```
 
-### Resolución de conflictos habituales en las misiones de GTA SA
+El juego del host lanza `coop-server.exe` sin ventana (`entities/session/Flow.cpp`) con su apodo, una clave de host
+(`--host-token`) y la partida elegida (`--world`), y luego se conecta a él como un cliente más. Cuando el host cierra
+su juego, el servidor se detiene y desconecta a todos con `kServerStops`; los compañeros no intentan reconectarse.
 
-1. **Duplicación de actores de misión:** Cuando dos jugadores ejecutan el mismo script de misión en paralelo, ambos scripts intentan crear los mismos personajes (por ejemplo, Big Smoke, Ryder, Sweet). `CMissionManager` intercepta los opcodes de creación de entidades dentro de los hilos de misión (`m_bIsMission == true`) y los empareja por orden de aparición con los `NetworkID` creados por el anfitrión, eliminando los duplicados locales.
-2. **Cinemáticas (Cutscenes):** Cuando el anfitrión activa una cinemática (`02E7: start_cutscene`), se envía `ID_CUTSCENE_START` con el nombre de la escena (`cutsceneName`). Todos los clientes cargan e inician simultáneamente la misma cinemática; al finalizar, se sincroniza el posicionamiento posterior de todos los jugadores.
-3. **Condiciones de fracaso individuales:** Si uno de los jugadores muere durante una misión, en lugar de abortar inmediatamente toda la sesión, puede reaparecer cerca de sus compañeros (siempre que quede al menos un jugador vivo en el equipo), o bien reiniciar la misión desde el último punto de control si todo el equipo cae.
+### Canales
+
+| Canal | Entrega | Uso |
+|---|---|---|
+| `CH_RELIABLE` (0) | confiable, ordenado | eventos |
+| `CH_STATE` (1) | no confiable, secuenciado | posiciones y estados frecuentes |
+| `CH_VOICE` (2) | no confiable | voz |
+| `CH_BULK` (3) | confiable, ordenado | transferencias: el mundo, las skins propias |
+
+El servidor no reenvía estados de `CH_STATE` a un jugador que todavía carga o está en el menú: llegarían viejos todos
+juntos. La voz sí se reenvía.
+
+### Límites del transporte (`common/api/net/Net.h`)
+
+- MTU de 1200 bytes; 576 a través de un relé TURN o con un host en un teléfono. Los datagramas grandes se perdían en
+  algunas líneas (VPN, redes móviles, routers que descartan fragmentos) y la conexión moría.
+- Paquete máximo de 256 KB y 4 MB en espera por destinatario. El mundo viaja en trozos de 16 KB (`kWorldChunk`).
+- En el servidor, un jugador que retransmite más de 8 MB en 10 s es expulsado; los archivos de skins tienen su propio
+  límite de 64 MB.
+
+### Internet sin VPN
+
+`common/api/nat-traversal` y `server/features/internet` combinan, en este orden de preferencia:
+
+1. **UPnP IGD**: el servidor abre su puerto en el router (SSDP y SOAP, sin bibliotecas externas).
+2. **STUN** a través del propio socket de ENet, para conocer la dirección pública.
+3. **Código de invitación** (`XXXXX-XXXXX-XXXXX-XXXXX`) con la dirección pública del host. El servidor lo manda al
+   host con `S_INVITE` y la ventana F9 lo muestra. No se escribe en el log, porque los jugadores publican sus logs.
+4. **Perforación de NAT**: el compañero anuncia su dirección en un canal de señalización HTTP compatible con ntfy, y
+   el servidor le envía paquetes para abrir el camino.
+5. **Relé TURN** opcional (`turn` en `server.ini`, RFC 8656 parcial): cada amigo recibe un socket local que habla con
+   el puerto del juego, así que ENet lo ve como un par normal.
+
+Al crear la partida, el cliente revisa el Firewall de Windows (`shared/lib/firewall`) y pide permiso para permitir
+`coop-server.exe` si hace falta.
 
 ---
 
-## 12. SDK / API de plugins
+## 5. Protocolo
 
-El servidor (`sa_coop_server`) permite cargar bibliotecas dinámicas externas (`.dll` en Windows, `.so` en Linux) ubicadas en la carpeta `plugins/`.
+`src/common/api/protocol/Protocol.h` es la referencia del protocolo: cada id de mensaje lleva un comentario con el
+formato de su contenido.
 
-### Interfaz del plugin (`sacoopsdk.h`)
+### Formato
 
-Cada plugin debe exportar las siguientes funciones estándar:
+Cada paquete de ENet empieza con un byte de id de mensaje. Los datos se escriben con `Writer` y se leen con `Reader`
+(`common/lib/buffer/Buffer.h`).
 
-```cpp
-extern "C" {
-    // Llamada al cargar el plugin; recibe una tabla de punteros a funciones del servidor
-    EXPORT bool OnPluginLoad(SacoopAPI_t* api);
+- **Ids menores que 64: mensajes de servicio.** Los procesa el propio servidor. `C_*` van del cliente al servidor y
+  `S_*` del servidor al cliente.
+- **Ids de 64 en adelante: mensajes de juego (`G_*`).** El cliente envía `[id][datos]` y el servidor los reenvía a
+  los demás como `[id][u8 remitente][datos]`, sin leer los datos. Solo `G_SKIN_FILES` lleva un destinatario que el
+  servidor respeta.
 
-    // Llamada al descargar el plugin o apagar el servidor
-    EXPORT void OnPluginUnload();
+Como el servidor no interpreta los mensajes de juego, agregar uno nuevo solo requiere cambiar los clientes. Varios
+mensajes se agregaron sin subir la versión del protocolo porque un cliente que no los conoce los ignora y se comporta
+como antes (los comentarios lo indican: *"no new protocol version"*).
 
-    // Llamada en cada tick del servidor (opcional)
-    EXPORT void OnServerTick();
-}
-```
+### Handshake
 
-### Funciones disponibles en `SacoopAPI_t`
+1. El cliente envía `C_HELLO` (`proto::Hello`): versión del protocolo, versión del mod, apodo, contraseña, clave de
+   host (solo el juego que lanzó el servidor la conoce) y el tamaño de su `gta_sa.exe`.
+2. El servidor responde `S_REJECT` (versión distinta, contraseña, sala llena, apodo en uso) o `S_WELCOME`
+   (`proto::Welcome`): el id del jugador, el id del host, el mensaje de bienvenida, si hay mundo disponible, los demás
+   jugadores y las opciones que eligió el host (fuego amigo, teletransporte, vida compartida, trucos, spawner de
+   vehículos).
+3. Un compañero recibe `S_MODS` (los mods del host), luego su perfil (`S_PROFILE`) y después el mundo
+   (`S_WORLD_BEGIN`, `S_WORLD_CHUNK`..., `S_WORLD_END`, con CRC).
 
-| Categoría | Funciones API |
+Tres contraseñas incorrectas seguidas desde la misma dirección la bloquean un minuto.
+
+### Grupos de mensajes de juego
+
+| Grupo | Ids | Ejemplos |
+|---|---|---|
+| Jugador | 64–79 | `G_PLAYER_ONFOOT`, `G_PLAYER_DRIVER` y `G_PLAYER_PASSENGER` (estado, no confiables), `G_PLAYER_LOOK`, `G_PLAYER_STATS`, `G_PLAYER_WEAPONS`, `G_DAMAGE`, `G_EXPLOSION`, `G_PROJECTILE` |
+| Vehículos y peatones | 80–95 | `G_VEH_CREATE`, `G_VEH_SYNC`, `G_VEH_OWNER`, `G_VEH_HANDOVER`, `G_PED_CREATE`, `G_PED_SYNC`, `G_PED_OWNER`, `G_RESYNC` |
+| Objetos y mundo | 100–111, 138, 142 | `G_OBJ_*`, `G_PICKUP_*`, `G_FIRE`, `G_ZONE`, `G_ENEX`, `G_WORLD_STATE`, `G_WANTED`, `G_WORLD_OBJ`, `G_TRAIN` |
+| Misión del host | 120–137, 143–172 | `G_MISSION_START/END`, `G_TEXT`, `G_BLIP`, `G_MARKER`, `G_CUTSCENE`, `G_SCRIPT_VARS`, `G_MISSION_REWARD`, `G_MISSION_POLICY`, `G_SCENE_CAM`, `G_IPL`, `G_MAP_EDIT` |
+| Actividades | 155–162, 174–182 | `G_SIDE`, `G_SIDE_DONE`, `G_GANG_WAR`, `G_TURF_WAR`, `G_BEAT`, `G_CONTEST`, `G_POOL`, `G_RACE`, `G_RC`, `G_RADIO` |
+| Jugadores entre sí | 133, 173, 176–178, 182 | `G_WAYPOINT`, `G_MARK_COLOUR`, `G_TP_ASK`, `G_MONEY`, `G_WEAPON_GIFT`, `G_EMOTE` |
+| Propios del fork | 183–195 | `G_HOST_LOADED`, `G_HOST_VARS`, `G_KNOCK_OFF`, `G_SKIN_FILES`, `G_PERSONAL_CAR`, `G_ORPHAN_CAR`, `G_SESSION_STATS` |
+| Voz | 200 | `G_VOICE` |
+
+### Compatibilidad
+
+`Welcome::Read` lee los campos agregados después solo si quedan bytes (`r.Remaining()`), así que un cliente nuevo
+entiende la bienvenida de un servidor anterior. Cualquier cambio incompatible exige subir `kProtocolVersion`; el
+servidor rechaza a un cliente de otra versión durante el handshake.
+
+---
+
+## 6. Servidor
+
+`src/server/app/server/Server.cpp`. Un único hilo de red atiende ENet; la consola encola sus comandos y ese hilo los
+ejecuta.
+
+**Configuración.** `server.ini` y los argumentos de línea de comandos (que tienen prioridad): nombre, puerto,
+contraseña, `max_players` (2 a 4), host reservado, mensaje de bienvenida, `friendly_fire`, `partner_teleport`,
+`shared_life`, `partner_cheats`, `vehicle_spawner`, `internet` y `turn`.
+
+**Jugadores.** Hay `kMaxPlayers + 1` espacios: el último solo recibe una conexión hasta su `C_HELLO`, para que un
+jugador que vuelve tras un crash entre aunque su conexión anterior aún ocupe un lugar hasta que ENet la dé por
+perdida.
+
+**Rol de host.** Lo tiene quien presenta la clave de host, o el apodo reservado. `EnsureHost()` asigna el rol al
+primer jugador conectado solo si no hay host reservado; con un host reservado, el rol espera a que vuelva. En la
+práctica el servidor corre en el PC del host y se detiene con él, así que hoy no existe migración de host.
+
+**Mundo.** El host sube su partida en trozos (`C_WORLD_BEGIN/CHUNK/END`). El servidor la guarda en memoria y en
+`world\world.b`, y la envía a cada compañero que la pide. Si el host no puede guardar en ese momento (está en una
+misión o en un vehículo), responde `C_WORLD_KEEP` y el servidor envía la última que tiene. `C_WORLD_NEWGAME` y
+`C_WORLD_FOLLOW` cubren el prólogo de una partida nueva, que todavía no se puede guardar.
+
+**Perfiles.** Cada compañero tiene un perfil opaco para el servidor (`C_PROFILE_SAVE`), guardado por apodo y por
+partida del host (`C_GAME_ID`): otra partida del host trae los perfiles de esa partida. Un hilo aparte escribe los
+perfiles en disco.
+
+**Comandos.** `/help`, `/players`, `/pm`, `/me` para todos; `/kick` y `/say` solo para el host. `/tp`, `/tphere`,
+`/goto`, `/tpm` y `/tpq` los procesa el cliente.
+
+**Registro.** `server.log` anota las conexiones, las causas de cada desconexión (con el estado de ENet en ese
+momento) y cada 30 s el tráfico enviado a cada jugador.
+
+El servidor solo compila para Windows: usa la API de Windows para la consola, los archivos y la prueba de audio.
+
+---
+
+## 7. Cliente
+
+### Arranque
+
+`DllMain` llama a `core::Init` (`app/core/Core.cpp`), que:
+
+1. Lee o crea `coop\coop.ini` y abre `coop\coop.log`.
+2. Se desactiva si el juego lo inició SA-MP u open.mp.
+3. Cierra el juego con un aviso si el mod está dentro de `modloader\`.
+4. Instala el manejador de crashes y el detector de bloqueos.
+5. Comprueba que el ejecutable sea 1.0 US; si no lo es, avisa y no hace nada más.
+6. Inicializa MinHook, aplica los parches del motor (`app/patches`) e instala los hooks de cuadro.
+7. Llama a `OnInstallHooks()` de cada módulo y conecta los eventos de `Session` con los módulos y con el flujo de la
+   partida.
+
+La conexión automática (para pruebas) espera al primer cuadro del menú principal, porque dentro de `DllMain` todavía no
+existen la carpeta de usuario ni la red.
+
+### Módulos
+
+Casi todo el cliente son módulos: clases derivadas de `Module` (`shared/lib/core/Core.h`) que se registran solas.
+Todos sus métodos corren en el hilo del juego:
+
+| Método | Cuándo |
 |---|---|
-| **Gestión de jugadores** | `GetPlayerName`, `GetPlayerPos`, `SetPlayerPos`, `GetPlayerHealth`, `SetPlayerHealth`, `GivePlayerWeapon`, `KickPlayer`, `SendClientMessage`, `BroadcastMessage` |
-| **Vehículos y NPCs** | `CreateVehicle`, `DestroyVehicle`, `GetVehiclePos`, `SetVehiclePos`, `CreatePed`, `DestroyPed`, `SetPedHealth` |
-| **Mundo y misiones** | `SetWeather`, `SetTime`, `StartMission`, `GetHostPlayerId` |
-| **Registro de eventos (Callbacks)** | `RegisterCallback(EventID, CallbackFn)` |
+| `OnInstallHooks` | una vez, al arrancar |
+| `OnSessionStart` / `OnSessionEnd` | al completar el handshake / al desconectarse |
+| `OnPeerJoin` / `OnPeerLeave` / `OnPeerResync` / `OnHostChanged` | cambios en los demás jugadores |
+| `OnGameStarted` / `OnGameShutdown` / `OnGameExit` | una partida queda jugable / se descarga / el juego se cierra |
+| `OnPreProcess` / `OnPostProcess` | antes y después de `CGame::Process` |
+| `OnFrame` | cada cuadro, también en los menús |
+| `OnRender` | al dibujar la interfaz |
+| `OnCommand` | un comando de chat local |
 
-### Eventos soportados para plugins (`EventID`)
+Los mensajes de red llegan a los módulos por `Session::SetHandler(id, función)`.
 
-- `EVENT_PLAYER_CONNECT` / `EVENT_PLAYER_DISCONNECT`
-- `EVENT_PLAYER_SPAWN` / `EVENT_PLAYER_DEATH`
-- `EVENT_PLAYER_TEXT` (mensajes del chat y comandos `/...`)
-- `EVENT_PLAYER_COMMAND`
-- `EVENT_VEHICLE_ENTER` / `EVENT_VEHICLE_EXIT`
-- `EVENT_MISSION_START` / `EVENT_MISSION_END`
+### Cuadro
 
----
+Los hooks de cuadro redirigen llamadas de `Idle` y `FrontendIdle`. En cada cuadro: `CommonFrame()` procesa la red,
+luego corre `OnPreProcess` de cada módulo, el `CGame::Process` del juego y `OnPostProcess`. Un cuadro de más de medio
+segundo queda en el log con el módulo que más tardó.
 
-## 13. GUI y renderizado
+### Red del cliente
 
-Toda la interfaz gráfica del cliente está construida sobre **Dear ImGui** utilizando el backend `imgui_impl_dx9` y `imgui_impl_win32`:
+`NetClient` (`shared/api/net-client`) corre ENet en su propio hilo: el juego encola lo que envía y una vez por cuadro
+recoge lo recibido, así que la latencia nunca detiene el dibujo. `Session` (`shared/api/net-session`) hace el
+handshake, mantiene la lista de jugadores, recibe el mundo y entrega cada mensaje a su handler.
 
-- **Menú principal (`CMenu`, tecla `F9` o `ESC`):**
-  - **Conexión rápida:** Entrada de IP:Puerto y apodo del jugador.
-  - **Navegador de servidores:** Consulta HTTP asíncrona al servidor maestro, mostrando nombre del servidor, número de jugadores (`jugadores/máx`), ping y modo de juego.
-  - **Ajustes:** Configuración de micrófono, volumen del chat de voz, distancia de renderizado de nombres y teclas de acceso rápido.
-- **Chat (`CChat`, tecla `T` o `F6`):**
-  - Soporta códigos de color incrustados en formato `{RRGGBB}`.
-  - Historial de mensajes enviados (navegación con flechas arriba/abajo) y comandos de cliente (por ejemplo, `/q`, `/tp`, `/skin`, `/veh`, `/weather`, `/time`).
-- **Etiquetas de nombre (`CNametag`):**
-  - Proyecta las coordenadas 3D de la cabeza del jugador (`Bone ID: 8` — `BONE_HEAD`) a coordenadas de pantalla 2D mediante `CSprite::CalcScreenCoors`.
-  - Dibuja el apodo del jugador, el ID, el icono de actividad de voz (si está hablando) y las barras de salud y blindaje, escalando según la distancia.
+### Flujo de la partida
 
----
+`entities/session/Flow.cpp` lleva las fases `Idle → StartingServer → Connecting → WaitingWorld → LoadingWorld →
+Playing`, más `Reconnecting`. Si se corta la conexión, el cliente reintenta solo durante 3 minutos y vuelve al mismo
+lugar con la misma vida, dinero y armas (`SavedSpot`).
 
-## 14. Archivo de configuración
-
-### Configuración del cliente (`sa_coop.ini`)
-
-```ini
-[General]
-Nickname = Player
-MasterServerURL = http://master.sacoop.org/servers.json
-
-[Network]
-LastIP = 127.0.0.1
-LastPort = 7777
-InterpolationTime = 65
-
-[Voice]
-Enabled = true
-InputDevice = -1
-PushToTalkKey = 88 ; Tecla X
-VoiceVolume = 1.0
-3DAudio = true
-MaxVoiceDistance = 50.0
-
-[Graphics]
-ShowNametags = true
-NametagDistance = 100.0
-ChatLines = 10
-```
-
-### Configuración del servidor (`server.ini`)
-
-```ini
-[Server]
-Hostname = SA:COOP Official Server
-Port = 7777
-MaxPlayers = 16
-Password =
-Announce = true
-TickRate = 5
-
-[World]
-StreamDistance = 300.0
-SyncTraffic = true
-SyncPedestrians = true
-FriendlyFire = false
-StartWeather = 1
-StartHour = 12
-StartMinute = 0
-
-[Plugins]
-Plugins = admin_tools.dll mission_helper.dll
-```
+El compañero carga el mundo del host desde una ranura redirigida: el hook de `C_PcSave::GenerateGameFilename` hace
+que la ranura 8 del juego (`kRedirectSlot = 7`) apunte a la copia local del mundo.
 
 ---
 
-## 15. Anexo: Tabla completa de paquetes
+## 8. Modelo de autoridad y sincronización
 
-| ID | Nombre del paquete | Dirección | Canal / Confiabilidad | Descripción |
-|---|---|---|---|---|
-| `0x86` | `ID_PLAYER_JOIN_DATA` | C -> S | `RELIABLE_ORDERED` | Datos iniciales del jugador al conectarse |
-| `0x87` | `ID_PLAYER_JOIN_ACCEPT` | S -> C | `RELIABLE_ORDERED` | Confirmación de entrada, asignación de `playerId` y lista de jugadores actuales |
-| `0x88` | `ID_PLAYER_CONNECTED` | S -> C | `RELIABLE_ORDERED` | Notificación de conexión de un nuevo jugador |
-| `0x89` | `ID_PLAYER_DISCONNECTED` | S -> C | `RELIABLE_ORDERED` | Notificación de desconexión de un jugador |
-| `0x8A` | `ID_PLAYER_ONFOOT` | C <-> S | `UNRELIABLE_SEQUENCED` | Sincronización de posición, teclas y estado a pie |
-| `0x8B` | `ID_PLAYER_INCAR` | C <-> S | `UNRELIABLE_SEQUENCED` | Sincronización de posición y estado dentro de un vehículo |
-| `0x8C` | `ID_PLAYER_PASSENGER` | C <-> S | `UNRELIABLE_SEQUENCED` | Sincronización de jugador en asiento de pasajero |
-| `0x8D` | `ID_PLAYER_SPAWN` | C <-> S | `RELIABLE_ORDERED` | Aparición/reaparición del jugador con skin y coordenadas |
-| `0x8E` | `ID_PLAYER_DEATH` | C <-> S | `RELIABLE_ORDERED` | Muerte del jugador (causa, asesino) |
-| `0x8F` | `ID_PLAYER_SKIN` | C <-> S | `RELIABLE_ORDERED` | Cambio de modelo (skin) del jugador |
-| `0x90` | `ID_PLAYER_INTERIOR` | C <-> S | `RELIABLE_ORDERED` | Cambio de interior del jugador |
-| `0x91` | `ID_BULLET_SYNC` | C <-> S | `RELIABLE_ORDERED` | Sincronización de disparos e impactos |
-| `0x92` | `ID_CHAT_MESSAGE` | C <-> S | `RELIABLE_ORDERED` | Mensaje de chat o comando |
-| `0x93` | `ID_PED_CREATE` | C <-> S | `RELIABLE_ORDERED` | Creación de un NPC sincronizado |
-| `0x94` | `ID_PED_DESTROY` | C <-> S | `RELIABLE_ORDERED` | Eliminación de un NPC sincronizado |
-| `0x95` | `ID_PED_SYNC` | C <-> S | `UNRELIABLE_SEQUENCED` | Actualización de posición y estado de un NPC por su syncer |
-| `0x96` | `ID_PED_DAMAGE` | C <-> S | `RELIABLE_ORDERED` | Daño infligido a un NPC |
-| `0x97` | `ID_VEHICLE_CREATE` | C <-> S | `RELIABLE_ORDERED` | Creación de un vehículo sincronizado |
-| `0x98` | `ID_VEHICLE_DESTROY` | C <-> S | `RELIABLE_ORDERED` | Eliminación de un vehículo sincronizado |
-| `0x99` | `ID_VEHICLE_SYNC` | C <-> S | `UNRELIABLE_SEQUENCED` | Actualización de posición y estado de un vehículo desocupado |
-| `0x9A` | `ID_VEHICLE_ENTER` | C <-> S | `RELIABLE_ORDERED` | Inicio de entrada en un vehículo (asiento) |
-| `0x9B` | `ID_VEHICLE_EXIT` | C <-> S | `RELIABLE_ORDERED` | Salida de un vehículo |
-| `0x9C` | `ID_VEHICLE_DAMAGE` | C <-> S | `RELIABLE_ORDERED` | Sincronización de daños visuales (puertas, ruedas, paneles) |
-| `0x9D` | `ID_ENTITY_SET_SYNCER` | S -> C | `RELIABLE_ORDERED` | Asignación o retirada de autoridad de sincronización sobre una entidad |
-| `0x9E` | `ID_WORLD_TIME_WEATHER` | S -> C | `RELIABLE_ORDERED` | Sincronización de hora y clima del mundo |
-| `0x9F` | `ID_EXPLOSION_SYNC` | C <-> S | `RELIABLE_ORDERED` | Creación de una explosión |
-| `0xA0` | `ID_MISSION_START` | C <-> S | `RELIABLE_ORDERED` | Inicio de misión cooperativa |
-| `0xA1` | `ID_MISSION_END` | C <-> S | `RELIABLE_ORDERED` | Finalización de misión cooperativa |
-| `0xA2` | `ID_CUTSCENE_SYNC` | C <-> S | `RELIABLE_ORDERED` | Inicio/fin de cinemática de historia |
-| `0xA3` | `ID_VOICE_DATA` | C <-> S | `UNRELIABLE_SEQUENCED` | Trama de audio comprimida con Opus |
+### Quién decide qué
+
+| Qué | Quién decide |
+|---|---|
+| Misiones de la historia, variables globales de `main.scm`, recompensas | el juego del host |
+| Hora, clima, gravedad (`G_WORLD_STATE`) | el host |
+| El jugador de cada uno: posición, vida, armas, aspecto, estadísticas | su propio juego |
+| Peatones y vehículos | el juego que los creó (su *dueño*), con traspaso posible |
+| El daño a una entidad | el dueño de la víctima (`G_DAMAGE` se dirige a él) |
+| Expulsiones y opciones de la partida | el host, a través del servidor |
+
+No hay validación central: el servidor no sabe nada del estado del juego. Cada cliente confía en lo que le envían los
+demás.
+
+### Jugadores remotos
+
+Cada jugador remoto es un `CPlayerPed` real en el juego local (`entities/player/Players.cpp`), no un peatón común:
+hace falta para la ropa, la grasa y el músculo y las animaciones propias del jugador. Se maneja con el control y la
+cámara que envía su dueño, mediante cambio de contexto. Los estados `G_PLAYER_ONFOOT`, `DRIVER` y `PASSENGER` viajan
+por `CH_STATE`; el resto (aparecer, morir, aspecto, armas, estadísticas) por el canal confiable.
+
+### Peatones y vehículos
+
+Cada juego es dueño de lo que creó: la población aleatoria y los peatones y vehículos de sus scripts
+(`entities/ped/Peds.cpp`, `entities/vehicle/Vehicles.cpp`). Lo que está cerca de otro jugador se anuncia
+(`G_PED_CREATE`, `G_VEH_CREATE`) y en los demás juegos aparece como espejo:
+
+- `owner == mi id`: el juego local lo simula y envía su estado.
+- `owner != mi id`: el espejo sigue los estados recibidos. Un peatón espejo se reproduce con los medios del propio
+  juego (tareas de caminar, apuntar y disparar, drive-by, subir y bajar de autos, o la animación que hace su dueño),
+  así que se ve nativo.
+
+La propiedad se traspasa con `G_VEH_OWNER`, `G_VEH_HANDOVER` y `G_PED_OWNER`, por ejemplo cuando otro jugador conduce
+un vehículo. `G_RESYNC` avisa que un juego se reinició, y los demás vuelven a anunciar lo suyo. Los estados llevan la
+hora del remitente (`stateage::Clock`) para descartar paquetes desordenados y estimar su antigüedad.
+
+### Otros sistemas sincronizados
+
+Cada uno es un `feature` con sus mensajes: disparos y proyectiles (`shots`, `damage`), fuego y explosiones (`fire`),
+objetos del mapa (`world-objects`), objetos de misión (`mission-objects`), pickups y grafitis (`pickups`), entradas a
+interiores (`entrances`), garajes, territorios (`zones`), trenes, radio, nivel de búsqueda compartido
+(`shared-wanted`), trucos, dinero, regalos de armas, puntos de ruta y GPS.
+
+`living-world` es la excepción: es 100 % local. Cada juego crea sus propios pájaros, ratas y la vida de los bares, sin
+red.
 
 ---
 
-## 16. Anexo: Tabla completa de hooks
+## 9. Historia, mundo y progreso
 
-| Módulo | Función / Dirección objetivo | Tipo de hook | Propósito |
-|---|---|---|---|
-| `RenderHooks` | `IDirect3DDevice9::EndScene` (`0x7F99B0`) | VTable / JMP | Renderizado de ImGui, chat y etiquetas de nombre |
-| `RenderHooks` | `IDirect3DDevice9::Reset` (`0x7F9A90`) | VTable / JMP | Reinicio de recursos gráficos tras cambiar resolución |
-| `RenderHooks` | `WndProc` (`0x747EB0`) | SetWindowLong | Captura de entrada de teclado y ratón para ImGui |
-| `WorldHooks` | `CGame::Process` (`0x53BEE0`) | CALL | Bucle principal de actualización de `CCore` |
-| `WorldHooks` | `CClock::Update` (`0x53BFBD`) | NOP / CALL | Control centralizado del reloj del juego |
-| `WorldHooks` | `CWeather::Update` (`0x72B630`) | NOP / CALL | Control centralizado del clima |
-| `WorldHooks` | `CExplosion::AddExplosion` (`0x737C80`) | JMP | Interceptar explosiones locales y replicarlas en red |
-| `WorldHooks` | `CBulletInfo::AddBullet` (`0x736480`) | CALL | Interceptar disparos y calcular impactos para `ID_BULLET_SYNC` |
-| `PlayerHooks` | `CPlayerPed::ProcessControl` (`0x60EA90`) | VTable | Aislamiento de entrada (`CPad`) para jugadores remotos |
-| `PlayerHooks` | `CGameLogic::Update` (`0x442AD0`) | CALL | Gestión personalizada de muerte y arresto sin reiniciar el mundo |
-| `PedHooks` | `CPed::CPed` (`0x5E8030`) | CALL | Registro de creación de nuevos NPCs |
-| `PedHooks` | `CPed::~CPed` (`0x5E8620`) | CALL | Limpieza y envío de `ID_PED_DESTROY` al eliminar un NPC |
-| `PedHooks` | `CPedIntelligence::Process` (`0x608260`) | CALL | Desactivación de IA autónoma en NPCs controlados por otro syncer |
-| `PedHooks` | `CEventDamage::AffectsPed` (`0x4B35A0`) | CALL | Captura de daño infligido a NPCs y jugadores |
-| `VehicleHooks` | `CVehicle::CVehicle` (`0x6D5F10`) | CALL | Registro de creación de nuevos vehículos |
-| `VehicleHooks` | `CVehicle::~CVehicle` (`0x6E2B40`) | CALL | Limpieza y envío de `ID_VEHICLE_DESTROY` |
-| `VehicleHooks` | `CTaskComplexEnterCarAsDriver` (`0x6402F0`) | CALL | Detección del momento en que un jugador intenta entrar a un vehículo |
-| `VehicleHooks` | `CTaskComplexLeaveCar` (`0x63B8C0`) | CALL | Detección de salida de un vehículo |
-| `ScriptHooks` | `CRunningScript::ProcessOneCommand` (`0x469F00`) | CALL | Interceptación de opcodes de misiones y sincronización de scripts |
-| `AudioHooks` | `CAEAudioHardware::PlaySound` (`0x4D8870`) | CALL | Integración del flujo de audio 3D del chat de voz |
+### Misiones
+
+`features/story/missions/Missions.cpp` resume el enfoque:
+
+- **Compañero:** el juego rechaza los disparadores de misión de `main.scm` (hook de
+  `CPlayerPed::CanPlayerStartMission`). Tiendas, comida y peluquerías funcionan, porque se piden desde scripts
+  cargados por cercanía.
+- **Host:** también rechaza el disparador hasta que el compañero está en el mismo marcador (`G_MISSION_WAIT`), salvo
+  que el host presione Y.
+- **Mientras corre la misión**, el host envía lo que la misión muestra: textos y ayudas (`G_TEXT`), iconos del radar
+  (`G_BLIP`), marcadores y puntos de control (`G_MARKER`, `G_CHECKPOINTS`), armas que da o quita (`G_MISSION_WEAPON`),
+  cinemáticas (`G_CUTSCENE`, `G_SCENE_CAM`), fundidos y cronómetros (`G_FADE`, `G_ONSCREEN`), audio de la misión,
+  cambios del mapa (`G_IPL`, `G_MAP_EDIT`) y reglas de la policía (`G_MISSION_POLICY`).
+- Los peatones y vehículos de la misión son entidades comunes del host: se sincronizan como cualquier otra.
+
+Esto se logra con hooks sobre el intérprete de scripts (`CRunningScript::Process` y el despacho de cada comando),
+`CMessages`, `CHud`, `CRadar`, `C3dMarkers` y `CCutsceneMgr`. `mission-rules`, `cutscene-partner`, `rc-toys`,
+`minigames`, `pool`, `race`, `contest`, `jobs` y `courier` adaptan misiones y actividades concretas para que el
+compañero participe.
+
+### El mundo compartido
+
+El "mundo" es una partida guardada del host. Para enviarlo, `core::SaveWorldSnapshot` llama a
+`CGenericGameStorage::GenericSave` hacia `coop\world\host_snapshot.b`, sin tocar las ranuras del jugador. No se puede
+hacer durante una misión ni con el jugador en un vehículo, porque el juego no guarda en esos casos.
+
+Cuando la historia avanza (`G_SCRIPT_VARS`, `WorldProgressed`), los compañeros vuelven a cargar el mundo del host en
+el siguiente marcador de misión, o tras 10 minutos sin misiones, y recuperan su posición y armas (`SavedSpot`).
+
+### Progreso del compañero
+
+`features/progress/Progress.cpp`. El host progresa en su propia partida. El compañero tiene un perfil en el servidor:
+dinero, todas las estadísticas, ropa, peinado y tatuajes, armas, estilo de pelea, vida y chaleco máximos, y las
+recompensas de las misiones secundarias. El perfil se aplica sobre el mundo del host después de cada carga y se
+guarda cuando cambia, y de inmediato cuando el host guarda (`G_HOST_SAVED`). Cada partida del host tiene sus propios
+perfiles.
+
+Estadísticas y misiones secundarias se combinan con `G_STAT_SYNC` (con reglas de suma, máximo, mínimo o valor del
+host) y `G_SIDE_DONE`.
+
+### Host en un teléfono
+
+El protocolo admite un host que juega en un teléfono, con el servidor dentro de su juego (`Welcome::phoneHost`). Su
+mundo no puede llegar como partida de PC, así que el compañero juega su propia partida con las variables de la
+historia del host encima (`features/host-vars`, `G_HOST_VARS`).
+
+---
+
+## 10. Acceso al motor
+
+Todas las direcciones son de `gta_sa.exe` 1.0 US. El resto de versiones no se admite.
+
+- **`shared/lib/memory`**: escritura protegida, `Nop`, `Jump`, `Ret`, hooks en línea con MinHook (`HookFn`) y
+  redirección de una instrucción `call rel32` (`RedirectCallFn`). La redirección guarda el destino anterior, que
+  puede ser el hook de otro mod, y lo encadena: así el mod convive con CLEO, SilentPatch, modloader y otros.
+- **`shared/game`**: estructuras y direcciones del motor (`Game.h`, `Types.h`) y animaciones (`Anim.h`).
+- **`shared/game/Script`**: ejecuta un opcode de SCM desde C++ con el intérprete del propio juego, lo que da acceso a
+  unos 2000 comandos probados:
+
+  ```cpp
+  int handle;
+  game::script::Cmd(0x00A5).I(model).F(x).F(y).F(z).Out(&handle).Run();  // CREATE_CAR
+  ```
+
+- **`app/patches`**: desactiva el modo de pantalla dividida del juego y su correa de 20 m entre jugadores, y aplica las
+  opciones de `coop.ini` (juego en segundo plano, sin pausa, ventana, saltar videos, varias instancias). También
+  arregla los hooks de plugins compilados con un *injector* antiguo.
+
+Para entender el motor se usa `plugin-sdk` como referencia de nombres y direcciones, más los scripts de `tools/re/`.
+
+---
+
+## 11. Interfaz
+
+`shared/ui/renderer` es un renderizador 2D inmediato propio sobre `IDirect3DDevice9`. Las fuentes se rasterizan con
+GDI en atlas de glifos, así que sirve cualquier fuente de Windows con cirílico. También puede dibujar con las fuentes
+del juego (`CFont`). No se usa ImGui.
+
+La interfaz se dibuja desde la última llamada 2D del juego (`CDebug::DebugDisplayTextBuffer`). Si otro plugin
+intercepta esa llamada sin encadenarla, se dibuja antes de terminar la actualización de la cámara.
+
+- `pages/`: las ventanas F9, F2, F4, F5 y la de animaciones.
+- `widgets/`: avisos y preguntas en el centro de la pantalla (Y/N) y la lista de jugadores.
+- `shared/ui/chat`, `input` (teclado, ratón y mando), `widgets` (controles comunes).
+- F7 oculta el HUD del juego y la interfaz del mod; `clean_screen` la quita por completo.
+
+---
+
+## 12. Chat de voz
+
+`features/voice/Voice.cpp`. Captura con WinMM a 16 kHz mono, en cuadros de 20 ms codificados en IMA ADPCM (unos
+68 kbit/s), enviados por `CH_VOICE`. Cada jugador remoto tiene su propio flujo `waveOut` con un pequeño búfer contra
+el jitter. El volumen baja con la distancia hasta un mínimo tipo "radio"; con `proximity = 2`, un jugador a más de
+60 m o en otro interior no se oye. No hay paneo estéreo ni supresión de ruido.
+
+WinMM se consulta cada 5 ms desde un hilo propio: algunas llamadas se bloquean hasta un segundo, y en el hilo del
+juego eso producía tirones. Antes de usar el audio, el cliente lanza `coop-server.exe --probe-audio` para comprobar
+que los drivers no crashean al cargarse; si crashean, se pierde ese proceso y no el juego.
+
+---
+
+## 13. Mods de los jugadores
+
+- **Revisión de mods** (`features/mod-check`, `entities/mods`): el host envía la lista de archivos de vehículos,
+  modelos y texturas de su modloader (`C_MODS`), por nombre y tamaño. Al compañero le llega antes del mundo
+  (`S_MODS`). Si falta alguno, con `mod_check = 2` no entra y con 1 solo recibe el aviso. La lista completa queda en
+  `coop\missing-mods.txt`; un archivo del mismo nombre y otro tamaño se informa como otra versión.
+- **`main.scm`**: si el del compañero no coincide con el del host, el mundo del host no se carga y el chat lo avisa.
+- **Skins propias** (`features/skin-share`, `entities/skin`): los archivos `.dff`, `.txd`, `.ini` y `.rgba` que le
+  faltan a otro jugador se envían por `G_SKIN_FILES` en el canal `CH_BULK`, pieza por pieza.
+- Los demás mods (modelos, texturas, efectos) son locales: cada jugador ve los suyos.
+
+---
+
+## 14. Configuración y archivos
+
+### `coop\coop.ini` (cliente)
+
+| Sección | Claves principales |
+|---|---|
+| `[player]` | `name` (el apodo), `language` |
+| `[connect]` | `auto_connect`, `mode`, `host`, `port`, `password`, `load_slot`, `mod_check`, `friendly_fire`, `partner_teleport`, `shared_life`, `partner_cheats`, `vehicle_spawner` |
+| `[game]` | `windowed`, `borderless`, `window_title`, `run_in_background`, `no_pause_menu`, `skip_intro`, `gps`, `partner_blip`, `name_tags` |
+| `[voice]` | `enabled`, `push_to_talk_key`, `always_on`, `toggle`, `volume`, `mic_gain`, `proximity` |
+| `[keys]` | `chat`, `enter_as_passenger`, `player_list` |
+| `[debug]` | `overlay`, `verbose_log`, `clean_screen` |
+
+Casi todo se cambia desde la ventana F9; `SaveConnectSettings` lo escribe en el archivo.
+
+### `coop\server.ini` (servidor)
+
+Se crea con valores por defecto la primera vez. Ver la [sección 6](#6-servidor).
+
+### Archivos en disco
+
+| Archivo | Contenido |
+|---|---|
+| `coop\coop.log`, `coop\coop.old.log` | registro del cliente, actual y anterior |
+| `coop\crash.log` | crashes y bloqueos |
+| `coop\world\host_snapshot.b` | la instantánea del mundo que el host envía |
+| `coop\missing-mods.txt` | los mods del host que faltan |
+| `server-data\world\world.b` | el mundo que guarda el servidor |
+| `server-data\profiles\<partida>\<apodo>.bin` | los perfiles de los compañeros, por partida del host y apodo |
+| `server-data\server.log` | registro del servidor |
+
+Si la carpeta del juego no admite escritura (por ejemplo, bajo `Program Files`), el servidor usa
+`%LOCALAPPDATA%\SA-COOP\server-data\` y trae una sola vez lo que versiones anteriores dejaron en el VirtualStore.
+
+---
+
+## 15. Diagnóstico
+
+- **`coop.log`**: cada módulo registra lo importante. `verbose_log = 1` agrega el detalle del arranque
+  (`app/diagnostics`).
+- **`crash.log`**: excepción, módulo y desplazamiento, registros y pila probable. También se registran, con límite,
+  las violaciones de acceso de primera oportunidad, porque algunos mods las tragan y el crash real llega después.
+  `ReclaimCrashFilter` vuelve a poner el filtro propio encima cuando otro plugin lo reemplaza.
+- **Detector de bloqueos**: si el hilo principal pasa 15 s sin latido, su pila se escribe en `crash.log`.
+- **Cuadros largos**: los de más de 500 ms se registran con el módulo que más tardó.
+- **Estadísticas de red**: `NetClient` cuenta bytes enviados y recibidos y el RTT; el servidor envía los pings
+  (`S_PINGS`) y registra el tráfico cada 30 s.
+- **Pruebas**: `build.py --with DIR` compila un bot de pruebas dentro de `coop.dll`. `core::RequestScreenshot` toma
+  capturas para las pruebas con dos juegos en el mismo PC.
+
+---
+
+## 16. Límites de la arquitectura
+
+Estos límites vienen del diseño, no de errores puntuales. Conviene tenerlos presentes al planear cambios:
+
+- **El estado de una misión existe solo en la memoria del juego del host.** No se puede transferir a otro jugador ni
+  restaurar a mitad de misión sin serializar el intérprete de scripts y todas las entidades que creó.
+- **El servidor corre en el PC del host y se detiene con él.** Si el host se cae, la sesión termina; la reconexión
+  automática solo cubre a los compañeros.
+- **El servidor no conoce el estado del juego.** No puede validar dinero, posiciones ni recompensas; cualquier
+  antitrampas tendría que vivir en los clientes.
+- **El mundo solo se puede capturar fuera de misión y con el jugador a pie**, porque se usa el guardado del propio
+  juego.
+- **Solo Windows y solo GTA SA 1.0 US.** Todas las direcciones del cliente son de ese ejecutable, y el servidor usa la
+  API de Windows.
+- **Cada juego tiene sus propios archivos.** Las diferencias en los archivos de datos (`handling.cfg`, `.ide`,
+  `gta.dat`) no se revisan; solo los mods de modloader por nombre y tamaño, y `main.scm`.
