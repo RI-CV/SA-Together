@@ -1,7 +1,7 @@
 #pragma once
 
 #define COOP_NAME "SA:Together"  // the mod's own name, wherever the player reads it
-#define COOP_VERSION_STR "1.0.0"  // tools/build.py gives the version resource its numbers from this
+#define COOP_VERSION_STR "1.0.1"  // tools/build.py gives the version resource its numbers from this
 
 #ifndef RC_INVOKED  // the resource compiler reads only the macros above (VersionInfo.rc)
 #include <cstdint>

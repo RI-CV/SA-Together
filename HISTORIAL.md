@@ -27,9 +27,13 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 4. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 5. **Release en GitHub, si corresponde:** adjuntar `dist\SA-COOP.zip` con el nombre `SA-Together-vX.Y.Z.zip`. El paquete ya sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. El texto de la release repite las dos secciones fijas de este archivo.
 
-## Sin publicar (próxima versión: 1.0.1, PATCH)
+## Sin publicar
 
-En la rama `merge-clean-main`, todavía sin merge a `main`. `Version.h` sigue en `1.0.0` hasta el merge.
+Nada por ahora.
+
+## 1.0.1 — 2026-12-10 (PATCH; etiqueta `v1.0.1`)
+
+Protocolo 67, compatible con 1.0.0.
 
 ### Novedades y cambios
 - Los jugadores caminan, corren y esprintan con las animaciones de CJ (`player`) en cualquier skin, a su misma velocidad, también al cambiar de skin, reaparecer o cargar la partida. La voz de la skin se mantiene. Los peatones no cambian.
