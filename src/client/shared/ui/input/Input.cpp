@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include "common/lib/log/Log.h"
@@ -77,11 +78,19 @@ static bool GameMouseExclusive() {
     return ps && game::Field<int32_t>(ps, 0x08) && !game::Ref<uint8_t>(0xBA67A4);  // fullScreen, no menu of the game's
 }
 
-bool Input::CursorFromGameMouse() const { return m_mouseCapture && GameMouseExclusive(); }
+// The game's fullscreen is only the first guess. A borderless window (WidescreenFix, with the windowed mode plugin) has the
+// game say it is in fullscreen while Windows' cursor moves freely and the game's reading may stand still: ours stood still
+// in the middle of the screen. Whichever of the two is seen moving decides (UpdateMouse): Windows' cursor moving, or the
+// game's reading moving while Windows' cursor stands (DirectInput holding the mouse exclusively outside the fullscreen).
+bool Input::CursorFromGameMouse() const {
+    return m_mouseCapture && (m_heldByGame || (GameMouseExclusive() && !m_osMoving));
+}
 
 void Input::FeedGameMouse(float dx, float dy, bool lmb, int wheel) {
     m_gameX += dx * 1.25f, m_gameY += dy * 1.25f;
+    m_gameMotion += (std::abs(dx) + std::abs(dy)) * 1.25f;
     m_gameLmb = lmb;
+    if (!CursorFromGameMouse()) return;  // the window gets the wheel's messages itself
     m_state.wheel += wheel;  // the window gets no wheel messages either
     m_typed.wheel += wheel;
 }
@@ -97,6 +106,8 @@ void Input::SetMouseCapture(bool on) {
             ClientToScreen((HWND)m_hwnd, &p);
             SetCursorPos(p.x, p.y);
         }
+        m_osKnown = false;  // that move was ours, not the player's
+        m_gameMotion = 0;
     }
 }
 
@@ -117,6 +128,24 @@ void Input::UpdateMouse(float bbW, float bbH) {
     GetClientRect((HWND)m_hwnd, &rc);
     float cw = (float)(rc.right - rc.left), ch = (float)(rc.bottom - rc.top);
     if (cw <= 0 || ch <= 0) return;
+    // Windows' cursor moved: the game does not hold the mouse (again: an Alt+Tab takes it from the game). The game's
+    // reading went a stretch with Windows' cursor standing: it does. A short stretch is no proof (a frame's reading may
+    // come before Windows moves its cursor), and Windows' cursor against the screen's edge stands too, but there both
+    // readings lead to the same place.
+    if (m_mouseCapture) {
+        constexpr float kHeldAfter = 24.0f;  // client pixels
+        bool osMoved = m_osKnown && (p.x != m_osX || p.y != m_osY);
+        if (osMoved) {
+            if (!m_osMoving || m_heldByGame) LOGI("Mouse: Windows' cursor moves, the windows follow it");
+            m_heldByGame = false, m_osMoving = true, m_gameMotion = 0;
+        } else if (m_gameMotion > kHeldAfter) {
+            if (!m_heldByGame) LOGI("Mouse: the game holds it (Windows' cursor stands), the windows follow the game's reading");
+            m_heldByGame = true, m_osMoving = false;
+        }
+        m_osX = p.x, m_osY = p.y, m_osKnown = true;
+    } else {
+        m_osKnown = false, m_gameMotion = 0;
+    }
     bool fromGame = CursorFromGameMouse();
     if (fromGame && !m_fromGame) m_gameX = (float)p.x, m_gameY = (float)p.y, m_gameLmb = false;  // ours starts where Windows' stands
     m_fromGame = fromGame;

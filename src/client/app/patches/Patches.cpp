@@ -46,19 +46,89 @@ void __cdecl HookIdleMouseSetPos(void* pos) {
     g_origIdleMouseSetPos(pos);
 }
 
+// The game's DirectInput mouse (RsGlobal.ps->diMouse, +0x1C; the window at +0) can be acquired and read without an error
+// while it gets nothing at all: under WidescreenFix's borderless window with the windowed mode plugin the camera stood
+// still from the start of play, and the pause menu took no clicks, until an Alt+Tab (the device then reports input lost,
+// the game acquires it again, and it reads the mouse). Acquiring it once more does what that Alt+Tab does. The game makes
+// a new device each time its menu opens or closes (diMouseInit, which sets its cooperative level), and each new one started
+// deaf: it is acquired again two frames later. Should one still read nothing while Windows' cursor moves, it is acquired
+// again then, at most every two seconds.
+void* GameDiMouse() {
+    auto* ps = game::Ref<uint8_t*>(0xC17054);
+    return ps ? game::Field<void*>(ps, 0x1C) : nullptr;
+}
+HWND GamePsWindow() {
+    auto* ps = game::Ref<uint8_t*>(0xC17054);
+    return ps ? game::Field<HWND>(ps, 0x00) : nullptr;
+}
+using DiSetCoopFn = HRESULT(WINAPI*)(void*, HWND, DWORD);
+DiSetCoopFn g_origDiSetCoop = nullptr;
+bool g_diNewMouse = false;  // the game set up a mouse device (a new one, maybe at the last one's address)
+HRESULT WINAPI HookDiSetCoop(void* dev, HWND hwnd, DWORD flags) {
+    if (hwnd && hwnd == GamePsWindow()) g_diNewMouse = true;  // dinput8's method for every device: the game's window's
+    return g_origDiSetCoop(dev, hwnd, flags);
+}
+void AcquireGameMouseAgain(void* dev, const char* why) {
+    void** vt = *(void***)dev;  // IDirectInputDevice8: 7 Acquire, 8 Unacquire
+    ((HRESULT(WINAPI*)(void*))vt[8])(dev);
+    HRESULT hr = ((HRESULT(WINAPI*)(void*))vt[7])(dev);
+    LOGD("Mouse: the game's DirectInput mouse acquired again (%s): %08lX", why, (unsigned long)hr);
+}
+void ReviveGameMouse(const uint8_t* s) {
+    static bool hooked = false;
+    static void* lastDev = nullptr;
+    static int sinceNew = 0;
+    static POINT last{};
+    static bool known = false;
+    static int frames = 0, osMoves = 0, diMoves = 0;
+    static DWORD lastRevive = 0;
+    void* dev = GameDiMouse();
+    if (dev && !hooked) {
+        hooked = true;
+        void** vt = *(void***)dev;  // IDirectInputDevice8: 13 SetCooperativeLevel
+        mem::Hook((uintptr_t)vt[13], (void*)&HookDiSetCoop, (void**)&g_origDiSetCoop,
+                  "IDirectInputDevice8::SetCooperativeLevel");
+    }
+    if (!dev || !game::IsForeground() || GetForegroundWindow() != GamePsWindow()) {
+        known = false, frames = osMoves = diMoves = 0;
+        return;
+    }
+    if (dev != lastDev || g_diNewMouse) {
+        lastDev = dev, g_diNewMouse = false;
+        sinceNew = 0, lastRevive = 0, frames = osMoves = diMoves = 0;
+    }
+    if (sinceNew < 3 && ++sinceNew == 2) AcquireGameMouseAgain(dev, "a new device");
+    POINT p{};
+    GetCursorPos(&p);
+    if (known && (p.x != last.x || p.y != last.y)) osMoves++;
+    last = p, known = true;
+    if (game::Field<float>(s, 0x0C) != 0 || game::Field<float>(s, 0x10) != 0 || s[0] || s[1] || s[2] || s[3] || s[4])
+        diMoves++;
+    if (++frames < 15) return;
+    bool deaf = osMoves >= 5 && diMoves == 0;
+    frames = osMoves = diMoves = 0;
+    if (!deaf) return;
+    DWORD now = GetTickCount();
+    if (lastRevive && now - lastRevive < 2000) return;
+    lastRevive = now;
+    LOGI("Mouse: the game's DirectInput mouse read nothing while Windows' cursor moved");
+    AcquireGameMouseAgain(dev, "it read nothing");
+}
+
 using PadFn = void(__fastcall*)(void*, void*);
 PadFn g_origUpdateMouse = nullptr;
 bool g_buttonsWaitUp = false;  // a window let the mouse go: its buttons reach the game once they are let go
 void __fastcall HookUpdateMouse(void* self, void* edx) {
     if (ui::In().MouseCaptured()) {
         g_buttonsWaitUp = true;
-        if (ui::In().CursorFromGameMouse()) {  // exclusive fullscreen: our cursor moves by the game's reading of the mouse
-            g_origUpdateMouse(self, edx);
-            auto* s = (uint8_t*)0xB73418;  // CPad::NewMouseControllerState, the game's menu settings' inversion undone
-            float sx = game::Ref<uint8_t>(0xBA6744) ? -1.0f : 1.0f, sy = game::Ref<uint8_t>(0xBA6745) ? -1.0f : 1.0f;
-            ui::In().FeedGameMouse(game::Field<float>(s, 0x0C) * sx, game::Field<float>(s, 0x10) * sy, s[0] != 0,
-                                   s[3] ? 1 : s[4] ? -1 : 0);
-        }
+        // The game's reading of the mouse goes to our cursor, which follows it when the game holds the mouse exclusively:
+        // its fullscreen, or a windowed mode plugin's window (Input tells that one by Windows' cursor standing still)
+        g_origUpdateMouse(self, edx);
+        auto* s = (uint8_t*)0xB73418;  // CPad::NewMouseControllerState, the game's menu settings' inversion undone
+        float sx = game::Ref<uint8_t>(0xBA6744) ? -1.0f : 1.0f, sy = game::Ref<uint8_t>(0xBA6745) ? -1.0f : 1.0f;
+        ui::In().FeedGameMouse(game::Field<float>(s, 0x0C) * sx, game::Field<float>(s, 0x10) * sy, s[0] != 0,
+                               s[3] ? 1 : s[4] ? -1 : 0);
+        ReviveGameMouse(s);
         memset((void*)0xB73418, 0, 0x14);  // CPad::NewMouseControllerState
         memset((void*)0xB7342C, 0, 0x14);  // CPad::OldMouseControllerState
         return;
@@ -67,6 +137,7 @@ void __fastcall HookUpdateMouse(void* self, void* edx) {
     // A window's buttons act on the press, and the window closed with the button still down: the game took it for a new
     // press, and "Play" in the U window threw a punch before the animation (03.11)
     auto* s = (uint8_t*)0xB73418;  // lmb, rmb, mmb, wheel up and down, side buttons 1 and 2
+    ReviveGameMouse(s);
     if (g_buttonsWaitUp && (s[0] || s[1] || s[2] || s[5] || s[6])) memset(s, 0, 7);
     else g_buttonsWaitUp = false;
 }

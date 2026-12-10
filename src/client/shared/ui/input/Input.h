@@ -37,9 +37,10 @@ public:
     void SetMouseCapture(bool on);
     bool KeyboardCaptured() const { return m_kbCapture; }
     bool MouseCaptured() const { return m_mouseCapture; }
-    // Captured while the game holds the mouse exclusively (its fullscreen play): our cursor moves by the game's own
-    // reading of the mouse, fed here from CPad::UpdateMouse (Patches)
+    // Captured while the game holds the mouse exclusively (its fullscreen play, unless Windows' cursor is seen moving, or
+    // the game's reading moving while Windows' cursor stands): our cursor moves by the game's own reading of the mouse
     bool CursorFromGameMouse() const;
+    // While captured, CPad::UpdateMouse (Patches) gives the game's reading of the mouse here every frame
     void FeedGameMouse(float dx, float dy, bool lmb, int wheel);
 
     InputState& State() { return m_state; }
@@ -70,6 +71,15 @@ private:
     bool m_fromGame = false;          // the cursor below is ours (CursorFromGameMouse)
     float m_gameX = 0, m_gameY = 0;  // in client pixels
     bool m_gameLmb = false;
+    // Windows' cursor stands still while the game reads the mouse moving: DirectInput holds it exclusively, whatever the
+    // game says of its fullscreen (UpdateMouse)
+    bool m_heldByGame = false;
+    // Windows' cursor moves under our windows though the game says it is in fullscreen (a borderless window of
+    // WidescreenFix's), and the game's reading may stand still meanwhile: ours follows Windows' (UpdateMouse)
+    bool m_osMoving = false;
+    float m_gameMotion = 0;     // how far the game's reading moved since Windows' cursor last did, in client pixels
+    long m_osX = 0, m_osY = 0;  // Windows' cursor at the last frame, in client pixels
+    bool m_osKnown = false;     // false: the next frame only takes its place (we put it somewhere ourselves)
     InputState m_state;
     Typed m_typed;
 };
