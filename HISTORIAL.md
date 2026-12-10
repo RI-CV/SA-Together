@@ -25,11 +25,15 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
    - **Problemas conocidos resueltos** (errores corregidos y limitaciones superadas).
    Los problemas que siguen abiertos van aparte, en "Problemas conocidos".
 4. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
-5. **Release en GitHub, si corresponde:** adjuntar `dist\SA-COOP.zip` con el nombre `SA-Together-vX.Y.Z.zip`. El paquete ya sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. El texto de la release repite las dos secciones fijas de este archivo.
+5. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip` y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 
 ## Sin publicar
 
-Nada por ahora.
+### Novedades y cambios
+- Las releases de GitHub se publican solas con cada etiqueta, con el nombre de SA:Together, el paquete `SA-Together-vX.Y.Z.zip` y el texto de su sección en este archivo. GitHub también revisa los textos en español.
+
+### Problemas conocidos resueltos
+- Cada etiqueta publicaba una release "SA:COOP" con las notas de SA:COOP 0.3.5 en ruso e inglés (pasó con `v1.0` y `v1.0.1`, corregidas a mano).
 
 ## 1.0.1 — 2026-12-10 (PATCH; etiqueta `v1.0.1`)
 

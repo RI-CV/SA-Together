@@ -128,8 +128,9 @@ python tools/spanish_check.py      # cada texto tiene su versión en español
 llama a `i686-w64-mingw32-clang++` en paralelo. La versión del recurso de Windows sale de `COOP_VERSION_STR`.
 
 `.github/workflows/build.yml` corre en `windows-latest` en cada push a `main` y en cada pull request: descarga el
-compilador, revisa las capas y las traducciones, arma el paquete y lo guarda como artefacto. Una etiqueta `v*`
-publica una versión con el texto de `.github/release-notes.md`.
+compilador, revisa las capas, las traducciones y los textos en español, arma el paquete y lo guarda como artefacto.
+Una etiqueta `v*` publica la release "SA:Together vX.Y.Z" con `SA-Together-vX.Y.Z.zip` y, como texto, la sección de
+esa versión en `HISTORIAL.md` (`tools/release_notes.py`). Sin esa sección la release no se publica.
 
 Los textos se escriben en ruso en el código, como en el SA:COOP original, con su versión en inglés al lado
 (`TR(ruso, inglés)`); `shared/config/Spanish.cpp` agrega el español.
