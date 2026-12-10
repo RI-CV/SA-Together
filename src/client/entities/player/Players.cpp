@@ -26,7 +26,6 @@
 extern "C" void CoopDriverDriveByStub();
 extern "C" void CoopDriveByWeaponStub();
 extern "C" void CoopRocketCrossHairStub();
-extern "C" void CoopModelWalkStub();
 
 namespace coop {
 
@@ -359,28 +358,6 @@ bool DriverDriveBy(CPed* ped) {  // the driver processed: ours, or the other pla
     if (ped == FindPlayerPed(0) && playerInfo && !Field<uint8_t>(playerInfo, 0x153)) return false;
     g_ourDriveBy.try_emplace(ped, playerInfo ? Field<uint8_t>(playerInfo, 0x153) : (uint8_t)1);
     return true;
-}
-
-// A skin's walk (11.11, the players' wish): CPlayerPed::ProcessAnimGroups gives a player its model's walk set each frame
-// only as player 2, and only when no weapon, jetpack or balaclava has a set of the player's own; player 1 walked as CJ in
-// any model. Our player and the others' copies here (made PLAYER1 for the enemies, Spawn) in a skin go player 2's way:
-// the copies were left to the type alone till 12.11 and walked and ran as CJ in any skin. CJ's model has the player's set
-// and keeps it. A set of ped.ifp alone: a skater's file comes and goes with its model.
-bool UsesModelWalk(CPed* ped) {
-    bool ours = ped == (CPed*)FindPlayerPed(0);
-    const RemotePlayer* copy = ours ? nullptr : Players::Instance().FindByPed(ped);
-    if (Field<int32_t>(ped, 0x598) != 1 && (!(ours || copy) || ped->ModelIndex() == 0)) return false;  // PLAYER2
-    void* mi = ModelInfoOf(ped->ModelIndex());
-    int set = mi ? Field<int32_t>(mi, 0x24) : -1;  // CPedModelInfo::m_nAnimType
-    bool own = PedWalkGroup(set);
-    static int told[8] = {-2, -2, -2, -2, -2, -2, -2, -2};  // ours [0] and each copy's, logged as it changes
-    int& last = told[copy ? 1 + copy->id % 7 : 0];
-    if ((ours || copy) && last != (own ? set : -1)) {
-        last = own ? set : -1;
-        LOGI("%s walk in model %d: %s %d", copy ? Format("Player %d's", copy->id).c_str() : "Our", ped->ModelIndex(),
-             own ? "its own set" : "CJ's, its set is not ped.ifp's:", set);
-    }
-    return own;
 }
 
 // The lean-out ends at once for a gun that is not instant-hit (0x62D3DF): a passenger's rocket launcher goes on
@@ -1221,16 +1198,6 @@ void Players::OnInstallHooks() {
     } else {
         LOGW("Passenger's rockets: unexpected bytes at 0x62D3DB (another mod?), off");
     }
-    // a skin's own walk set (UsesModelWalk): the test of player 2 becomes ours
-    static const uint8_t kPlayer2Walk[] = {0x83, 0xBE, 0x98, 0x05, 0x00, 0x00, 0x01, 0x75, 0x13};  // cmp [esi+0x598], 1; jne 0x609A3B
-    if (mem::Check(0x609A1F, kPlayer2Walk, sizeof kPlayer2Walk)) {
-        uint8_t code[9] = {0xE8, 0, 0, 0, 0, 0x84, 0xC0, 0x74, 0x13};  // call; test al, al; jz 0x609A3B
-        int32_t rel = (int32_t)((uintptr_t)&CoopModelWalkStub - (0x609A1F + 5));
-        memcpy(code + 1, &rel, 4);
-        mem::Write(0x609A1F, code, sizeof code);
-    } else {
-        LOGW("A skin's walk: unexpected bytes at 0x609A1F (another mod?), CJ's walk in any skin");
-    }
     mem::HookFn(0x62D3B0, &HookGangDriveByProcess, &g_origGangDriveBy, "CTaskSimpleGangDriveBy::ProcessPed");
     mem::HookFn(0x6528F0, &HookNearestCarDoor, &g_origNearestDoor, "CCarEnterExit::GetNearestCarDoor");
     mem::HookFn(0x5E6370, &HookRemoveWeaponEnter, &g_origRemoveWeaponEnter, "CPed::RemoveWeaponWhenEnteringVehicle");
@@ -1368,7 +1335,7 @@ bool Players::SetModel(CPlayerPed* ped, int model) {
     CallVirtual<8>(ped);                        // CEntity::DeleteRwObject
     Field<uint16_t>(ped, 0x22) = 0xFFFF;        // CEntity::m_nModelIndex: SetModelIndex rebuilds only a new one
     CallVirtual<5>(ped, (uint32_t)model);       // CPed::SetModelIndex
-    Field<int32_t>(ped, 0x4D4) = walk;  // CPlayerPed::ProcessAnimGroups gives the model's own next frame (UsesModelWalk)
+    Field<int32_t>(ped, 0x4D4) = walk;  // CPlayerPed::ProcessAnimGroups gives CJ's set in any skin next frame
     // Our voice: the game makes a ped's speech once, CJ's in CPlayerPed's constructor, and in a skin we spoke as CJ (11.11,
     // the players' wish). Made anew from the model, as a ped of it has (CAEPedSpeechAudioEntity::Initialise: its voice type
     // and voice, and its sex from its ped type); CJ's again on model 0. A model with no voice keeps the one we had.
@@ -3099,20 +3066,6 @@ Players::Ride Players::RideWith(const RemotePlayer& leader, bool asSeat) {
 extern "C" __attribute__((used)) bool __cdecl CoopDriverDriveBy(game::CPed* ped) { return coop::DriverDriveBy(ped); }
 extern "C" __attribute__((used)) bool __cdecl CoopDriveByWeaponOk(void* info, game::CPed* ped) {
     return coop::DriveByWeaponOk(info, ped);
-}
-extern "C" __attribute__((used)) bool __cdecl CoopUsesModelWalk(game::CPed* ped) { return coop::UsesModelWalk(ped); }
-
-// at 0x609A1F in CPlayerPed::ProcessAnimGroups for "cmp [esi+0x598], 1; jne" (esi: the player): "test al, al; jz" after it
-extern "C" __attribute__((naked)) void CoopModelWalkStub() {
-    __asm__ volatile(
-        "pushl %ecx\n\t"
-        "pushl %edx\n\t"
-        "pushl %esi\n\t"
-        "calll _CoopUsesModelWalk\n\t"
-        "addl $4, %esp\n\t"
-        "popl %edx\n\t"
-        "popl %ecx\n\t"
-        "ret\n\t");
 }
 
 // at 0x6446B6 for "mov al, [cheat]", with the driver (esi); the code after it tests al

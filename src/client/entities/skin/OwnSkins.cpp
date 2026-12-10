@@ -298,9 +298,10 @@ int PedTypeOf(const std::string& name) {  // CPedType::FindPedType's names but t
     return -1;
 }
 
-// The skin's own line over the copied ped's (11.11, the players' wish: a girl walked and spoke as male01): its sex and
-// voice, which CAEPedSpeechAudioEntity::Initialise reads, and its walk set (CPlayerPed::ProcessAnimGroups), each made a
-// number as CFileLoader::LoadPedObject makes it. A word this game does not know keeps the copied ped's.
+// The skin's own line over the copied ped's (11.11, the players' wish: a girl spoke as male01): its sex and voice, which
+// CAEPedSpeechAudioEntity::Initialise reads, and its walk set, each made a number as CFileLoader::LoadPedObject makes it.
+// A player walks with CJ's set in any skin (CPlayerPed::ProcessAnimGroups), at CJ's speed: the walk set is the model's
+// alone. A word this game does not know keeps the copied ped's.
 void Define(uint8_t* info, const std::string& name) {
     auto it = g_defs.find(name);
     if (it == g_defs.end()) return;

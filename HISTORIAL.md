@@ -1,3 +1,8 @@
+# Cambios posteriores a v1.0
+
+- Los jugadores caminan, corren y esprintan con las animaciones de CJ (`player`) en cualquier skin, a su misma velocidad. Antes usaban las de la skin (`MAN`, `WOMAN`, `FATMAN`…), que son más lentas. La voz de la skin se mantiene.
+- Mouse con WidescreenFix sin bordes y el plugin Windowed Mode: la cámara, los clics del menú de pausa y el cursor de los menús del mod funcionan sin Alt+Tab.
+
 # SA:Together v1.0
 
 Primera entrega oficial de este fork con versión de producto `1.0.0` (etiqueta `v1.0`).
