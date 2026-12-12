@@ -27,6 +27,25 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 4. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 5. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip` y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 
+## 1.2.0 — 2026-12-12 (MINOR; etiqueta `v1.2.0`)
+
+### Novedades y cambios
+- Nuevo lanzador `sa_together.exe`, junto a `gta_sa.exe` y `coop.asi`. Tiene el aspecto oscuro con acentos ámbar de SA:Together, muestra la versión instalada y comprueba que `gta_sa.exe` esté en la carpeta. Está completo en español, inglés y ruso. El idioma se elige arriba (ES, EN, RU) y se guarda en `coop.ini` como el idioma del mod. La primera vez, sin idioma configurado, toma el de Windows.
+- Pestaña Inicio del lanzador: "Jugar SA:Together" inicia el juego. Un interruptor activa o desactiva el mod al instante sin perder `coop.ini` ni las partidas (cambia `coop.asi` por `coop.asi.disabled`). Otro decide si el lanzador se cierra o se minimiza al jugar (`close_on_play` en `[launcher]` de `coop.ini`).
+- Pestaña Skins del lanzador: añade skins propias (pares `.dff` y `.txd`, sueltos o en una carpeta) a `coop\skins`, la carpeta que lee la ventana de skins del juego (F4) y que se envía a los compañeros. También las activa o desactiva (las desactivadas pasan a `coop\skins-disabled`) y las borra.
+- Pestaña Mods del lanzador: lista los mods `.asi`, `.cs` y `.cleo` de la carpeta del juego, `scripts` y `cleo`. Permite añadirlos (los `.asi` van a la carpeta del juego y los `.cs` y `.cleo` a `cleo`), activarlos o desactivarlos (con la extensión `.disabled`) y borrarlos. `coop.asi` nunca aparece en la lista.
+- Pestaña Versiones del lanzador: lista todas las versiones publicadas en GitHub y permite actualizar o volver a una anterior. Cada versión tiene su vista con las notas de la release, la versión instalada al lado y un aviso si cambia el número principal. Volver a una versión anterior pide confirmación antes de descargar nada. La instalación descarga el paquete con barra de progreso, lo comprueba (CRC) y lo pone sobre el juego. Conserva el `coop.ini` y el `server.ini` del jugador, a los que solo añade las opciones nuevas, y deja el mod desactivado si lo estaba. Si el paquete trae otro `sa_together.exe`, el lanzador se cierra, un script lo reemplaza y lo vuelve a abrir.
+- Al abrirse, el lanzador consulta GitHub en segundo plano y muestra "¡Nueva versión disponible! (vX.Y.Z)" si hay una más reciente. Pulsar el aviso abre esa versión. Sin internet, el lanzador funciona igual.
+- El paquete de la release incluye `sa_together.exe` en su raíz.
+- El juego tiene más espacio para las tareas de los personajes (de 500 a 4000) y para los eventos (de 200 a 1000). Hace falta porque en cooperativo hay más gente y más vehículos activos a la vez. Si otro mod ya cambió esos límites, se respetan los suyos y queda anotado en `coop.log`.
+- La línea periódica `Peds:` de `coop.log` muestra ahora cuántas tareas y eventos se usan (`Tasks: X/Y, Events: X/Y`).
+- El mod hace que Windows trate el juego como «DPI aware» (que gestiona por su cuenta la escala de pantalla) al cargarse, antes de que se abra la ventana. Así, con la escala de Windows por encima del 100 %, el juego y WidescreenFix ven la resolución real sin marcar nada a mano en las propiedades de compatibilidad.
+- Todos los registros están en inglés. En `coop.log`, los mensajes de red y conexión (código de invitación, conexión al host, UPnP, canal de señalización). En `coop-server.exe`, todos sus mensajes y el código de invitación de la consola. Los textos que el servidor envía al chat de los jugadores siguen en su idioma.
+
+### Problemas conocidos resueltos
+- El juego se cerraba con muchos personajes y vehículos en pantalla, sobre todo justo después de que un compañero tomara el control de la gente del host: se acababan las tareas del juego y un comando de misión escribía en una tarea que no existía (`gta_sa+0x650311` y `0x601482`).
+- Un `coop.ini` copiado de otro PC con `user_dir` apuntando a una carpeta que no existe ya no desvía las partidas a esa ruta: se ignora con un aviso en `coop.log` y se usa la carpeta normal, `Documentos\GTA San Andreas User Files`. Las rutas relativas (dentro de la carpeta `coop`) se siguen creando como antes.
+
 ## 1.1.0 — 2026-12-12 (MINOR; etiqueta `v1.1.0`)
 
 ### Novedades y cambios

@@ -9,6 +9,9 @@ namespace coop::patches {
 //  * multiple game instances, windowed mode, custom user files directory, skip intro movies
 void Apply();
 
+// Declares the process system DPI aware (before the game makes its window).
+void MakeDpiAware();
+
 // True while the local player is allowed to receive mouse look (false when our UI owns the mouse).
 bool GameMouseEnabled();
 

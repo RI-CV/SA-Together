@@ -1,4 +1,4 @@
-# SA:Together v1.0
+# SA:Together v1.2
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-blue" alt="Licencia MIT"></a>
@@ -370,18 +370,37 @@ vehículos destruidos, kilómetros a pie, al volante y en el aire, y dinero gana
 
 Se necesita GTA San Andreas versión 1.0 US, limpio o con mods. Si tu juego es de Steam o del Rockstar Games Launcher,
 primero bájalo a la 1.0 US, por ejemplo con GTA SA Downgrader. Descarga el archivo
-[`SA-Together-v1.0.zip`](https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases) desde
+[`SA-Together-v1.2.0.zip`](https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases) desde
 [Releases](https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases).
 
-1. Extrae el `.zip` en la carpeta raíz del juego, junto a `gta_sa.exe`; deben quedar allí `coop.asi`, `install.bat` y
-   la carpeta `coop`.
+1. Extrae el `.zip` en la carpeta raíz del juego, junto a `gta_sa.exe`; deben quedar allí `coop.asi`,
+   `sa_together.exe`, `install.bat` y la carpeta `coop`.
 2. Si el juego todavía no tiene cargador ASI, ejecuta `install.bat` desde esa carpeta. Si ya tiene uno (por ejemplo, el
    que trae Widescreen Fix), no hace falta instalar otro.
-3. Inicia el juego y abre la interfaz con F9. Escribe tu apodo y elige ES arriba a la derecha si no aparece en español.
+3. Abre `sa_together.exe` y pulsa "Jugar SA:Together". En el juego, abre la interfaz con F9 y escribe tu apodo.
+
+### El lanzador (`sa_together.exe`)
+
+El lanzador está en español, inglés y ruso: el idioma se elige arriba a la derecha (ES, EN, RU) y es el mismo que usa
+el mod en el juego. Tiene cuatro pestañas:
+
+- **Inicio:** inicia el juego, activa o desactiva SA:Together sin borrar `coop.ini` ni las partidas (cambia `coop.asi`
+  por `coop.asi.disabled`) y decide si el lanzador se cierra o se minimiza al jugar.
+- **Skins:** añade skins propias (un `.dff` y un `.txd` con el mismo nombre, sueltos o en una carpeta) a `coop\skins`,
+  donde las ve la ventana de skins del juego (F4). También las activa, desactiva o borra.
+- **Mods:** lista los otros mods del juego (`.asi`, `.cs` y `.cleo` de la carpeta del juego, `scripts` y `cleo`), y
+  permite añadirlos, activarlos, desactivarlos o borrarlos. `coop.asi` no aparece: se maneja desde Inicio.
+- **Versiones:** muestra las versiones publicadas en GitHub con sus notas, y permite instalar una más nueva o volver a
+  una anterior. Antes de instalar una versión anterior pide confirmación. Si la versión principal cambia, avisa que
+  todos los jugadores deben usar la misma. La instalación descarga el paquete, conserva tu `coop.ini` (solo le añade
+  las opciones nuevas) y, si el paquete trae otro `sa_together.exe`, el lanzador se reinicia solo para actualizarse.
+
+Al abrirse, el lanzador consulta GitHub en segundo plano y muestra "¡Nueva versión disponible!" cuando hay una más
+reciente. Sin internet funciona igual.
 
 El historial de esta entrega está en [HISTORIAL.md](HISTORIAL.md).
 
-Para actualizar, descomprime el nuevo paquete sobre los archivos anteriores. Tu configuración y el progreso de los
+Para actualizar, usa la pestaña Versiones del lanzador o descomprime el nuevo paquete sobre los archivos anteriores. Tu configuración y el progreso de los
 compañeros se conservan, y no hace falta volver a ejecutar `install.bat`. Todos los jugadores deben actualizar: las
 distintas versiones del mod no se conectan entre sí, y este fork no se conecta con el SA:COOP original.
 
@@ -507,7 +526,7 @@ Se necesita Windows, Python 3.10 o superior y PowerShell. Un script descarga el 
 
 ```
 powershell -ExecutionPolicy Bypass -File tools/get-toolchain.ps1
-python tools/build.py          # coop.dll, coop-server.exe y vorbisFile.dll en build/release/bin
+python tools/build.py          # coop.dll, coop-server.exe, vorbisFile.dll y sa_together.exe en build/release/bin
 python tools/build.py dist     # lo mismo más el paquete listo dist/SA-COOP.zip
 python tools/fsd_check.py      # revisa las dependencias entre capas
 python tools/i18n_check.py     # revisa que cada texto del juego tenga su versión en inglés
@@ -515,11 +534,11 @@ python tools/spanish_check.py  # revisa que cada texto tenga su versión en espa
 ```
 
 GitHub Actions compila cada push y guarda el paquete en los artefactos de la compilación. Una etiqueta como `v0.2.0`
-publica una versión con `SA-COOP.zip` adjunto.
+publica una versión con `SA-Together-vX.Y.Z.zip` adjunto y sus notas de HISTORIAL.md.
 
 ## Estructura del proyecto
 
-El código sigue Feature-Sliced Design. Cada uno de los tres programas es una aplicación aparte con las capas `app`,
+El código sigue Feature-Sliced Design. Cada uno de los cuatro programas es una aplicación aparte con las capas `app`,
 `pages`, `widgets`, `features`, `entities` y `shared`, y el código que comparten está en `src/common`.
 
 ```
@@ -533,7 +552,8 @@ src/
 │   └── shared/    envoltorios del motor, red, dibujo y entrada, configuración y traducciones
 ├── server/        coop-server.exe, el servidor para 2 a 4 jugadores
 ├── loader/        vorbisFile.dll, el cargador ASI para un juego limpio
-└── common/        protocolo, red, registro y utilidades para los tres
+├── launcher/      sa_together.exe, el lanzador: jugar, skins, mods y versiones de GitHub
+└── common/        protocolo, red, registro y utilidades para todos
 ```
 
 Una capa solo incluye las capas de abajo y su propia porción, lo que revisa `tools/fsd_check.py`. La arquitectura y el

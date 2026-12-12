@@ -2,7 +2,7 @@
 """
 Checks the Feature-Sliced Design rules of src/ (python tools/fsd_check.py, exit code 1 on a violation).
 
-Each binary (src/client, src/server, src/loader) is an FSD application with the layers
+Each binary (src/client, src/server, src/loader, src/launcher) is an FSD application with the layers
 app > pages > widgets > features > entities > shared. A file may include:
   * a lower layer;
   * its own slice (pages, widgets, features, entities are divided into slices: the first folder under the layer);

@@ -894,6 +894,7 @@ void Init(void* hModule) {
         TerminateProcess(GetCurrentProcess(), 0);
         return;
     }
+    patches::MakeDpiAware();  // before the game's window and the plugins loaded after us (WidescreenFix)
     InstallCrashHandler(coopDir);
     // for everyone, not only with verbose_log: the reports of a game frozen on a black screen (#86, #87) came without the
     // place it stood, and the main thread's stack 8 s into a freeze goes to crash.log. 15 s came too late: Windows offers

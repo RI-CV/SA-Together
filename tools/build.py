@@ -4,6 +4,7 @@ SA:Together build script (llvm-mingw, i686).
 
     python tools/build.py              build everything (release)
     python tools/build.py client       build only coop.dll
+    python tools/build.py launcher     build only sa_together.exe
     python tools/build.py --debug      build with -O0
     python tools/build.py --clean      remove the build output (build/release, build/debug)
     python tools/build.py dist         build everything and assemble dist/ (ready-to-play package)
@@ -88,7 +89,17 @@ def targets(extra=()):
         "libs": ["-lkernel32", "-luser32"],
         "ldflags": [str(ROOT / "src" / "loader" / "app" / "entry" / "vorbisFile.def")],
     }
-    return {"client": client, "server": server, "loader": loader}
+    # sa_together.exe: the launcher (src/launcher), in the game folder next to gta_sa.exe and coop.asi
+    launcher = {
+        "name": "launcher", "kind": "exe", "out": "sa_together.exe", "gui": True,
+        "sources": glob("src/launcher", "**/*.cpp") + ["src/common/lib/util/Util.cpp", "src/common/lib/ini/Ini.cpp"],
+        "rc": glob("src/launcher", "*.rc"),
+        "includes": ["src", "src/launcher"], "defines": ["-DCOOP_LAUNCHER"], "cflags": [], "deps": [],
+        "libs": ["-luser32", "-lgdi32", "-lcomctl32", "-luxtheme", "-lshell32", "-lole32", "-luuid", "-lwinhttp",
+                 "-lversion", "-lkernel32"],
+        "ldflags": ["-municode", "-Wl,--large-address-aware"],
+    }
+    return {"client": client, "server": server, "loader": loader, "launcher": launcher}
 
 
 def parse_depfile(text: str):
@@ -244,6 +255,7 @@ def assemble_dist(debug):
     shutil.rmtree(dist, ignore_errors=True)
     (dist / "coop").mkdir(parents=True)
     shutil.copy2(src / "coop.dll", dist / "coop.asi")  # any ASI loader picks up *.asi
+    shutil.copy2(src / "sa_together.exe", dist / "sa_together.exe")  # the launcher, next to gta_sa.exe
     if (src / "coop-server.exe").exists():
         shutil.copy2(src / "coop-server.exe", dist / "coop" / "coop-server.exe")
     (dist / "coop" / "loader").mkdir()

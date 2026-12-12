@@ -1307,6 +1307,31 @@ void ApplyWindowPlacement() {
     AdjustWindow(hwnd, g_winW, g_winH);
 }
 
+namespace {
+// The pools of tasks and events (CPools::Initialise, run later from CGame::Initialise). Every ped holds a few tasks and
+// the copies of the other game's people and cars hold theirs as well: right after taking over the host's population the
+// 500 tasks ran out, CTask::operator new (0x61A5A0) gave null and a script command's task setup wrote through it
+// (gta_sa+0x650311, and 0x601482 in ClearTasks: the brother's laptop, v1.1.0). 128 bytes a task, 68 an event.
+constexpr int kTaskPoolSize = 4000, kEventPoolSize = 1000;
+
+void EnlargePool(uintptr_t push, int32_t was, int32_t now, const char* what) {
+    uint8_t expected[5] = {0x68};
+    memcpy(expected + 1, &was, 4);
+    if (!mem::Check(push, expected, sizeof expected)) {
+        int32_t found = *(int32_t*)(push + 1);
+        return LOGW("%s pool left as it is: %d at 0x%X instead of %d (another mod has it)", what, found,
+                    (unsigned)(push + 1), was);
+    }
+    mem::Put<int32_t>(push + 1, now);
+    LOGI("%s pool: %d -> %d", what, was, now);
+}
+
+void EnlargeTaskAndEventPools() {
+    EnlargePool(0x55113E, 500, kTaskPoolSize, "Task");    // push 500 ("Task")
+    EnlargePool(0x551176, 200, kEventPoolSize, "Event");  // push 200 ("Event")
+}
+}  // namespace
+
 void Apply() {
     auto& cfg = Cfg();
 
@@ -1355,6 +1380,7 @@ void Apply() {
     } else {
         LOGW("Col model pool left as it is: unexpected bytes at 0x551106 (another mod has it)");
     }
+    EnlargeTaskAndEventPools();
     // only in an exe whose CdStreamSync was moved out there (0x406460: jmp 0x156CD80): another one has nothing at 0x156CDAE
     static const uint8_t kSyncMoved[] = {0xE9, 0x1B, 0x69, 0x16, 0x01};
     static const uint8_t kSyncWait[] = {0xFF, 0x15, 0x88, 0x80, 0x85, 0x00};  // call [__imp_WaitForSingleObject]
@@ -1416,11 +1442,63 @@ void Apply() {
     }
 
 
+    // A relative user_dir lies in the coop folder and is made there. An absolute one has to be there already: a coop.ini
+    // copied from another PC carried that PC's folder (D:\...\partidas on a laptop with no D: drive) and the saves
+    // went to a folder made up on the spot, or nowhere. Then the game's own Documents folder is used.
     std::wstring userDir = Utf8ToWide(cfg.userDir);
     if (!userDir.empty()) {
-        if (userDir.size() > 1 && userDir[1] != L':' && userDir[0] != L'\\') userDir = cfg.coopDir + userDir;
-        SetUserDir(userDir);
+        bool absolute = userDir.size() > 1 && (userDir[1] == L':' || userDir[0] == L'\\');
+        if (!absolute) userDir = cfg.coopDir + userDir;
+        DWORD attr = GetFileAttributesW(userDir.c_str());
+        if (absolute && (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY)))
+            LOGW("user_dir in coop.ini (%s) does not exist on this PC: ignored, the saves stay in "
+                 "Documents\\GTA San Andreas User Files",
+                 cfg.userDir.c_str());
+        else
+            SetUserDir(userDir);
     }
+}
+
+void MakeDpiAware() {
+    // System DPI aware, as the "high DPI: application" compatibility setting does: without it Windows scales the game's
+    // window above 100 %, the game sees a smaller desktop than the real one and widescreen fixes pick the wrong mode.
+    // Loaded by name: SetProcessDpiAwarenessContext is Windows 10 1703+, SetProcessDpiAwareness Windows 8.1+.
+    // ERROR_ACCESS_DENIED: the exe's manifest or its compatibility settings set it already.
+    const char* how = "none";
+    bool ok = false;
+    DWORD err = 0;
+    HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    using SetContextFn = BOOL(WINAPI*)(HANDLE);
+    auto setContext = user32 ? (SetContextFn)(void*)GetProcAddress(user32, "SetProcessDpiAwarenessContext") : nullptr;
+    if (setContext) {
+        how = "SetProcessDpiAwarenessContext(SYSTEM_AWARE)";
+        ok = setContext((HANDLE)-2);  // DPI_AWARENESS_CONTEXT_SYSTEM_AWARE
+        if (!ok) err = GetLastError();
+    } else {
+        HMODULE shcore = LoadLibraryW(L"shcore.dll");
+        using SetAwarenessFn = HRESULT(WINAPI*)(int);
+        auto setAwareness = shcore ? (SetAwarenessFn)(void*)GetProcAddress(shcore, "SetProcessDpiAwareness") : nullptr;
+        if (setAwareness) {
+            how = "SetProcessDpiAwareness(SYSTEM_DPI_AWARE)";
+            HRESULT hr = setAwareness(1);  // PROCESS_SYSTEM_DPI_AWARE
+            ok = SUCCEEDED(hr);
+            if (!ok) err = hr == E_ACCESSDENIED ? ERROR_ACCESS_DENIED : (DWORD)hr;
+        } else {
+            using SetAwareFn = BOOL(WINAPI*)();
+            auto setAware = user32 ? (SetAwareFn)(void*)GetProcAddress(user32, "SetProcessDPIAware") : nullptr;
+            if (setAware) {
+                how = "SetProcessDPIAware";
+                ok = setAware();
+                if (!ok) err = GetLastError();
+            }
+        }
+    }
+    if (ok)
+        LOGI("DPI awareness: %s set", how);
+    else if (err == ERROR_ACCESS_DENIED)
+        LOGI("DPI awareness: already set by the exe's manifest or compatibility settings (%s)", how);
+    else
+        LOGW("DPI awareness: %s failed (error %lu)", how, err);
 }
 
 }  // namespace coop::patches

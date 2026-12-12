@@ -76,8 +76,8 @@ int ENET_CALLBACK Internet::Intercept(ENetHost* host, ENetEvent*) {
 void Internet::Worker() {
     // 1. the router forwards the port (works for most home routers; useless behind carrier NAT)
     m_upnp = nat::UpnpMapPort(m_port, "SA:COOP server");
-    if (m_upnp.ok) LOGI("UPnP: порт %u проброшен. Внешний адрес роутера: %s", m_port, nat::IpForLog(m_upnp.externalIp).c_str());
-    else LOGI("UPnP недоступен (%s). Будем пробивать NAT", m_upnp.error.c_str());
+    if (m_upnp.ok) LOGI("UPnP: port %u forwarded. Router external address: %s", m_port, nat::IpForLog(m_upnp.externalIp).c_str());
+    else LOGI("UPnP unavailable (%s). Falling back to NAT hole punching", m_upnp.error.c_str());
 
     // 2. the address the internet sees for our socket
     auto askStun = [this](const ENetAddress& addr) {
@@ -122,7 +122,7 @@ void Internet::Worker() {
     // network whose inner addresses look public (DS-Lite, a carrier NAT on borrowed ranges) the code led nowhere.
     // Then the address STUN saw goes into the code, and the way in is punched.
     if (forwarded && seen.Valid() && seen.ip != upnpEp.ip) {
-        LOGI("UPnP: адрес роутера %s не тот, под которым нас видит интернет (%s). В код идёт второй", upnpEp.ForLog().c_str(),
+        LOGI("UPnP: router address %s differs from the one the internet sees (%s). The code uses the latter", upnpEp.ForLog().c_str(),
              seen.ForLog().c_str());
         forwarded = false;
     }
@@ -132,7 +132,7 @@ void Internet::Worker() {
     for (int i = 0; i < 150 && m_turnEnabled && !m_quit && !(relay = m_turn.Relayed()).Valid(); ++i) Sleep(100);
     if (!ep.Valid()) ep = relay;
     if (!ep.Valid()) {
-        LOGW("Внешний адрес не определён (нет интернета?). Подключиться можно только по локальной сети или по IP");
+        LOGW("External address unknown (no internet?). Players can join only over the local network or by IP");
         return;
     }
     // the code's secret names the signalling channel (NatTraversal.h): 48 bits of the system's generator
@@ -146,8 +146,8 @@ void Internet::Worker() {
     }
     // The log is what players post when something fails: no code in it (it holds the address and the channel), the
     // address without its last two numbers. A server run by hand shows the code in its window and in invite.txt.
-    LOGI("Код приглашения готов (внешний адрес %s)", ep.ForLog().c_str());
-    std::printf("Код приглашения: %s\n", code.c_str());
+    LOGI("Invite code ready (external address %s)", ep.ForLog().c_str());
+    std::printf("Invite code: %s\n", code.c_str());
     std::fflush(stdout);
 
     // 3. joiners behind NAT announce their endpoint; we answer with packets that open our NAT for them
@@ -155,7 +155,7 @@ void Internet::Worker() {
     m_signal.Start(nat::kDefaultSignalUrl, nat::SignalTopic(secret), [this](const std::string& msg) { QueuePunch(msg); });
     if (relay.Valid() && relay.ip != ep.ip) {
         nat::SignalPublish(nat::kDefaultSignalUrl, nat::SignalTopic(secret), "RELAY " + relay.ToString());
-        LOGI("Ретранслятор для друзей за любым NAT: %s", relay.ForLog().c_str());
+        LOGI("Relay for friends behind any NAT: %s", relay.ForLog().c_str());
     }
 
     // 4. while the server runs: renew a finite UPnP lease, and keep the port's mapping alive. A router gave a forwarded
@@ -185,7 +185,7 @@ void Internet::Worker() {
             std::lock_guard<std::mutex> lock(m_mutex);
             if (coded.Valid() && m_mapped.Valid() && (m_mapped.ip != coded.ip || m_mapped.port != coded.port) && !told) {
                 told = true;
-                LOGW("Внешний адрес сервера сменился (%s): код приглашения больше не ведёт сюда", m_mapped.ForLog().c_str());
+                LOGW("The server external address changed (%s): the invite code no longer leads here", m_mapped.ForLog().c_str());
             }
         }
     }
@@ -201,7 +201,7 @@ void Internet::QueuePunch(const std::string& message) {
     ENetAddress addr{};
     addr.host = ep.ip;
     addr.port = ep.port;
-    LOGI("Пробивка NAT к %s", ep.ForLog().c_str());
+    LOGI("NAT hole punching to %s", ep.ForLog().c_str());
     if (m_turnEnabled) m_turn.AllowPeer(ep.ip);  // TURN forwards only peers we named
     std::lock_guard<std::mutex> lock(m_mutex);
     if (m_punches.size() < 16) m_punches.push_back({addr, 10, 0});

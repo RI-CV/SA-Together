@@ -1543,8 +1543,12 @@ void Peds::OnPostProcess() {
             aiming += np.gunMode != 0 && IsAlive(np) && !IsPedDead(np.ped);  // the dead keep their last aim
             gunTasks += IsAlive(np) && (FindTask(np.ped, TASK_SIMPLE_USE_GUN) || FindTask(np.ped, TASK_SIMPLE_GANG_DRIVEBY));
         }
-        LOGI("Peds: %d announced, %d mirrors (%d spawned, %d animated, %d aiming, %d with a gun task, %d shots)", owned,
-             mirrors, spawned, acting, aiming, gunTasks, m_mirrorShots);
+        CPoolHeader* tasks = TaskPool();
+        CPoolHeader* events = EventPool();
+        LOGI("Peds: %d announced, %d mirrors (%d spawned, %d animated, %d aiming, %d with a gun task, %d shots). "
+             "Tasks: %d/%d, Events: %d/%d",
+             owned, mirrors, spawned, acting, aiming, gunTasks, m_mirrorShots, PoolUsed(tasks), tasks ? tasks->size : 0,
+             PoolUsed(events), events ? events->size : 0);
         m_mirrorShots = 0;
     }
 }
