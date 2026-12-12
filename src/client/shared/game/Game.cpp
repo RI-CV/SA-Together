@@ -13,6 +13,15 @@ namespace game {
 CPoolHeader* PedPool() { return Ref<CPoolHeader*>(addr::PedPool); }
 CPoolHeader* VehiclePool() { return Ref<CPoolHeader*>(addr::VehiclePool); }
 CPoolHeader* ObjectPool() { return Ref<CPoolHeader*>(addr::ObjectPool); }
+CPoolHeader* TaskPool() { return Ref<CPoolHeader*>(addr::TaskPool); }
+CPoolHeader* EventPool() { return Ref<CPoolHeader*>(addr::EventPool); }
+
+int PoolUsed(CPoolHeader* pool) {
+    if (!pool) return 0;
+    int used = 0;
+    for (int i = 0; i < pool->size; ++i) used += pool->byteMap[i] >= 0;
+    return used;
+}
 
 int GetPedRef(CPed* ped) { return ped ? Call<0x54FF60, int>(ped) : -1; }
 CPed* GetPed(int handle) { return handle < 0 ? nullptr : Call<0x54FF90, CPed*>(handle); }

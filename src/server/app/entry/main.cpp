@@ -139,7 +139,7 @@ int wmain(int argc, wchar_t** argv) {
     if (!Writable(dataDir))
         if (std::wstring own = UserDataDir(dataDir); !own.empty()) dataDir = own;
     log::Open(dataDir + L"server.log", true);
-    if (dataDir != wantedDir) LOGW("Нет записи в %s: данные сервера в %s", WideToUtf8(wantedDir).c_str(), WideToUtf8(dataDir).c_str());
+    if (dataDir != wantedDir) LOGW("Cannot write to %s: the server data is in %s", WideToUtf8(wantedDir).c_str(), WideToUtf8(dataDir).c_str());
 
     if (!FileExists(configPath)) WriteDefaultConfig(configPath);
     Ini ini;
@@ -179,9 +179,9 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--config" || a == L"--data") ++i;
     }
 
-    LOGI("%s сервер %s (протокол %u)", COOP_NAME, COOP_VERSION_STR, kProtocolVersion);
+    LOGI("%s server %s (protocol %u)", COOP_NAME, COOP_VERSION_STR, kProtocolVersion);
     if (!g_server.Start(cfg)) {
-        LOGE("Сервер не запущен. Нажмите Enter для выхода.");
+        LOGE("The server did not start. Press Enter to exit.");
         getchar();
         return 1;
     }
@@ -195,7 +195,7 @@ int wmain(int argc, wchar_t** argv) {
             WaitForSingleObject(stop, INFINITE);
             g_server.Stop();
         }).detach();
-    LOGI("Команды консоли: players, kick <ник или номер> [причина], say <текст>, quit");
+    LOGI("Console commands: players, kick <nickname or number> [reason], say <text>, quit");
 
     std::thread input([] {
         HANDLE in = GetStdHandle(STD_INPUT_HANDLE);

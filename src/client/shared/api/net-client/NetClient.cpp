@@ -81,11 +81,11 @@ void PrepareNat(ENetHost* client, ENetAddress& server, ENetAddress& relay, uint6
         bool ok = nat::SignalPublish(nat::kDefaultSignalUrl, nat::SignalTopic(secret), "PUNCH " + g_mapped.ToString());
         g_signalFailed = !ok;
         // addresses in the log without their last two numbers: players post it when something fails
-        LOGI("Наш внешний адрес: %s. Хост %s", g_mapped.ForLog().c_str(), ok ? "оповещён" : "не оповещён (нет связи с ntfy)");
+        LOGI("Our external address: %s. Host %s", g_mapped.ForLog().c_str(), ok ? "notified" : "not notified (no link to ntfy)");
         if (ok && !quit) relay = FindRelay(secret);  // the host allows our address on its relay when it gets the message
-        if (relay.host) LOGI("У хоста есть ретранслятор: %s", nat::Endpoint{relay.host, relay.port}.ForLog().c_str());
+        if (relay.host) LOGI("The host has a relay: %s", nat::Endpoint{relay.host, relay.port}.ForLog().c_str());
     } else {
-        LOGW("Внешний адрес не определён (STUN недоступен). Подключаемся напрямую");
+        LOGW("External address unknown (STUN unreachable). Connecting directly");
     }
     if (g_mapped.Valid() && g_mapped.ip == server.host) {
         // The same public address as the host: most NATs cannot loop back, look for it in our network. Asked once and
@@ -112,11 +112,11 @@ void PrepareNat(ENetHost* client, ENetAddress& server, ENetAddress& relay, uint6
         if (g_lanServer.host) {
             char ip[64];
             enet_address_get_host_ip(&g_lanServer, ip, sizeof(ip));
-            LOGI("Хост найден в локальной сети: %s:%u", ip, g_lanServer.port);
+            LOGI("Host found on the local network: %s:%u", ip, g_lanServer.port);
             server = g_lanServer;
             return;
         }
-        LOGW("Хост с нашим внешним адресом в локальной сети не ответил. Идём через внешний адрес");
+        LOGW("The host behind our external address did not answer on the local network. Going through the external address");
     }
     ENetBuffer punch{sizeof(nat::kPunchMagic) - 1, (void*)nat::kPunchMagic};
     for (int i = 0; i < 3; ++i) enet_socket_send(client->socket, &server, &punch, 1);
@@ -191,10 +191,10 @@ void NetClient::ThreadMain(std::string host, uint16_t port) {
     if (g_viaCode) {
         addr.host = codeEp.ip;
         addr.port = codeEp.port;
-        LOGI("Код приглашения: хост %s", codeEp.ForLog().c_str());
+        LOGI("Invite code: host %s", codeEp.ForLog().c_str());
         PrepareNat(client, addr, relay, secret, m_quit);
     } else if (enet_address_set_host(&addr, host.c_str()) != 0) {
-        LOGE("Не удалось определить адрес сервера \"%s\"", host.c_str());
+        LOGE("Could not resolve the server address \"%s\"", host.c_str());
         enet_host_destroy(client);
         m_state = State::Disconnected;
         m_disconnectEvent = true;
@@ -218,7 +218,7 @@ void NetClient::ThreadMain(std::string host, uint16_t port) {
     }
     // a lossy line (2-6 %) dropped the connection now and then: 15 s before a silent peer counts as gone, 20 s at most
     enet_peer_timeout(peer, 0, 15000, 20000);
-    LOGI("Подключение к %s:%u...", g_viaCode ? "хосту по коду" : nat::IpForLog(host).c_str(), g_viaCode ? codeEp.port : port);
+    LOGI("Connecting to %s:%u...", g_viaCode ? "the host by invite code" : nat::IpForLog(host).c_str(), g_viaCode ? codeEp.port : port);
 
     std::vector<Packet> outLocal;
     bool connected = false;
@@ -240,7 +240,7 @@ void NetClient::ThreadMain(std::string host, uint16_t port) {
         outLocal.clear();
 
         if (!connected && relayAt && (GetTickCount64() >= relayAt || peer->state == ENET_PEER_STATE_DISCONNECTED)) {
-            LOGI("Напрямую сервер не отвечает. Подключаемся через ретранслятор");
+            LOGI("The server does not answer directly. Connecting through the relay");
             enet_peer_reset(peer);
             viaRelay();
             peer = enet_host_connect(client, &relay, proto::CH_COUNT, 0);
@@ -257,16 +257,16 @@ void NetClient::ThreadMain(std::string host, uint16_t port) {
                     connected = true;
                     m_state = State::Connected;
                     m_connectEvent = true;
-                    LOGI("Соединение с сервером установлено (MTU %u)", peer->mtu);
+                    LOGI("Connection to the server established (MTU %u)", peer->mtu);
                     break;
                 case ENET_EVENT_TYPE_DISCONNECT:
                     if (!connected && relayAt) {
                         relayAt = 1;  // the direct attempt gave up: switch to the relay above
                         break;
                     }
-                    LOGW("Соединение с сервером %s", connected ? "потеряно" : "не установлено");
+                    LOGW("Connection to the server %s", connected ? "lost" : "not established");
                     if (connected)
-                        LOGI("Перед разрывом: пинг %u мс, потери %.1f%%, без подтверждения %u байт, сервер молчал %u мс, код %u",
+                        LOGI("Before the drop: ping %u ms, loss %.1f%%, %u bytes unacknowledged, server silent for %u ms, code %u",
                              m_rtt.load(), lastLoss * 100.0 / (double)ENET_PEER_PACKET_LOSS_SCALE, lastInTransit,
                              enet_time_get() - lastHeard, ev.data);
                     connected = false;
