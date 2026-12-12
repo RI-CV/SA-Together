@@ -1,4 +1,12 @@
-# SA:Together v1.3
+# SA:Together v1.4
+
+<p align="center">
+  <a href="https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/latest/download/sa_together.exe"><b>⬇ Descargar SA:Together (sa_together.exe)</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/latest">Última versión</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases">Todas las versiones</a>
+</p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-blue" alt="Licencia MIT"></a>
@@ -6,7 +14,7 @@
   <img src="https://img.shields.io/badge/idioma-espa%C3%B1ol-green" alt="En español">
 </p>
 
-Mod cooperativo para GTA San Andreas en el que dos, tres o cuatro jugadores recorren la historia juntos por la red. Un
+**SA:Together** es un mod cooperativo para GTA San Andreas en el que dos, tres o cuatro jugadores recorren la historia juntos por la red. Un
 jugador es el host: el juego corre sobre su partida guardada y es quien inicia las misiones. Los demás se conectan a él
 y juegan en el mismo mundo con personajes propios, con su propio dinero, habilidades y aspecto.
 
@@ -30,7 +38,9 @@ las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
 - Personalización: personajes de la historia en F4 (pestaña "Historia"), voz del personaje a elegir, vehículos en F5
   con filtro por tipo y búsqueda por teclado, y botones laterales del mouse asignables a cualquier acción.
 - Lanzador e instalador `sa_together.exe` en español, inglés y ruso: instala el mod desde cero, lo activa o desactiva
-  sin perder la configuración, gestiona skins y mods, y cambia a cualquier versión publicada en GitHub.
+  sin perder la configuración, muestra las skins en 3D, gestiona los mods y avisa de los que chocan con el mod, y
+  cambia a cualquier versión publicada en GitHub.
+- Project2DFX integrado: luces lejanas de noche y mayor distancia de visión, ajustables en F9 y sin plugins externos.
 
 ### Tecnología
 
@@ -344,6 +354,16 @@ clientes y actividades en varios bares, además de coches que los jugadores pued
 situaciones concurridas o durante misiones e interiores, y se puede apagar o ajustar en F9. Los modelos y animaciones
 se incluyen en `assets/living/`; su procedencia y atribución se detallan en «Código de terceros».
 
+### Luces lejanas y distancia de visión (Project2DFX integrado)
+
+SA:Together trae integrado lo que hace Project2DFX, sin instalar `SALodLights.asi` ni Open Limit Adjuster. De noche se
+ven a lo lejos las farolas, las ventanas, los puentes y las pistas de la ciudad, que se encienden y apagan con un fundido.
+La distancia de los objetos y el horizonte también llegan más lejos: hasta ×1,5 y +500 m, el máximo seguro sin
+ampliar las listas del motor. En F9, Ajustes, Juego, hay un interruptor y dos deslizadores, "Distancia de visión" y
+"Alcance de las luces" (de 1,0 a 4,0). Se guardan en `coop.ini` [game] como `project2dfx_enabled`,
+`project2dfx_draw_distance` y `project2dfx_corona_distance`. Si ya tienes instalado Project2DFX o SALodLights, el
+módulo propio se apaga solo para no duplicar el efecto, y el lanzador te propone desactivar el externo.
+
 ### Conexión
 
 Si se corta la conexión, el juego vuelve a entrar solo durante un máximo de 3 minutos, al mismo lugar y con la misma
@@ -390,18 +410,22 @@ vehículos destruidos, kilómetros a pie, al volante y en el aire, y dinero gana
 ## Instalación
 
 Se necesita GTA San Andreas versión 1.0 US, limpio o con mods. Si tu juego es de Steam o del Rockstar Games Launcher,
-primero bájalo a la 1.0 US, por ejemplo con GTA SA Downgrader. Todo se descarga desde
-[Releases](https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases).
+primero bájalo a la 1.0 US, por ejemplo con GTA SA Downgrader.
 
-**Con el instalador (recomendado):** descarga `sa_together.exe` y ábrelo desde cualquier carpeta, por ejemplo
-Descargas. Si no está junto a `gta_sa.exe`, pulsa "Seleccionar carpeta de GTA San Andreas". Como el mod todavía no está
-instalado, aparece la pantalla de instalación inicial con "Instalar última versión — Recomendado" y sus notas, o
-"Elegir otra versión…" (una versión anterior pide confirmación). El lanzador descarga el paquete y lo instala. También
-copia `sa_together.exe` a la carpeta del juego y, si el juego no tiene cargador ASI, ofrece instalar el de SA:Together
-(el `vorbisFile.dll` original queda como `vorbisHooked.dll`). Después pasa a la pantalla principal, lista para "Jugar
-SA:Together".
+**Instalación en un clic (recomendada):**
 
-**A mano:** descarga `SA-Together-vX.Y.Z.zip`.
+1. Descarga [`sa_together.exe`](https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/latest/download/sa_together.exe). El enlace siempre da el lanzador de la última
+   versión. Ábrelo desde cualquier carpeta (por ejemplo, Descargas) o ponlo antes en la carpeta de GTA San Andreas
+   1.0 US.
+2. Pulsa **Instalar última versión**. Si no está junto a `gta_sa.exe`, primero pulsa "Seleccionar carpeta de GTA San
+   Andreas".
+
+El lanzador descarga el paquete `SA-Together-vX.Y.Z.zip` de esa versión y lo instala. También copia `sa_together.exe`
+a la carpeta del juego. Si el juego no tiene cargador ASI, ofrece instalar el de SA:Together (el `vorbisFile.dll`
+original queda como `vorbisHooked.dll`). Después pasa a la pantalla principal, lista para "Jugar SA:Together". En
+"Elegir otra versión…" se instala otra versión; una anterior pide confirmación.
+
+**A mano (alternativa):** descarga `SA-Together-vX.Y.Z.zip` desde [la última versión](https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/latest).
 
 1. Extrae el `.zip` en la carpeta raíz del juego, junto a `gta_sa.exe`; deben quedar allí `coop.asi`,
    `sa_together.exe`, `install.bat` y la carpeta `coop`.
@@ -412,18 +436,37 @@ SA:Together".
 ### El lanzador (`sa_together.exe`)
 
 El lanzador está en español, inglés y ruso: el idioma se elige arriba a la derecha (ES, EN, RU) y es el mismo que usa
-el mod en el juego. Si el juego o el mod faltan, muestra primero la instalación inicial (ver arriba); la carpeta elegida
-se recuerda. Con el mod instalado tiene cuatro pestañas:
+el mod en el juego. Su aspecto sigue los menús de San Andreas:
+- el logo y "Jugar" en letra de título con contorno negro;
+- pestañas y botones en mayúsculas condensadas, con el marcador dorado del juego;
+- la barra de descarga como las barras de estadísticas del juego.
+
+Usa fuentes de Windows con tildes, ñ y cirílico: Impact, Bahnschrift Condensed y Segoe UI. Si falta alguna, usa otra
+de reserva.
+
+Si el juego o el mod faltan, muestra primero la instalación inicial (ver arriba); la carpeta elegida se recuerda. Con
+el mod instalado tiene cuatro pestañas:
 
 - **Inicio:** inicia el juego, activa o desactiva SA:Together sin borrar `coop.ini` ni las partidas (cambia `coop.asi`
   por `coop.asi.disabled`) y decide si el lanzador se cierra o se minimiza al jugar. Si falta el cargador ASI, lo avisa
   y lo instala con un botón.
 - **Skins:** añade skins propias (un `.dff` y un `.txd` con el mismo nombre, sueltos o en una carpeta) a `coop\skins`,
-  donde las ve la ventana de skins del juego (F4). También las activa, desactiva o borra.
-- **Mods:** lista los otros mods del juego (`.asi`, `.cs` y `.cleo` de la carpeta del juego, `scripts` y `cleo`), y
-  permite añadirlos, activarlos, desactivarlos o borrarlos. `coop.asi` no aparece: se maneja desde Inicio.
+  donde las ve la ventana de skins del juego (F4). También las activa, desactiva o borra. Al lado de la lista se ve en
+  3D, con sus texturas, la skin elegida: se gira arrastrando con el ratón y se acerca con la rueda.
+- **Mods:** lista los otros mods del juego (`.asi`, `.cs` y `.cleo` de la carpeta del juego, `scripts`, `cleo` y
+  `modloader` con sus subcarpetas), y permite añadirlos, activarlos, desactivarlos o borrarlos. `coop.asi` no
+  aparece: se maneja desde Inicio. La columna "Aviso" marca los que chocan con SA:Together, con el motivo debajo de
+  la lista:
+  - "Reemplazado por SA:Together": Project2DFX y SALodLights;
+  - "Conflicto": SA-MP, otra copia de `coop.asi`, Open Limit Adjuster y fastman92 Limit Adjuster;
+  - "Riesgo al cerrar": FramerateVigilante.
+
+  "Desactivar conflictos" los apaga todos de una vez. Inicio también avisa de ellos, y "Jugar" ofrece desactivarlos
+  antes de abrir el juego.
 - **Versiones:** muestra las versiones publicadas en GitHub con sus notas, y permite instalar una más nueva o volver a
-  una anterior. Antes de instalar una versión anterior pide confirmación. Si la versión principal cambia, avisa que
+  una anterior. Antes de instalar una versión anterior pide confirmación. De cada versión instala solo el paquete
+  `.zip` adjunto, nunca el `sa_together.exe` que lo acompaña ni el código fuente. Una versión sin `.zip` se marca "Sin
+  paquete .zip" y no se puede instalar. Si la versión principal cambia, avisa que
   todos los jugadores deben usar la misma. La instalación descarga el paquete, conserva tu `coop.ini` (solo le añade
   las opciones nuevas) y, si el paquete trae otro `sa_together.exe`, el lanzador se reinicia solo para actualizarse.
 
@@ -606,6 +649,9 @@ protocolo se describen en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - [Font Awesome Free](https://fontawesome.com) (licencia CC BY 4.0): el icono de micrófono del chat de voz,
   `src/client/features/voice/ui/microphone.svg`.
 - [llvm-mingw](https://github.com/mstorsjo/llvm-mingw): el compilador, que se descarga al compilar.
+- [Project2DFX](https://github.com/ThirteenAG/III.VC.SA.IV.Project2DFX) de ThirteenAG (licencia MIT): la lista de luces
+  de cada modelo (`SALodLights.dat`), en `third_party/project2dfx/lodlights.dat`. El paquete la instala como
+  `coop\data\lodlights.dat`. El código que dibuja las luces es propio de SA:Together.
 - Los recursos de vida ambiental proceden de Busy Pedestrians: Peds Events Project, Rats at the trash can y Birds,
   de ArtemQa146. Los archivos usados por el mod están en `assets/living/`; el paquete de Birds está en `birds/`.
 - Las animaciones de la pestaña Paquetes (`package/coop/packs`) vienen de mods de otros autores, solo las animaciones

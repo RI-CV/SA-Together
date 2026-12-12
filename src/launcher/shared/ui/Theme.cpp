@@ -5,9 +5,12 @@
 #include <shobjidl.h>
 #include <uxtheme.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <map>
 
 #include "shared/i18n/Lang.h"
+#include "shared/ui/Page.h"
 
 namespace launcher::ui {
 
@@ -26,6 +29,9 @@ std::map<HWND, Text> g_labels;
 std::map<HWND, int> g_bars;  // per mille
 std::map<COLORREF, HBRUSH> g_brushes;
 HWND g_notes = nullptr;
+HBRUSH g_bg = nullptr;  // the window's gradient: a brush one pixel wide, in the window's client coordinates
+constexpr int kHeaderH = 72;
+constexpr COLORREF kBlack = RGB(0, 0, 0), kWhite = RGB(255, 255, 255), kInk = RGB(24, 17, 4);  // ink: text on gold
 
 HBRUSH Brush(COLORREF c) {
     auto it = g_brushes.find(c);
@@ -38,14 +44,63 @@ COLORREF Mix(COLORREF a, COLORREF b, int percentB) {
     return RGB(ch(0), ch(8), ch(16));
 }
 
-void FillRound(HDC dc, const RECT& r, COLORREF fill, COLORREF border, int radius) {
-    HPEN pen = CreatePen(PS_SOLID, 1, border);
-    HGDIOBJ oldPen = SelectObject(dc, pen);
-    HGDIOBJ oldBrush = SelectObject(dc, Brush(fill));
-    RoundRect(dc, r.left, r.top, r.right, r.bottom, radius, radius);
+// The window's background under a control's rectangle r (in the control's coordinates)
+void FillBack(HDC dc, HWND control, const RECT& r) {
+    POINT at{0, 0};
+    MapWindowPoints(control, GetParent(control), &at, 1);
+    SetBrushOrgEx(dc, -at.x, -at.y, nullptr);
+    FillRect(dc, &r, g_bg);
+}
+
+void Gradient(HDC dc, const RECT& r, COLORREF top, COLORREF bottom) {
+    int h = r.bottom - r.top;
+    for (int y = 0; y < h; ++y) {
+        RECT row{r.left, r.top + y, r.right, r.top + y + 1};
+        FillRect(dc, &row, Brush(Mix(top, bottom, h > 1 ? y * 100 / (h - 1) : 0)));
+    }
+}
+
+// A square card with a micro-bevel: a 1 px border, a lit top edge and a darker bottom one
+void Card(HDC dc, RECT r, COLORREF top, COLORREF bottom, COLORREF border) {
+    FrameRect(dc, &r, Brush(border));
+    InflateRect(&r, -1, -1);
+    Gradient(dc, r, top, bottom);
+    RECT lit{r.left, r.top, r.right, r.top + 1}, shade{r.left, r.bottom - 1, r.right, r.bottom};
+    FillRect(dc, &lit, Brush(Mix(top, kWhite, 22)));
+    FillRect(dc, &shade, Brush(Mix(bottom, kBlack, 35)));
+}
+
+// The game's title lettering: a black outline and drop shadow, the letters filled top to bottom. In the DC's font.
+void OutlinedText(HDC dc, const std::wstring& text, const RECT& r, bool centre, COLORREF top, COLORREF bottom, int outline) {
+    SIZE size{};
+    GetTextExtentPoint32W(dc, text.c_str(), (int)text.size(), &size);
+    int x = centre ? (r.left + r.right - size.cx) / 2 : r.left + outline, y = (r.top + r.bottom - size.cy) / 2;
+    auto path = [&](int dx, int dy) {
+        BeginPath(dc);
+        TextOutW(dc, x + dx, y + dy, text.c_str(), (int)text.size());
+        EndPath(dc);
+    };
+    SetBkMode(dc, TRANSPARENT);
+    LOGBRUSH ink{BS_SOLID, kBlack, 0};
+    HPEN pen = ExtCreatePen(PS_GEOMETRIC | PS_SOLID | PS_JOIN_ROUND | PS_ENDCAP_ROUND, outline * 2, &ink, 0, nullptr);
+    HGDIOBJ oldPen = SelectObject(dc, pen), oldBrush = SelectObject(dc, GetStockObject(BLACK_BRUSH));
+    path(outline, outline);  // the shadow
+    StrokeAndFillPath(dc);
+    path(0, 0);
+    StrokePath(dc);
+    path(0, 0);
+    int saved = SaveDC(dc);
+    SelectClipPath(dc, RGN_AND);
+    Gradient(dc, RECT{x, y, x + size.cx, y + size.cy}, top, bottom);
+    RestoreDC(dc, saved);
     SelectObject(dc, oldBrush);
     SelectObject(dc, oldPen);
     DeleteObject(pen);
+}
+
+std::wstring Upper(std::wstring s) {
+    if (!s.empty()) CharUpperBuffW(s.data(), (DWORD)s.size());  // the accents and Cyrillic too
+    return s;
 }
 
 std::wstring WindowText(HWND h) {
@@ -92,69 +147,84 @@ void DrawButton(const DRAWITEMSTRUCT* di, ButtonInfo& b) {
     HDC dc = di->hDC;
     RECT r = di->rcItem;
     bool pressed = di->itemState & ODS_SELECTED, disabled = di->itemState & ODS_DISABLED;
-    COLORREF back = b.kind == Button::Lang ? kHeader : kBg;
-    FillRect(dc, &r, Brush(back));
-    std::wstring text = WindowText(di->hwndItem);
+    FillBack(dc, di->hwndItem, r);
+    HFONT font = (HFONT)SendMessageW(di->hwndItem, WM_GETFONT, 0, 0);
+    if (font != g_fonts[(int)Font::Big] && font != g_fonts[(int)Font::Title]) font = g_fonts[(int)Font::Bold];  // condensed
+    std::wstring text = Upper(WindowText(di->hwndItem));  // the menus' capitals
     COLORREF fg = kText;
-    int radius = Px(10);
+    int spacing = Px(1);
     switch (b.kind) {
         case Button::Primary:
         case Button::Banner: {
-            COLORREF fill = disabled ? kPanelHi : pressed ? Mix(kAmber, RGB(0, 0, 0), 15) : b.hover ? kAmberHi : kAmber;
-            FillRound(dc, r, fill, fill, radius);
-            fg = disabled ? kMuted : RGB(24, 18, 8);
+            COLORREF top = disabled ? kPanelHi : pressed ? kAmber : b.hover ? Mix(kAmberHi, kWhite, 18) : kAmberHi;
+            COLORREF bottom = disabled ? kPanel : pressed ? Mix(kAmber, kBlack, 30) : Mix(kAmber, kBlack, 14);
+            Card(dc, r, top, bottom, disabled ? kLine : RGB(12, 9, 3));
+            fg = disabled ? kMuted : kInk;
             break;
         }
         case Button::Secondary:
         case Button::Danger: {
-            COLORREF fill = pressed ? kPanel : b.hover ? kPanelHi : kPanel;
-            COLORREF border = b.kind == Button::Danger ? Mix(kDanger, kPanel, 40) : kLine;
-            FillRound(dc, r, fill, border, radius);
+            COLORREF accent = b.kind == Button::Danger ? kDanger : kAmber;
+            COLORREF border = b.hover && !disabled ? Mix(accent, kPanel, 35) : b.kind == Button::Danger ? Mix(kDanger, kPanel, 55) : kLine;
+            Card(dc, r, pressed ? kPanel : b.hover ? kPanelHi : Mix(kPanel, kWhite, 3), kPanel, border);
+            if (b.hover && !disabled) {  // the game's marker beside the item under the pointer
+                RECT mark{r.left + 1, r.top + 1, r.left + 1 + Px(3), r.bottom - 1};
+                FillRect(dc, &mark, Brush(accent));
+            }
             fg = disabled ? kMuted : b.kind == Button::Danger ? kDanger : kText;
             break;
         }
         case Button::Tab: {
-            fg = b.selected ? kAmber : b.hover ? kText : kMuted;
-            if (b.selected) {
-                RECT bar{r.left + Px(8), r.bottom - Px(3), r.right - Px(8), r.bottom};
-                FillRect(dc, &bar, Brush(kAmber));
+            fg = b.selected ? kAmberHi : b.hover ? kText : kMuted;
+            spacing = Px(2);
+            if (b.selected || b.hover) {  // a gold bar, glowing upwards when chosen
+                RECT bar{r.left + Px(8), r.bottom - Px(b.selected ? 3 : 1), r.right - Px(8), r.bottom};
+                FillRect(dc, &bar, Brush(b.selected ? kAmber : Mix(kAmber, kBg, 55)));
+                for (int i = 1; b.selected && i <= 3; ++i) {
+                    RECT glow{bar.left, bar.top - i * Px(2), bar.right, bar.top - (i - 1) * Px(2)};
+                    FillRect(dc, &glow, Brush(Mix(kAmber, kBg, 70 + i * 8)));
+                }
             }
             break;
         }
         case Button::Lang: {
-            COLORREF fill = b.selected ? kAmber : b.hover ? kPanelHi : kPanel;
-            FillRound(dc, r, fill, b.selected ? kAmber : kLine, Px(8));
-            fg = b.selected ? RGB(24, 18, 8) : kText;
+            Card(dc, r, b.selected ? kAmberHi : b.hover ? kPanelHi : kPanel, b.selected ? Mix(kAmber, kBlack, 14) : kPanel,
+                 b.selected ? RGB(12, 9, 3) : kLine);
+            fg = b.selected ? kInk : kText;
             break;
         }
         case Button::Toggle: {
             int h = r.bottom - r.top;
             COLORREF track = b.selected ? (b.hover ? kAmberHi : kAmber) : (b.hover ? Mix(kPanelHi, kText, 10) : kPanelHi);
-            FillRound(dc, r, track, track, h);
-            int d = h - Px(8);
-            int x = b.selected ? r.right - Px(4) - d : r.left + Px(4);
-            HGDIOBJ oldBrush = SelectObject(dc, Brush(b.selected ? RGB(255, 255, 255) : kMuted));
-            HGDIOBJ oldPen = SelectObject(dc, GetStockObject(NULL_PEN));
-            Ellipse(dc, x, r.top + Px(4), x + d + 1, r.top + Px(4) + d + 1);
-            SelectObject(dc, oldPen);
-            SelectObject(dc, oldBrush);
+            Card(dc, r, track, b.selected ? Mix(track, kBlack, 15) : Mix(track, kBlack, 25), b.selected ? RGB(12, 9, 3) : kLine);
+            int d = h - Px(10);
+            int x = b.selected ? r.right - Px(5) - d : r.left + Px(5);
+            RECT knob{x, r.top + Px(5), x + d, r.top + Px(5) + d};
+            Card(dc, knob, b.selected ? kWhite : kMuted, b.selected ? RGB(220, 220, 220) : Mix(kMuted, kBlack, 25), kBlack);
             return;
         }
     }
-    SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, fg);
-    HGDIOBJ oldFont = SelectObject(dc, (HFONT)SendMessageW(di->hwndItem, WM_GETFONT, 0, 0));
     if (pressed && b.kind != Button::Tab) OffsetRect(&r, 0, 1);
-    DrawTextW(dc, text.c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+    HGDIOBJ oldFont = SelectObject(dc, font);
+    bool display = font == g_fonts[(int)Font::Big] || font == g_fonts[(int)Font::Title];
+    if (display && !disabled && (b.kind == Button::Primary || b.kind == Button::Banner)) {
+        OutlinedText(dc, text, r, true, kWhite, RGB(222, 222, 222), Px(2));  // Play: the game's title lettering
+    } else {
+        SetTextCharacterExtra(dc, spacing);
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, fg);
+        DrawTextW(dc, text.c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+        SetTextCharacterExtra(dc, 0);
+    }
     SelectObject(dc, oldFont);
 }
 
 void DrawWarning(const DRAWITEMSTRUCT* di) {
     HDC dc = di->hDC;
     RECT r = di->rcItem;
-    FillRect(dc, &r, Brush(kBg));
-    FillRound(dc, r, kAmberDark, Mix(kAmber, kAmberDark, 50), Px(10));
-    RECT bar{r.left, r.top + Px(6), r.left + Px(4), r.bottom - Px(6)};
+    FillBack(dc, di->hwndItem, r);
+    Card(dc, r, Mix(kAmberDark, kAmber, 6), kAmberDark, Mix(kAmber, kAmberDark, 50));
+    RECT bar{r.left + 1, r.top + 1, r.left + 1 + Px(3), r.bottom - 1};
     FillRect(dc, &bar, Brush(kAmber));
     RECT t{r.left + Px(16), r.top + Px(8), r.right - Px(12), r.bottom - Px(8)};
     SetBkMode(dc, TRANSPARENT);
@@ -164,20 +234,46 @@ void DrawWarning(const DRAWITEMSTRUCT* di) {
     SelectObject(dc, oldFont);
 }
 
+// The logo: the title lettering in gold
+void DrawLogo(const DRAWITEMSTRUCT* di) {
+    HDC dc = di->hDC;
+    RECT r = di->rcItem;
+    FillBack(dc, di->hwndItem, r);
+    HGDIOBJ oldFont = SelectObject(dc, (HFONT)SendMessageW(di->hwndItem, WM_GETFONT, 0, 0));
+    OutlinedText(dc, Upper(WindowText(di->hwndItem)), r, false, kAmberHi, RGB(200, 128, 28), Px(2));
+    SelectObject(dc, oldFont);
+}
+
+// A progress bar as the game's stat bars (respect, stamina): black frame, dark track, the gold part with a lit edge
 void DrawBar(const DRAWITEMSTRUCT* di, int perMille) {
     HDC dc = di->hDC;
     RECT r = di->rcItem;
-    FillRect(dc, &r, Brush(kBg));
-    FillRound(dc, r, kPanel, kLine, Px(10));
+    FillBack(dc, di->hwndItem, r);
+    FrameRect(dc, &r, Brush(kBlack));
+    RECT in = r;
+    InflateRect(&in, -1, -1);
+    FrameRect(dc, &in, Brush(kLine));
+    InflateRect(&in, -Px(2), -Px(2));
+    Gradient(dc, in, RGB(16, 16, 19), RGB(30, 30, 35));
     if (perMille > 0) {
-        RECT f = r;
-        f.right = r.left + (int)((long long)(r.right - r.left) * (perMille > 1000 ? 1000 : perMille) / 1000);
-        if (f.right - f.left >= Px(10)) FillRound(dc, f, kAmber, kAmber, Px(10));
+        RECT f = in;
+        f.right = in.left + (int)((long long)(in.right - in.left) * (perMille > 1000 ? 1000 : perMille) / 1000);
+        Gradient(dc, f, kAmberHi, Mix(kAmber, kBlack, 25));
+        RECT lit{f.left, f.top, f.right, f.top + 1};
+        FillRect(dc, &lit, Brush(Mix(kAmberHi, kWhite, 35)));
     }
+    std::wstring text = Upper(WindowText(di->hwndItem));
     SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, perMille >= 500 ? RGB(24, 18, 8) : kText);
+    SetTextCharacterExtra(dc, Px(1));
     HGDIOBJ oldFont = SelectObject(dc, (HFONT)SendMessageW(di->hwndItem, WM_GETFONT, 0, 0));
-    DrawTextW(dc, WindowText(di->hwndItem).c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    UINT flags = DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
+    RECT shadow = r;
+    OffsetRect(&shadow, 1, 1);
+    SetTextColor(dc, kBlack);
+    DrawTextW(dc, text.c_str(), -1, &shadow, flags);
+    SetTextColor(dc, kText);
+    DrawTextW(dc, text.c_str(), -1, &r, flags);
+    SetTextCharacterExtra(dc, 0);
     SelectObject(dc, oldFont);
 }
 
@@ -193,22 +289,64 @@ HWND Child(HWND parent, const wchar_t* cls, DWORD style, int x, int y, int w, in
 void Init() {
     HDC dc = GetDC(nullptr);
     g_dpi = GetDeviceCaps(dc, LOGPIXELSY);
-    ReleaseDC(nullptr, dc);
     auto make = [](int size, int weight, const wchar_t* face) {
         return CreateFontW(-Px(size), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                            CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
     };
+    // The first face of each list that Windows has with every letter of the three languages; Windows' own fonts, none
+    // shipped (Pricedown and Bank Gothic, the game's, may not be given away, and Pricedown has no Cyrillic):
+    // the display face as the game's titles, the condensed one as its menus, Segoe UI for reading
+    auto pick = [&](std::initializer_list<const wchar_t*> faces, int weight) -> const wchar_t* {
+        static const wchar_t sample[] = L"ÁÉÍÓÚÑñ¿¡ЖЁЯжёяЙй";
+        for (const wchar_t* face : faces) {
+            HFONT f = make(20, weight, face);
+            HGDIOBJ old = SelectObject(dc, f);
+            wchar_t got[LF_FACESIZE] = {};
+            GetTextFaceW(dc, LF_FACESIZE, got);
+            WORD glyphs[32] = {};
+            int n = (int)wcslen(sample);
+            bool all = !_wcsicmp(got, face) && GetGlyphIndicesW(dc, sample, n, glyphs, GGI_MARK_NONEXISTING_GLYPHS) == (DWORD)n;
+            for (int i = 0; all && i < n; ++i) all = glyphs[i] != 0xFFFF;
+            SelectObject(dc, old);
+            DeleteObject(f);
+            if (all) return face;
+        }
+        return L"Segoe UI";
+    };
+    const wchar_t* display = pick({L"Impact", L"Arial Black", L"Segoe UI Black"}, FW_NORMAL);
+    const wchar_t* condensed = pick({L"Bahnschrift SemiBold Condensed", L"Bahnschrift SemiBold", L"Franklin Gothic Medium Cond"}, FW_SEMIBOLD);
+    ReleaseDC(nullptr, dc);
     g_fonts[(int)Font::Normal] = make(14, FW_NORMAL, L"Segoe UI");
     g_fonts[(int)Font::Small] = make(12, FW_NORMAL, L"Segoe UI");
-    g_fonts[(int)Font::Bold] = make(15, FW_SEMIBOLD, L"Segoe UI");
-    g_fonts[(int)Font::Title] = make(26, FW_BOLD, L"Segoe UI");
-    g_fonts[(int)Font::Big] = make(19, FW_BOLD, L"Segoe UI");
+    g_fonts[(int)Font::Bold] = make(16, FW_SEMIBOLD, condensed);
+    g_fonts[(int)Font::Title] = make(34, FW_NORMAL, display);
+    g_fonts[(int)Font::Big] = make(23, FW_NORMAL, display);
     g_fonts[(int)Font::Mono] = make(14, FW_NORMAL, L"Consolas");
+
+    // the background: the header's strip, then #121215 down to #0A0A0C, one column the brush repeats across
+    int h = Px(kHeight);
+    BITMAPINFO bi{};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), 1, -h, 1, 32, BI_RGB};
+    void* bits = nullptr;
+    HBITMAP column = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (column && bits) {
+        auto lerp = [](COLORREF a, COLORREF b, float t) {
+            auto ch = [&](int s) { return (int)(((a >> s) & 0xFF) + (((int)((b >> s) & 0xFF)) - (int)((a >> s) & 0xFF)) * t + 0.5f); };
+            return (uint32_t)ch(0) << 16 | (uint32_t)ch(8) << 8 | (uint32_t)ch(16);  // BGRA from a COLORREF
+        };
+        int header = Px(kHeaderH);
+        for (int y = 0; y < h; ++y)
+            ((uint32_t*)bits)[y] = y < header ? lerp(RGB(30, 30, 35), kHeader, (float)y / header)
+                                              : lerp(kBgTop, kBgBottom, (float)(y - header) / std::max(1, h - header));
+        g_bg = CreatePatternBrush(column);
+        DeleteObject(column);
+    }
+    if (!g_bg) g_bg = Brush(kBg);
 }
 
 int Px(int logical) { return MulDiv(logical, g_dpi, 96); }
 HFONT GetFont(Font f) { return g_fonts[(int)f]; }
-HBRUSH BgBrush() { return Brush(kBg); }
+HBRUSH BgBrush() { return g_bg; }
 
 HWND MakeButton(HWND parent, int id, Button kind, int x, int y, int w, int h, Font font) {
     HWND b = Child(parent, L"BUTTON", BS_OWNERDRAW | WS_TABSTOP, x, y, w, h, id, font);
@@ -230,7 +368,7 @@ bool IsSelected(HWND button) {
 }
 
 HWND MakeLabel(HWND parent, Text kind, int x, int y, int w, int h, Font font) {
-    DWORD style = kind == Text::Warning ? SS_OWNERDRAW : SS_LEFT | SS_NOPREFIX;
+    DWORD style = kind == Text::Warning || kind == Text::Title ? SS_OWNERDRAW : SS_LEFT | SS_NOPREFIX;
     HWND l = Child(parent, L"STATIC", style, x, y, w, h, 0, font);
     g_labels[l] = kind;
     return l;
@@ -327,6 +465,7 @@ void SetText(HWND control, const std::wstring& text) {
         HWND parent = GetParent(control);
         MapWindowPoints(nullptr, parent, (POINT*)&r, 2);
         InvalidateRect(parent, &r, TRUE);
+        InvalidateRect(control, nullptr, TRUE);  // an owner-drawn note is not drawn again by its new text alone
     }
 }
 
@@ -346,7 +485,9 @@ bool DrawItem(const DRAWITEMSTRUCT* di) {
             DrawBar(di, bar->second);
             return true;
         }
-        DrawWarning(di);
+        auto label = g_labels.find(di->hwndItem);
+        if (label != g_labels.end() && label->second == Text::Title) DrawLogo(di);
+        else DrawWarning(di);
         return true;
     }
     return false;
@@ -370,15 +511,14 @@ HBRUSH CtlColor(HDC dc, HWND control) {
             default: break;
         }
     }
-    // the header's labels lie on its strip
-    RECT r;
-    GetWindowRect(control, &r);
-    MapWindowPoints(nullptr, GetParent(control), (POINT*)&r, 2);
-    COLORREF back = r.bottom <= Px(76) ? kHeader : kBg;
+    // the window's gradient under the label, from where the label lies
+    POINT at{0, 0};
+    MapWindowPoints(control, GetParent(control), &at, 1);
+    SetBrushOrgEx(dc, -at.x, -at.y, nullptr);
     SetTextColor(dc, fg);
-    SetBkColor(dc, back);
+    SetBkColor(dc, kBg);
     SetBkMode(dc, TRANSPARENT);
-    return Brush(back);
+    return g_bg;
 }
 
 LRESULT ListCustomDraw(LPARAM lp) {

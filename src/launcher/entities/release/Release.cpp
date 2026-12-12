@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 
 #include "common/lib/util/Util.h"
 #include "shared/api/http/Http.h"
@@ -42,6 +43,41 @@ std::string Version::Str() const {
     return std::to_string(major) + "." + std::to_string(minor) + "." + std::to_string(patch);
 }
 
+namespace {
+
+bool EndsWith(const std::string& s, const char* tail) {
+    size_t n = strlen(tail);
+    return s.size() >= n && !s.compare(s.size() - n, n, tail);
+}
+
+// The package among a release's assets: a .zip that finished uploading, SA-Together-<tag>.zip first, then any
+// SA-Together-*.zip, then SA-COOP*.zip (the first packages' name), then any other .zip. Nothing else, whatever its
+// order: sa_together.exe is published beside it and is not an archive.
+void PickPackage(const json::Value& assets, Release& rel) {
+    std::string exact = coop::ToLower("sa-together-" + rel.tag + ".zip");
+    int best = 0;
+    for (const json::Value& a : assets.items) {
+        std::string name = a.Str("name"), lower = coop::ToLower(name), url = a.Str("browser_download_url");
+        if (!EndsWith(lower, ".zip") || url.empty()) continue;
+        std::string state = a.Str("state");
+        if (!state.empty() && state != "uploaded") continue;  // an upload that broke halfway
+        int rank = lower == exact ? 4 : lower.rfind("sa-together-", 0) == 0 ? 3 : lower.rfind("sa-coop", 0) == 0 ? 2 : 1;
+        if (rank <= best) continue;
+        best = rank;
+        rel.assetName = name;
+        rel.assetUrl = url;
+        rel.assetSize = (uint64_t)a.Num("size");
+    }
+}
+
+}  // namespace
+
+const Release* LatestInstallable(const std::vector<Release>& list) {
+    for (const Release& r : list)
+        if (r.HasPackage()) return &r;
+    return nullptr;
+}
+
 bool Fetch(std::vector<Release>& out, std::string& why) {
     out.clear();
     http::Response r = http::Get(kReleasesApi, L"Accept: application/vnd.github+json\r\n");
@@ -58,19 +94,7 @@ bool Fetch(std::vector<Release>& out, std::string& why) {
         rel.date = item.Str("published_at").substr(0, 10);
         rel.version = Version::Parse(rel.tag);
         if (!rel.version.Valid()) continue;
-        // the package: SA-Together-vX.Y.Z.zip, else the first .zip
-        for (const json::Value& a : item["assets"].items) {
-            std::string name = a.Str("name");
-            std::string lower = coop::ToLower(name);
-            if (lower.size() < 4 || lower.compare(lower.size() - 4, 4, ".zip")) continue;
-            bool ours = lower.rfind("sa-together-", 0) == 0;
-            if (rel.assetUrl.empty() || ours) {
-                rel.assetName = name;
-                rel.assetUrl = a.Str("browser_download_url");
-                rel.assetSize = (uint64_t)a.Num("size");
-                if (ours) break;
-            }
-        }
+        PickPackage(item["assets"], rel);  // none: listed, marked, not installable
         out.push_back(std::move(rel));
     }
     std::stable_sort(out.begin(), out.end(),

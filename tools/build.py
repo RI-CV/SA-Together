@@ -278,8 +278,11 @@ def assemble_dist(debug):
     living = ROOT / "assets" / "living"  # the ambient life's props and animations (features/living-world)
     if living.is_dir():
         shutil.copytree(living, dist / "coop" / "assets" / "living")
+    (dist / "coop" / "data").mkdir(exist_ok=True)  # Project2DFX's lights (features/project2dfx)
+    shutil.copy2(ROOT / "third_party" / "project2dfx" / "lodlights.dat", dist / "coop" / "data" / "lodlights.dat")
     licenses = dist / "coop" / "licenses"  # the binaries carry ENet and MinHook: their notices go along
     licenses.mkdir()
+    shutil.copy2(ROOT / "third_party" / "project2dfx" / "LICENSE.txt", licenses / "Project2DFX.txt")
     shutil.copy2(ROOT / "LICENSE", licenses / "SA-COOP.txt")
     shutil.copy2(ROOT / "third_party" / "enet" / "LICENSE", licenses / "ENet.txt")
     shutil.copy2(ROOT / "third_party" / "minhook" / "LICENSE.txt", licenses / "MinHook.txt")

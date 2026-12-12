@@ -6,17 +6,21 @@
 
 namespace launcher::ui {
 
-// SA:Together's look: near-black surfaces, light text, amber accents.
-constexpr COLORREF kBg = RGB(17, 17, 19);
-constexpr COLORREF kHeader = RGB(24, 24, 27);
-constexpr COLORREF kPanel = RGB(32, 32, 36);
-constexpr COLORREF kPanelHi = RGB(48, 48, 54);
-constexpr COLORREF kLine = RGB(52, 52, 58);
-constexpr COLORREF kText = RGB(234, 234, 236);
+// SA:Together's look, after San Andreas' own menus: near-black surfaces in a faint gradient, light text, gold accents,
+// square cards with a micro-bevel. The logo and Play in a heavy display face with a black outline, the buttons and
+// tabs in condensed capitals, long texts in Segoe UI (Theme.cpp: the faces and their fallbacks).
+constexpr COLORREF kBgTop = RGB(18, 18, 21);    // #121215
+constexpr COLORREF kBgBottom = RGB(10, 10, 12); // #0A0A0C
+constexpr COLORREF kBg = RGB(14, 14, 17);
+constexpr COLORREF kHeader = RGB(24, 24, 28);
+constexpr COLORREF kPanel = RGB(26, 26, 30);
+constexpr COLORREF kPanelHi = RGB(40, 40, 46);
+constexpr COLORREF kLine = RGB(46, 46, 52);
+constexpr COLORREF kText = RGB(242, 242, 242);  // #F2F2F2
 constexpr COLORREF kMuted = RGB(150, 150, 158);
-constexpr COLORREF kAmber = RGB(245, 166, 35);
-constexpr COLORREF kAmberHi = RGB(255, 190, 80);
-constexpr COLORREF kAmberDark = RGB(64, 46, 16);
+constexpr COLORREF kAmber = RGB(229, 169, 59);   // #E5A93B, the gold
+constexpr COLORREF kAmberHi = RGB(245, 185, 66); // #F5B942, hover and selection
+constexpr COLORREF kAmberDark = RGB(58, 42, 14);
 constexpr COLORREF kDanger = RGB(229, 72, 77);
 constexpr COLORREF kOk = RGB(61, 214, 140);
 

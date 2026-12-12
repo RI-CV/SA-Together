@@ -16,6 +16,7 @@ struct Item {
 
 std::wstring Folder();
 std::vector<Item> List();
+std::wstring PathOf(const Item& item, const wchar_t* ext);  // its .dff or .txd, where it is now
 
 struct AddResult {
     int added = 0;

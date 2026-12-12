@@ -51,12 +51,13 @@ void SetupPage::Refresh() {
     if (!m_checked) {
         SetText(m_install, Tr(S::FindingVersions));
         SetWindowTextW(m_notes, Tr(S::Checking));
-    } else if (m_releases.empty()) {
+    } else if (!release::LatestInstallable(m_releases)) {
         SetText(m_install, Tr(S::Retry));
-        SetWindowTextW(m_notes, Tr(m_ok ? S::NoReleases : S::Offline));
+        SetWindowTextW(m_notes, m_releases.empty() ? Tr(m_ok ? S::NoReleases : S::Offline) : Tr(S::NoPackages));
     } else {
-        SetText(m_install, Fmt(Tr(S::InstallLatest), coop::Utf8ToWide(m_releases[0].tag).c_str()));
-        std::wstring notes = release::NotesText(m_releases[0]);
+        const release::Release& latest = *release::LatestInstallable(m_releases);
+        SetText(m_install, Fmt(Tr(S::InstallLatest), coop::Utf8ToWide(latest.tag).c_str()));
+        std::wstring notes = release::NotesText(latest);
         SetWindowTextW(m_notes, coop::Trim(coop::WideToUtf8(notes)).empty() ? Tr(S::NoNotes) : notes.c_str());
     }
     EnableWindow(m_install, m_checked && !m_busy);
@@ -82,7 +83,7 @@ void SetupPage::PickFolder() {
 
 void SetupPage::InstallLatest() {
     if (m_busy) return;
-    if (m_releases.empty()) {  // the button says "Retry": the window asks GitHub again
+    if (!release::LatestInstallable(m_releases)) {  // the button says "Retry": the window asks GitHub again
         m_checked = false;
         Refresh();
         PostMessageW(m_parent, WM_COMMAND, kIdRetry, 0);
@@ -93,7 +94,7 @@ void SetupPage::InstallLatest() {
     Refresh();
     OnProgress(0, 0);
     HWND window = m_parent;
-    release::Release latest = m_releases[0];
+    release::Release latest = *release::LatestInstallable(m_releases);  // its .zip, not a newer one without
     std::thread([window, latest] {
         updater::Result res = updater::Install(latest, [window](int stage, int pm) {
             PostMessageW(window, WM_APP_PROGRESS, (WPARAM)stage, (LPARAM)pm);
@@ -103,7 +104,8 @@ void SetupPage::InstallLatest() {
 }
 
 void SetupPage::OnProgress(int stage, int perMille) {
-    std::wstring tag = m_releases.empty() ? L"" : coop::Utf8ToWide(m_releases[0].tag);
+    const release::Release* latest = release::LatestInstallable(m_releases);
+    std::wstring tag = latest ? coop::Utf8ToWide(latest->tag) : L"";
     SetProgress(m_bar, perMille,
                 stage == 0 ? Fmt(Tr(S::Downloading), tag.c_str(), perMille / 10) : Fmt(Tr(S::Extracting), perMille / 10));
 }

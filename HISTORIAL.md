@@ -28,6 +28,47 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 6. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 
+## 1.4.0 — 2026-12-12 (MINOR; etiqueta `v1.4.0`)
+
+### Novedades y cambios
+- **Project2DFX integrado** (`src/client/features/project2dfx/`), sin `SALodLights.asi` ni Open Limit Adjuster:
+  - de noche se ven a lo lejos las farolas, las luces de los edificios, los puentes y las pistas. Aparecen a partir de 60 m, donde terminan las del juego, y se apagan con un fundido al final de su alcance. No usan las 64 coronas del juego.
+  - los datos de cada modelo vienen de `coop\data\lodlights.dat` (el `SALodLights.dat` original, licencia MIT en `coop\licenses\Project2DFX.txt`). Los semáforos no se dibujan.
+  - la distancia de los objetos y el horizonte son más largos. Con el máximo, los objetos se ven ×1,5 más lejos y el horizonte y la niebla llegan 500 m más allá, solo en exteriores y fuera de las escenas.
+  - F9 → Ajustes → Juego tiene un interruptor y dos deslizadores (distancia de visión y alcance de las luces, de 1,0 a 4,0). Se aplican al momento y se guardan en `coop.ini` [game]: `project2dfx_enabled = 1`, `project2dfx_draw_distance = 2.0`, `project2dfx_corona_distance = 2.5`.
+  - Si está activo `SALodLights.asi`, `SA.Project2DFX.asi`, `Project2DFX.asi` o `2dfx.asi`, el módulo propio se desactiva para no duplicar el efecto, y `coop.log` lo anota.
+- **Detector de conflictos en el lanzador:**
+  - la pestaña Mods revisa también `modloader\` con sus subcarpetas, y `samp.dll`. Una columna "Aviso" marca los mods que chocan con SA:Together:
+    - `Reemplazado por SA:Together`: Project2DFX y SALodLights;
+    - `Conflicto`: SA-MP, otra copia de `coop.asi`, Open Limit Adjuster, fastman92 Limit Adjuster;
+    - `Riesgo al cerrar`: `FramerateVigilante.SA.asi`.
+  - debajo de la lista se ve el motivo del mod seleccionado. El botón "Desactivar conflictos" los renombra todos a `.disabled`.
+  - Inicio muestra un aviso con los mods en conflicto. "Jugar" ofrece desactivarlos antes de abrir el juego, o jugar igual.
+  - textos en ES, EN y RU.
+- **Visor 3D de skins en el lanzador:** al elegir una skin en la pestaña Skins se ve el modelo con sus texturas. Se gira arrastrando con el ratón y se acerca con la rueda.
+- **Lanzador con el aspecto de San Andreas:**
+  - fondo casi negro en degradado (#121215 a #0A0A0C), texto #F2F2F2 y dorado #E5A93B / #F5B942;
+  - el logo y "Jugar SA:Together" en letra de título con contorno negro y sombra;
+  - pestañas y botones en mayúsculas condensadas y espaciadas, con el marcador dorado del juego al pasar el ratón y un brillo bajo la pestaña elegida;
+  - tarjetas cuadradas con micro-bisel y la barra de descarga como las barras de estadísticas del juego.
+  - Las fuentes son de Windows y cubren tildes, ñ y cirílico:
+    - Impact para los títulos; si falta, Arial Black o Segoe UI Black;
+    - Bahnschrift SemiBold Condensed para menús y botones; si falta, Bahnschrift SemiBold o Franklin Gothic Medium Cond;
+    - Segoe UI para los textos.
+  - Al arrancar se comprueba que cada fuente tenga esas letras; si no, se usa la siguiente. Pricedown y Bank Gothic, las del juego, no se incluyen porque su licencia no lo permite y Pricedown no tiene cirílico.
+- **El lanzador instala siempre el paquete `.zip` de cada versión**:
+  - elige el `.zip` en este orden: `SA-Together-vX.Y.Z.zip`, otro `SA-Together-*.zip`, `SA-COOP*.zip` y luego cualquier otro `.zip`;
+  - descarta los archivos que no terminaron de subirse;
+  - nunca toma el `sa_together.exe` que se publica al lado, ni el código fuente de GitHub;
+  - antes de descomprimir comprueba que el archivo sea un zip;
+  - una versión sin `.zip` aparece en Versiones como "Sin paquete .zip" y no se puede instalar, con un aviso en ES, EN y RU;
+  - la instalación inicial y el aviso de nueva versión usan la versión más nueva que tenga paquete.
+- README: descarga en un clic desde la cabecera y desde Instalación (`releases/latest/download/sa_together.exe`), con la instalación a mano del `.zip` como alternativa.
+
+### Problemas conocidos resueltos
+- El juego fallaba al cerrarse (`exception C0000005 at 004D42AB`, en `CAnimManager::RemoveFromUncompressedCache`). Los bloques de animación propios de SA:Together no se cerraban junto con los del juego. Ahora se cierran en `CModelInfo::ShutDown`, antes que `CAnimManager::Shutdown`.
+- El aviso con borde ámbar del lanzador no se volvía a dibujar al cambiar su texto, y podía quedar vacío.
+
 ## 1.3.1 — 2026-12-12 (PATCH; etiqueta `v1.3.1`)
 
 ### Novedades y cambios
