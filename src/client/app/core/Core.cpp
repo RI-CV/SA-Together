@@ -609,7 +609,7 @@ bool OnKeyDown(int vk, bool repeat) {
             return false;
         }
         if (!repeat && (vk == 'Y' || vk == 'N') && anims::Key(vk == 'Y')) return true;  // the other player's call
-        if ((vk == VK_ESCAPE || vk == 'U') && !repeat) ui::SetAnimsMenuVisible(false);
+        if ((vk == VK_ESCAPE || vk == cfg.animsKey) && !repeat) ui::SetAnimsMenuVisible(false);
         return true;  // its list takes the keys while it is open
     }
     if (ui::IsSkinsMenuVisible()) {
@@ -641,7 +641,7 @@ bool OnKeyDown(int vk, bool repeat) {
         return true;
     }
     bool inMenu = game::MenuActive();
-    if (vk == 'U' && !inMenu && IsPlayerReady() && !typingCheat) {
+    if (vk == cfg.animsKey && !inMenu && IsPlayerReady() && !typingCheat) {  // U unless the F9 window's keys page moved it
         ui::ToggleAnimsMenu();
         return false;  // U reaches the game too: a cheat code beginning with it goes on (the window gives way, above)
     }
@@ -896,8 +896,9 @@ void Init(void* hModule) {
     }
     InstallCrashHandler(coopDir);
     // for everyone, not only with verbose_log: the reports of a game frozen on a black screen (#86, #87) came without the
-    // place it stood, and the main thread's stack 15 s into a freeze goes to crash.log
-    StartHangDetector(15);
+    // place it stood, and the main thread's stack 8 s into a freeze goes to crash.log. 15 s came too late: Windows offers
+    // to close a game not responding sooner, and one closed so at 15 s left no stack (11.12, Esc in a plane)
+    StartHangDetector(8);
 
     // only gta_sa.exe 1.0 US is supported: every address in this mod is version specific
     wchar_t exePath[MAX_PATH];

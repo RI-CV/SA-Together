@@ -87,6 +87,7 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     nameTags = ini.GetBool("game", "name_tags", nameTags);
     gps = ini.GetBool("game", "gps", gps);
     livingWorld = std::clamp(ini.GetInt("game", "living_world", livingWorld), 0, 3);
+    voice = ini.Get("game", "voice", voice);
     partyHud = ini.GetBool("game", "party_hud", partyHud);
     partnerCars = ini.GetBool("game", "partner_vehicles", partnerCars);
     menuOpacity = ini.GetFloat("game", "menu_opacity", menuOpacity);
@@ -118,6 +119,7 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     skinsKey = ini.GetInt("keys", "skins", skinsKey);
     vehiclesKey = ini.GetInt("keys", "vehicles", vehiclesKey);
     wheelKey = ini.GetInt("keys", "emote_wheel", wheelKey);
+    animsKey = ini.GetInt("keys", "anims", animsKey);
     for (size_t i = 0; i < wheel.size(); ++i) wheel[i] = ini.GetInt("wheel", "slot" + std::to_string(i + 1), wheel[i]);
 
     debugOverlay = ini.GetBool("debug", "overlay", debugOverlay);

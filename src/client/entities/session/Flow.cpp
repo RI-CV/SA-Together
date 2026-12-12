@@ -374,10 +374,12 @@ void SaveConnectSettings() {
     ini.SetInt("keys", "skins", cfg.skinsKey);
     ini.SetInt("keys", "vehicles", cfg.vehiclesKey);
     ini.SetInt("keys", "emote_wheel", cfg.wheelKey);
+    ini.SetInt("keys", "anims", cfg.animsKey);
     ini.Set("game", "menu_opacity", Format("%.2f", cfg.menuOpacity));
     ini.SetInt("game", "party_hud", cfg.partyHud);
     ini.SetInt("game", "partner_vehicles", cfg.partnerCars);
     ini.SetInt("game", "living_world", cfg.livingWorld);
+    ini.Set("game", "voice", cfg.voice);
     ini.SetInt("voice", "push_to_talk_key", cfg.voiceKey);
     ini.SetInt("voice", "enabled", cfg.voiceEnabled);
     ini.SetInt("voice", "always_on", cfg.voiceAlwaysOn);

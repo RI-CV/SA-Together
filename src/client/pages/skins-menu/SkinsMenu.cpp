@@ -353,11 +353,12 @@ void RenderSkinsMenu() {
         g.Rect(cx + listW - 4 * s, by, 3 * s, bh, kSaMuted);
     }
 
-    // the preview: the chosen model standing, turned by dragging it; an own skin is loaded to be shown. Not while a held
-    // key runs down the list: each row's files were read on the spot, a freeze a row. The row it stops at is shown.
+    // the preview: the chosen model standing, turned by dragging it; an own skin or a story character is loaded to be
+    // shown. Not while a held key runs down the list: each row's files were read on the spot, a freeze a row. The row it
+    // stops at is shown.
     std::string broken;
-    bool running = chosen && !chosen->file.empty() && nowMs - g_movedMs < 250;
-    int model = running ? g_shown : chosen ? skins::ModelOf(*chosen, &broken) : -1;
+    bool running = chosen && (!chosen->file.empty() || !chosen->special.empty()) && nowMs - g_movedMs < 250;
+    int model = running ? g_shown : chosen ? skins::ModelOf(*chosen, &broken, true) : -1;
     float px = cx + listW + 24 * s, py = y + mh + ch + 62 * s;
     g.Rect(px, py, pv, pv, 0xFF0C1117);
     if (void* tex = model > 0 ? anims::PreviewTexture() : nullptr) g.Image(tex, px, py, pv, pv);

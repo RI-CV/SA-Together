@@ -95,6 +95,23 @@ void Input::FeedGameMouse(float dx, float dy, bool lmb, int wheel) {
     m_typed.wheel += wheel;
 }
 
+uint8_t Input::FeedSideButtons(bool gameBack, bool gameForward) {
+    uint8_t taken = 0;
+    for (int i = 0; i < 2; ++i) {
+        int vk = VK_XBUTTON1 + i;
+        bool down = (i ? gameForward : gameBack) || (game::IsForeground() && (GetAsyncKeyState(vk) & 0x8000));
+        if (down && !m_sideDown[i]) m_sideTaken[i] = core::OnKeyDown(vk, false);
+        if (!down) m_sideTaken[i] = false;
+        m_sideDown[i] = down;
+        if (m_sideTaken[i]) taken |= 1 << i;
+    }
+    return taken;
+}
+
+bool Input::SideButtonHeld(int vk) const {
+    return (vk == VK_XBUTTON1 || vk == VK_XBUTTON2) && m_sideDown[vk - VK_XBUTTON1];
+}
+
 void Input::SetMouseCapture(bool on) {
     if (on == m_mouseCapture) return;
     m_mouseCapture = on;

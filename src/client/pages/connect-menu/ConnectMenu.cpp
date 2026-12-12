@@ -106,14 +106,16 @@ uint16_t PortValue() {
 // the keys of the keys page, in its order
 int* const* BoundKeys() {
     static int* const keys[] = {&Cfg().chatKey, &Cfg().passengerKey, &Cfg().playerListKey, &Cfg().voiceKey,
-                                &Cfg().skinsKey, &Cfg().wheelKey, &Cfg().vehiclesKey};
+                                &Cfg().skinsKey, &Cfg().animsKey, &Cfg().wheelKey, &Cfg().vehiclesKey};
     return keys;
 }
-constexpr int kBoundKeys = 7;
+constexpr int kBoundKeys = 8;
 
 // a letter or a digit as on the key cap whatever the layout ("Е" for T in a Russian one), the rest by Windows' names
 std::string KeyName(int vk) {
     if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) return std::string(1, (char)vk);
+    if (vk == VK_XBUTTON1) return TR("Мышь: назад", "Mouse: back");  // the mouse's side buttons (Input::FeedSideButtons)
+    if (vk == VK_XBUTTON2) return TR("Мышь: вперёд", "Mouse: forward");
     UINT sc = MapVirtualKeyW((UINT)vk, MAPVK_VK_TO_VSC);
     switch (vk) {  // the extended ones, else Windows names the numpad's
         case VK_LEFT: case VK_UP: case VK_RIGHT: case VK_DOWN: case VK_PRIOR: case VK_NEXT: case VK_END: case VK_HOME:
@@ -262,7 +264,8 @@ void RenderConnectMenu() {
         if (g_settings == 0) {
             const char* labels[kBoundKeys] = {TR("Чат", "Chat"), TR("Сесть пассажиром", "Enter as a passenger"),
                                               TR("Список игроков", "Player list"), TR("Микрофон", "Microphone"),
-                                              TR("Скины", "Skins"), TR("Колесо эмоций", "Emote wheel"),
+                                              TR("Скины", "Skins"), TR("Анимации", "Animations"),
+                                              TR("Колесо эмоций", "Emote wheel"),
                                               TR("Личный транспорт", "Personal vehicles")};
             for (int i = 0; i < kBoundKeys; ++i) {
                 g.Text(FONT_NORMAL, cx, cy + (rowH - lh) * 0.5f, labels[i], kText, TEXT_SHADOW);
@@ -347,6 +350,21 @@ void RenderConnectMenu() {
             label(TR("Транспорт напарников", "Partners' vehicles"));
             onOff("cars", cfg.partnerCars, TR("на карте", "on the map"), TR("скрыть", "hidden"));
             next();
+            label(TR("Голос персонажа", "Character's voice"));
+            {
+                const auto& voices = Players::Voices();  // after "skin" and "cj"; one not in the list reads as the skin's
+                int count = (int)voices.size() + 2, at = cfg.voice == "cj" ? 1 : 0;
+                for (int i = 0; i < (int)voices.size(); ++i)
+                    if (cfg.voice == voices[i].id) at = i + 2;
+                const char* shown = at == 0 ? TR("голос скина", "the skin's") : at == 1 ? TR("голос CJ", "CJ's") : voices[at - 2].name;
+                if (int d = w::Selector("voiceof", sx, cy, cx + cw - sx, rowH, shown)) {
+                    at = (at + d + count) % count;
+                    cfg.voice = at == 0 ? "skin" : at == 1 ? "cj" : voices[at - 2].id;
+                    flow::SaveConnectSettings();
+                    Players::ApplyOurVoice();  // at once, in the skin worn
+                }
+            }
+            next();
             label(TR("Жизнь на улицах", "Ambient life"));
             const char* life[] = {TR("выключено", "off"), TR("низкая", "low"), TR("средняя", "medium"), TR("высокая", "high")};
             if (int d = w::Selector("living", sx, cy, cx + cw - sx, rowH, life[std::clamp(cfg.livingWorld, 0, 3)])) {
@@ -401,6 +419,19 @@ void RenderConnectMenu() {
         }
         caption(cx, host ? Format(TR("Игроки: %d из %d", "Players: %d of %d"), 1 + (int)net.Peers().size(), Cfg().maxPlayers)
                          : Format(TR("Игроки: %d", "Players: %d"), 1 + (int)net.Peers().size()));
+        // the host changes it in the game, right of the players' caption (the page is full with four players): the box
+        // shows the session's own, the server's answer to everyone; kept in coop.ini for the next game hosted, as the
+        // box of the "Host a game" page keeps it
+        if (host) {
+            const char* cars = TR("Можно вызвать любой транспорт", "Any vehicle can be called");
+            float box = lh * 0.8f, bw = box + 10 * s + g.TextWidth(FONT_NORMAL, cars);
+            bool spawner = net.VehicleSpawner();
+            if (w::Checkbox("cars", cx + cw - bw, cy + (ch - box) * 0.5f, cars, spawner)) {
+                net.SetVehicleSpawner(spawner);
+                Cfg().vehicleSpawner = spawner;
+                flow::SaveConnectSettings();
+            }
+        }
         cy += ch + 8 * s;
         auto row = [&](const std::string& name, bool isHost, uint32_t ping, bool me) {
             float rh = lh + 14 * s;

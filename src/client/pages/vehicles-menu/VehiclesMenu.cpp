@@ -2,6 +2,8 @@
 // game's own step, not here in the drawing.
 #include "pages/vehicles-menu/VehiclesMenu.h"
 
+#include <windows.h>
+
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -31,6 +33,11 @@ int g_replace = 0;  // the question: the place it takes
 int g_tuning = -1;  // the workshop of this place's aircraft
 std::wstring g_plate, g_search;
 int g_scroll = 0;
+// "Every vehicle": its kind of vehicle (0 all, then cars, bikes, aircraft, boats), the one chosen by the keys (-1: none
+// yet; Enter calls it), and the scroll bar held by the mouse (where on its thumb it was taken)
+int g_kind = 0, g_sel = -1;
+bool g_barHeld = false;
+float g_barGrab = 0.0f;
 std::string g_note;
 bool g_noteError = false;
 uint64_t g_noteUntil = 0;
@@ -271,32 +278,88 @@ void Tune(float cx, float& cy, float cw, float s) {
     cy += lh + 14 * s;
 }
 
+bool OfKind(cars::Kind kind, int filter) {
+    switch (filter) {
+        case 1: return kind == cars::KIND_CAR;
+        case 2: return kind == cars::KIND_BIKE;  // bicycles too
+        case 3: return cars::IsAircraft(kind);
+        case 4: return kind == cars::KIND_BOAT;
+        default: return true;
+    }
+}
+
+// The list of every vehicle: the search, the kinds, and a grid scrolled by the wheel, by its bar held with the mouse, and
+// by the keys (up and down a row, Page Up and Down a page; the search box keeps left, right, Home and End for its text)
 void Every(float cx, float& cy, float cw, float bottom, float s) {
     auto& g = Gfx();
     auto& st = In().State();
-    float lh = g.LineHeight(FONT_NORMAL), rowH = lh + 12 * s;
+    float lh = g.LineHeight(FONT_NORMAL), msh = g.LineHeight(FONT_MENU_SMALL), rowH = lh + 12 * s;
     std::wstring before = g_search;
-    w::TextBox("search", cx, cy, cw, lh + 16 * s, g_search, 24, false, false, TR("поиск по названию или номеру", "search by name or number"));
-    if (g_search != before) g_scroll = 0;
-    cy += lh + 28 * s;
+    bool enter = w::TextBox("search", cx, cy, cw, lh + 16 * s, g_search, 24, false, false,
+                            TR("поиск по названию или номеру", "search by name or number"));
+    if (g_search != before) g_scroll = 0, g_sel = -1;
+    cy += lh + 24 * s;
+    const char* kinds[] = {TR("Все", "All"), TR("Машины", "Cars"), TR("Мотоциклы", "Bikes"), TR("Авиация", "Aircraft"), TR("Лодки", "Boats")};
+    const char* kindIds[] = {"kind0", "kind1", "kind2", "kind3", "kind4"};
+    float tx = cx - 10 * s, tabH = msh + 10 * s;
+    for (int k = 0; k < 5; ++k) {
+        float tw = g.TextWidth(FONT_MENU_SMALL, kinds[k]) + 20 * s;
+        if (w::Tab(kindIds[k], tx, cy, tw, tabH, kinds[k], g_kind == k, true)) g_kind = k, g_scroll = 0, g_sel = -1, w::SetFocus("search");
+        tx += tw + 4 * s;
+    }
+    cy += tabH + 12 * s;
     std::vector<const cars::Model*> found;
     std::string want = ToLower(Trim(Narrow(g_search)));
     for (const cars::Model& m : cars::Models())
-        if (want.empty() || ToLower(m.name).find(want) != std::string::npos || std::to_string(m.id) == want) found.push_back(&m);
+        if (OfKind(m.kind, g_kind) &&
+            (want.empty() || ToLower(m.name).find(want) != std::string::npos || std::to_string(m.id) == want))
+            found.push_back(&m);
     constexpr int kColumns = 3;
-    int rows = ((int)found.size() + kColumns - 1) / kColumns, shown = std::max(1, (int)((bottom - cy) / (rowH + 4 * s)));
-    g_scroll = std::clamp(g_scroll - st.wheel * 2, 0, std::max(0, rows - shown));
+    int count = (int)found.size(), rows = (count + kColumns - 1) / kColumns;
+    int shown = std::max(1, (int)((bottom - cy) / (rowH + 4 * s))), most = std::max(0, rows - shown);
+    if (g_sel >= count) g_sel = -1;
+
+    // the keys: the choice moves, and the list follows it
+    int step = 0;
+    for (int vk : st.keyDowns) {
+        if (vk == VK_UP || vk == VK_DOWN) step += (vk == VK_UP ? -1 : 1) * kColumns;
+        if (vk == VK_PRIOR || vk == VK_NEXT) step += (vk == VK_PRIOR ? -1 : 1) * shown * kColumns;
+    }
+    if (step && count) {
+        if (g_sel < 0) g_sel = std::min(count - 1, g_scroll * kColumns);  // the first one seen
+        else g_sel = std::clamp(g_sel + step, 0, count - 1);
+        int row = g_sel / kColumns;
+        if (row < g_scroll) g_scroll = row;
+        else if (row >= g_scroll + shown) g_scroll = row - shown + 1;
+    }
+    g_scroll = std::clamp(g_scroll - st.wheel * 2, 0, most);
+
+    // the bar: its thumb taken where it was clicked, or the track clicked brings the thumb's middle there. Held, it
+    // follows the mouse up and down only, wherever the mouse goes sideways, till the button is let go
     float bar = 10 * s, colW = (cw - bar - kColumns * 8 * s) / kColumns, top = cy;
+    float full = (float)shown * (rowH + 4 * s), part = rows > shown ? std::max(24 * s, full * (float)shown / (float)rows) : full;
+    float barX = cx + cw - bar * 0.5f;
+    auto thumbY = [&] { return top + (most ? (full - part) * (float)g_scroll / (float)most : 0.0f); };
+    if (!st.lmb) g_barHeld = false;
+    if (rows > shown && st.lmbPressed && Hovered(barX - 8 * s, top, bar * 0.5f + 16 * s, full)) {
+        float ty = thumbY();
+        g_barHeld = true;
+        g_barGrab = st.mouseY >= ty && st.mouseY < ty + part ? st.mouseY - ty : part * 0.5f;
+    }
+    if (g_barHeld && rows > shown && full > part)
+        g_scroll = std::clamp((int)std::lround((st.mouseY - g_barGrab - top) / (full - part) * (float)most), 0, most);
+
     for (int r = g_scroll; r < std::min(rows, g_scroll + shown); ++r) {
-        for (int c = 0; c < kColumns && r * kColumns + c < (int)found.size(); ++c) {
-            const cars::Model& m = *found[(size_t)(r * kColumns + c)];
+        for (int c = 0; c < kColumns && r * kColumns + c < count; ++c) {
+            int i = r * kColumns + c;
+            const cars::Model& m = *found[(size_t)i];
             float x = cx + (float)c * (colW + 8 * s);
-            bool hover = Hovered(x, cy, colW, rowH);
-            g.Rect(x, cy, colW, rowH, hover ? w::kSaRowLit : w::kSaField);
-            if (hover) g.RectOutline(x, cy, colW, rowH, kSaBlue, std::max(1.0f, s));
-            Icon(m.kind, x + 8 * s, cy + (rowH - 20 * s) * 0.5f, 20 * s, hover ? kSaBlue : kSaMuted);
-            g.Text(FONT_NORMAL, x + 38 * s, cy + (rowH - lh) * 0.5f, m.name, hover ? 0xFFFFFFFF : kText, TEXT_SHADOW);
-            if (hover && st.lmbPressed) {
+            bool hover = !g_barHeld && Hovered(x, cy, colW, rowH), lit = hover || i == g_sel;
+            g.Rect(x, cy, colW, rowH, lit ? w::kSaRowLit : w::kSaField);
+            if (lit) g.RectOutline(x, cy, colW, rowH, kSaBlue, std::max(1.0f, s));
+            Icon(m.kind, x + 8 * s, cy + (rowH - 20 * s) * 0.5f, 20 * s, lit ? kSaBlue : kSaMuted);
+            g.Text(FONT_NORMAL, x + 38 * s, cy + (rowH - lh) * 0.5f, m.name, lit ? 0xFFFFFFFF : kText, TEXT_SHADOW);
+            if ((hover && st.lmbPressed) || (enter && i == g_sel)) {
                 std::string error;
                 bool quiet = false, ok = cars::Spawn(m.id, error, quiet);
                 Done(ok, quiet, error);
@@ -306,9 +369,8 @@ void Every(float cx, float& cy, float cw, float bottom, float s) {
     }
     if (found.empty()) g.Text(FONT_SMALL, cx, cy, TR("Ничего не найдено.", "Nothing found."), kSaMuted, TEXT_SHADOW);
     if (rows > shown) {
-        float full = (float)shown * (rowH + 4 * s), part = full * (float)shown / (float)rows;
-        g.Rect(cx + cw - bar * 0.5f, top, bar * 0.5f, full, w::kSaTrack);
-        g.Rect(cx + cw - bar * 0.5f, top + (full - part) * (float)g_scroll / (float)(rows - shown), bar * 0.5f, part, kSaMuted);
+        g.Rect(barX, top, bar * 0.5f, full, w::kSaTrack);
+        g.Rect(barX, thumbY(), bar * 0.5f, part, g_barHeld ? kSaBlue : kSaMuted);
     }
     cy = bottom;
 }

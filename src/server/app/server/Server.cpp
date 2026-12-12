@@ -302,6 +302,16 @@ void Server::OnPacket(ENetPeer* peer, uint8_t channel, const uint8_t* data, size
             SendMods(nullptr);
             break;
         }
+        case C_VEHICLE_SPAWNER: {
+            bool on = r.U8() != 0;
+            if (!r.Ok() || !p->isHost) break;  // the host's choice alone
+            m_cfg.vehicleSpawner = on;          // the S_WELCOME of one joining later says it as well
+            LOGI("Вызов любого транспорта %s хостом", on ? "включён" : "выключен");
+            Writer w(S_VEHICLE_SPAWNER);
+            w.U8(on ? 1 : 0);
+            Broadcast(CH_RELIABLE, w);
+            break;
+        }
         case C_WORLD_FOLLOW:
             if (p->isHost) FollowersJoin();
             break;
