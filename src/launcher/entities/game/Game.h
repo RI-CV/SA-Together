@@ -13,6 +13,14 @@ ModState State();
 std::wstring AsiPath();
 std::wstring DisabledAsiPath();
 bool SetModEnabled(bool on, DWORD& error);
+// coop.asi (or coop.asi.disabled) and the coop folder: else the launcher offers the first installation
+bool ModInstalled();
+
+// An ASI loader that loads coop.asi, as install.bat sees it: a vorbisFile.dll that is not the game's own (Ultimate ASI
+// Loader, Widescreen Fix's, ours with the original kept as vorbisHooked.dll) or a dinput8.dll.
+bool AsiLoaderPresent();
+// install.bat's work: the game's vorbisFile.dll kept as vorbisHooked.dll, coop\loader\vorbisFile.dll put in its place
+bool InstallAsiLoader(DWORD& error);
 
 // The version of the installed coop.asi (its version resource, made from COOP_VERSION_STR): "1.2.0", "" without one.
 std::string InstalledVersion();

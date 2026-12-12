@@ -1,4 +1,4 @@
-# SA:Together v1.2
+# SA:Together v1.3
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-blue" alt="Licencia MIT"></a>
@@ -16,7 +16,7 @@ las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
 
 ![CJ y su compañero de chaqueta verde junto a un muro que acaban de grafitear](docs/images/hero.jpg)
 
-## Lo que distingue a SA:Together v1.0
+## Lo que distingue a SA:Together
 
 ### Jugabilidad
 
@@ -27,6 +27,10 @@ las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
 - Desafíos multijugador de 2 a 4 jugadores (`Contest`), además de actividades, carreras, skins propias y rueda de gestos.
 - Sistema ambiental 100 % local `living-world`: peatones con accesorios y rutinas, fauna urbana y vida en los bares
   (`BarLife`), incluidos vehículos que los jugadores pueden robar.
+- Personalización: personajes de la historia en F4 (pestaña "Historia"), voz del personaje a elegir, vehículos en F5
+  con filtro por tipo y búsqueda por teclado, y botones laterales del mouse asignables a cualquier acción.
+- Lanzador e instalador `sa_together.exe` en español, inglés y ruso: instala el mod desde cero, lo activa o desactiva
+  sin perder la configuración, gestiona skins y mods, y cambia a cualquier versión publicada en GitHub.
 
 ### Tecnología
 
@@ -39,6 +43,9 @@ las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
 - Conexión por Internet con descubrimiento de dirección y apertura de puertos cuando la red lo permite, además de un
   relé TURN opcional.
 - Compilación automatizada con Python y LLVM-MinGW, más comprobaciones del diseño por capas y de las traducciones.
+- El mod declara el juego "DPI aware" al cargarse (sin tocar la compatibilidad de Windows) y amplía los límites de
+  tareas y eventos de los personajes del juego, que el cooperativo agotaba. Los registros (`coop.log` y el del
+  servidor) están en inglés.
 
 ## Qué hace el mod
 
@@ -147,7 +154,9 @@ jugador sale de la partida, su vehículo queda en el mundo, abierto para todos y
 guardarlo como propio. Si ese jugador vuelve, el vehículo se cierra, saca a quien esté adentro y desaparece a los
 30 segundos. Si el host marca "Permitir sacar cualquier vehículo" al crear la partida, o después en F9 durante la
 partida, la pestaña "Todos los vehículos" de F5 deja sacar cualquier vehículo del juego (spawner libre); entonces el vehículo de quien salió se queda
-como uno más.
+como uno más. Esa pestaña filtra por tipo (Todos, Autos, Motos, Aéreos y Barcos) junto con el buscador: las flechas y
+RePág/AvPág eligen un vehículo, también mientras se escribe, y Enter lo saca. Todos ven al instante si el host lo
+permite.
 
 <p align="center">
   <img src="docs/images/fork/vehiculo-pregunta.jpg" width="49%" alt="Al guardar un Sultan en el garaje, la ventana pregunta si se quiere como vehículo personal">
@@ -259,6 +268,18 @@ tiene voz propia, femenina o masculina según la skin, y el nombre de CJ no se o
 subtítulos. Los barberos, vendedores, novias y pandilleros tampoco llaman al protagonista por su nombre. Estas voces
 están en la carpeta `coop/voices` del paquete; sin ella suena la voz de CJ.
 
+La pestaña "Historia" tiene 36 personajes de la historia: Sweet, Big Smoke, Ryder, Cesar, OG Loc, Woozie, Tenpenny,
+Toreno, The Truth, las novias de CJ y más, con vista previa. Los demás jugadores los ven igual. El juego los carga en
+sus diez ranuras especiales, que comparte con sus misiones y cinemáticas: si una misión necesita la ranura de tu
+personaje, vuelves a ser CJ un momento y el personaje se vuelve a poner en otra.
+
+La voz del personaje se elige en F9, Ajustes, Juego: la de la skin, la de CJ en cualquier skin o una de las 23 voces
+del juego con más frases (Sweet, Big Smoke, Ryder, Cesar, pandilleros de Grove Street, Ballas, Vagos, Aztecas, Rifa y
+Da Nang, y las novias de CJ). Donde la voz elegida no tiene frase para una situación, habla CJ. Las cinemáticas y los
+diálogos de las misiones no cambian.
+
+Las skins propias también se añaden, activan, desactivan o borran desde la pestaña Skins del lanzador.
+
 La skin propia que lleva cada jugador se descarga sola en los juegos de los demás, sin reiniciar, y es temporal: se
 borra al salir de la partida. En la pestaña "Jugadores" de F4 se puede guardar para siempre ("Guardar", o "Guardar
 todo" para todas), y el botón del pack del host descarga todas las skins del host que falten. Esto se apaga en F9,
@@ -369,9 +390,18 @@ vehículos destruidos, kilómetros a pie, al volante y en el aire, y dinero gana
 ## Instalación
 
 Se necesita GTA San Andreas versión 1.0 US, limpio o con mods. Si tu juego es de Steam o del Rockstar Games Launcher,
-primero bájalo a la 1.0 US, por ejemplo con GTA SA Downgrader. Descarga el archivo
-[`SA-Together-v1.2.0.zip`](https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases) desde
+primero bájalo a la 1.0 US, por ejemplo con GTA SA Downgrader. Todo se descarga desde
 [Releases](https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases).
+
+**Con el instalador (recomendado):** descarga `sa_together.exe` y ábrelo desde cualquier carpeta, por ejemplo
+Descargas. Si no está junto a `gta_sa.exe`, pulsa "Seleccionar carpeta de GTA San Andreas". Como el mod todavía no está
+instalado, aparece la pantalla de instalación inicial con "Instalar última versión — Recomendado" y sus notas, o
+"Elegir otra versión…" (una versión anterior pide confirmación). El lanzador descarga el paquete y lo instala. También
+copia `sa_together.exe` a la carpeta del juego y, si el juego no tiene cargador ASI, ofrece instalar el de SA:Together
+(el `vorbisFile.dll` original queda como `vorbisHooked.dll`). Después pasa a la pantalla principal, lista para "Jugar
+SA:Together".
+
+**A mano:** descarga `SA-Together-vX.Y.Z.zip`.
 
 1. Extrae el `.zip` en la carpeta raíz del juego, junto a `gta_sa.exe`; deben quedar allí `coop.asi`,
    `sa_together.exe`, `install.bat` y la carpeta `coop`.
@@ -382,10 +412,12 @@ primero bájalo a la 1.0 US, por ejemplo con GTA SA Downgrader. Descarga el arch
 ### El lanzador (`sa_together.exe`)
 
 El lanzador está en español, inglés y ruso: el idioma se elige arriba a la derecha (ES, EN, RU) y es el mismo que usa
-el mod en el juego. Tiene cuatro pestañas:
+el mod en el juego. Si el juego o el mod faltan, muestra primero la instalación inicial (ver arriba); la carpeta elegida
+se recuerda. Con el mod instalado tiene cuatro pestañas:
 
 - **Inicio:** inicia el juego, activa o desactiva SA:Together sin borrar `coop.ini` ni las partidas (cambia `coop.asi`
-  por `coop.asi.disabled`) y decide si el lanzador se cierra o se minimiza al jugar.
+  por `coop.asi.disabled`) y decide si el lanzador se cierra o se minimiza al jugar. Si falta el cargador ASI, lo avisa
+  y lo instala con un botón.
 - **Skins:** añade skins propias (un `.dff` y un `.txd` con el mismo nombre, sueltos o en una carpeta) a `coop\skins`,
   donde las ve la ventana de skins del juego (F4). También las activa, desactiva o borra.
 - **Mods:** lista los otros mods del juego (`.asi`, `.cs` y `.cleo` de la carpeta del juego, `scripts` y `cleo`), y
@@ -398,7 +430,12 @@ el mod en el juego. Tiene cuatro pestañas:
 Al abrirse, el lanzador consulta GitHub en segundo plano y muestra "¡Nueva versión disponible!" cuando hay una más
 reciente. Sin internet funciona igual.
 
-El historial de esta entrega está en [HISTORIAL.md](HISTORIAL.md).
+No hace falta marcar nada en las propiedades de compatibilidad de `gta_sa.exe`: el mod declara el juego "DPI aware",
+así funciona con escalas de Windows por encima del 100 % y con Widescreen Fix. `coop.ini` se puede copiar de un PC a
+otro: si su `user_dir` apunta a una carpeta que no existe en este PC, se ignora (queda anotado en `coop\coop.log`) y
+las partidas van a `Documentos\GTA San Andreas User Files`.
+
+El historial de cada versión está en [HISTORIAL.md](HISTORIAL.md).
 
 Para actualizar, usa la pestaña Versiones del lanzador o descomprime el nuevo paquete sobre los archivos anteriores. Tu configuración y el progreso de los
 compañeros se conservan, y no hace falta volver a ejecutar `install.bat`. Todos los jugadores deben actualizar: las
@@ -451,21 +488,24 @@ amigo ve que el servidor no responde, incluso en una red doméstica. Si un antiv
 | Botón derecho del mouse | en un vehículo con arma: asomarse y apuntar, disparar con el botón izquierdo |
 | F2 | los jugadores: dinero, regalar dinero y armas, volumen de voz, estadísticas de la sesión y, con más de dos jugadores, sus números y /tp y /tphere con un clic |
 | U | animaciones: emociones, poses, acciones, bailes, animaciones para dos y las propias |
+| Botones laterales del mouse | sin acción de fábrica: se asignan a cualquier acción de F9, Ajustes, Teclas, también al micrófono |
 | F10 | la rueda de gestos |
-| F4 | skins: las personas comunes del juego, los paquetes, las propias y las de los demás jugadores |
-| F5 | vehículos personales: hasta 4 autos y 2 aeronaves, el taller de aeronaves y, si el host lo permite, cualquier vehículo |
+| F4 | skins: las personas comunes del juego, los personajes de la historia, los paquetes, las propias y las de los demás jugadores |
+| F5 | vehículos personales: hasta 4 autos y 2 aeronaves, el taller de aeronaves y, si el host lo permite, cualquier vehículo con filtro por tipo |
 | F7 | ocultar la interfaz y volver a mostrarla |
 | Enter / Esc | en una cinemática: proponer saltarla, aceptar / rechazar |
 
 El chat admite los comandos `/help`, `/players`, `/goto x y [z]` (ir a un lugar del mapa: sin z busca el suelo o el
 agua, y sin números muestra la posición actual), `/tp` (ir con tu compañero, también dentro de un edificio) y
 `/tphere` (traer a tu compañero). Con más de dos jugadores el comando lleva el número del jugador: `/tp 2`,
-`/tphere 3`. La ventana F2 muestra los números. Tu compañero responde a `/tp` y `/tphere` con Y o N. El host puede
+`/tphere 3`. La ventana F2 muestra los números. `/tpm` lleva a la marca del mapa y `/tpq <número o palabra>` a un
+lugar conocido (grove, ls, sf, lv, vm, tfls, loco, tfsf, waa, tflv); `/tpq` solo muestra la lista. Tu compañero responde a `/tp` y `/tphere` con Y o N. El host puede
 expulsar a un jugador con `/kick <apodo> [motivo]` y, al crear la partida, desactivar `/tp`, `/tphere` y `/goto`
 para los compañeros. El comando `/anims` abre la ventana de animaciones, y `/anims` con un número reproduce esa
 animación de inmediato.
 
-Las teclas de chat, pasajero, lista de jugadores y voz se cambian en la ventana F9, botón "Ajustes". Allí también se
+Las teclas de chat, pasajero, lista de jugadores, voz y animaciones se cambian en la ventana F9, botón "Ajustes",
+donde también se asignan los botones laterales del mouse. Allí también se
 eligen el modo del micrófono (mientras se mantiene la tecla, una pulsación lo enciende y apaga, siempre encendido o
 apagado) y la opacidad del menú (25–100 %). La sección `[game]` de `coop\coop.ini` puede ocultar la marca del
 compañero en el radar (`partner_blip = 0`) y el nombre sobre su cabeza (`name_tags = 0`), para un tiroteo en el que hay

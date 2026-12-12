@@ -13,6 +13,7 @@
 #include "features/updater/Updater.h"
 #include "pages/home/HomePage.h"
 #include "pages/mods/ModsPage.h"
+#include "pages/setup/SetupPage.h"
 #include "pages/skins/SkinsPage.h"
 #include "pages/versions/VersionsPage.h"
 #include "shared/config/Settings.h"
@@ -32,8 +33,10 @@ HomePage g_home;
 SkinsPage g_skins;
 ModsPage g_mods;
 VersionsPage g_versions;
-ui::Page* const g_pages[] = {&g_home, &g_skins, &g_mods, &g_versions};
+SetupPage g_setup;
+ui::Page* const g_pages[] = {&g_home, &g_skins, &g_mods, &g_versions, &g_setup};  // the tabs' first
 int g_tab = 0;
+bool g_picking = false;  // the first installation's screen opened the list of releases
 
 // The GitHub check's answer, from its thread
 std::mutex g_mutex;
@@ -67,7 +70,10 @@ void OnReleases() {
     }
     g_fetching = false;
     g_versions.SetReleases(list, true);
+    g_setup.SetReleases(list, true, ok);
     if (!ok) return g_header.SetUpdate(Header::Update::Offline, "");
+    if (!game::ExeFound() || !game::ModInstalled())  // nothing installed to compare with
+        return g_header.SetUpdate(Header::Update::Published, list.empty() ? "-" : list.front().tag);
     // newer than the installed mod (or than this launcher, with no mod installed)
     release::Version mine = release::Version::Parse(game::InstalledVersion());
     if (!mine.Valid()) mine = release::Version::Parse(COOP_VERSION_STR);
@@ -77,10 +83,32 @@ void OnReleases() {
         g_header.SetUpdate(Header::Update::Latest, "v" + mine.Str());
 }
 
+bool SetupMode() { return !game::ExeFound() || !game::ModInstalled(); }
+
+void ShowOnly(ui::Page* page) {
+    for (auto* p : g_pages)
+        if (p != page) p->Show(false);
+    page->Show(true);
+}
+
 void SelectTab(int tab) {
     g_tab = tab;
     g_header.SelectTab(tab);
-    for (int i = 0; i < Header::kTabs; ++i) g_pages[i]->Show(i == tab);
+    ShowOnly(g_pages[tab]);
+}
+
+// The first installation's screens while the game or the mod is missing, else the tabs
+void ApplyMode() {
+    bool setup = SetupMode();
+    g_header.ShowTabs(!setup);
+    g_versions.SetSetupMode(setup);
+    if (setup) {
+        if (!game::ExeFound()) g_picking = false;
+        ShowOnly(g_picking ? (ui::Page*)&g_versions : &g_setup);
+    } else {
+        g_picking = false;
+        SelectTab(g_tab);
+    }
 }
 
 void SetLanguage(Lang lang) {
@@ -88,7 +116,7 @@ void SetLanguage(Lang lang) {
     g_header.SetLang(lang);
     g_header.Retext();
     for (auto* p : g_pages) p->Retext();
-    SelectTab(g_tab);
+    ApplyMode();
 }
 
 void RefreshAll() {
@@ -124,7 +152,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             for (auto* p : g_pages) p->Create(hwnd);
             g_header.SetLang(CurrentLang());
             g_header.Retext();
-            SelectTab(0);
+            ApplyMode();
             StartFetch(hwnd);
             return 0;
         }
@@ -148,7 +176,21 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 g_versions.ShowDetail(0);
                 return 0;
             }
-            if (id == VersionsPage::kIdRefresh) return StartFetch(hwnd), 0;
+            if (id == VersionsPage::kIdRefresh || id == SetupPage::kIdRetry) return StartFetch(hwnd), 0;
+            if (id == SetupPage::kIdChooseOther || id == VersionsPage::kIdSetupBack) {
+                g_picking = id == SetupPage::kIdChooseOther;
+                g_versions.ShowList();
+                ApplyMode();
+                return 0;
+            }
+            if (id == SetupPage::kIdFolderChanged) {  // another game folder: its own coop.ini, its own mod or none
+                g_header.SetLang(CurrentLang());
+                g_header.Retext();
+                for (auto* p : g_pages) p->Retext();
+                ApplyMode();
+                OnReleases();
+                return 0;
+            }
             for (auto* p : g_pages)
                 if (p->Shown() && p->OnCommand(id)) return 0;
             break;
@@ -166,27 +208,44 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         }
         case WM_ACTIVATEAPP:  // back from the game or the explorer: what is on the disk may have changed
-            if (wp && !g_versions.Busy()) RefreshAll();
+            if (wp && !g_versions.Busy() && !g_setup.Busy()) {
+                RefreshAll();
+                ApplyMode();
+            }
             break;
         case ui::WM_APP_RELEASES:
             OnReleases();
             return 0;
         case ui::WM_APP_PROGRESS:
-            g_versions.OnProgress((int)wp, (int)lp);
+            if (g_setup.Busy()) g_setup.OnProgress((int)wp, (int)lp);
+            else g_versions.OnProgress((int)wp, (int)lp);
             return 0;
         case ui::WM_APP_INSTALLED: {
             std::unique_ptr<updater::Result> r((updater::Result*)lp);
-            bool quit = g_versions.OnInstalled(*r);
+            bool fresh = r->ok && (g_setup.Busy() || g_picking);  // the first installation (from its screen or its list)
+            if (fresh) settings::SetLanguage(CurrentLang());  // the language chosen here, into the new coop.ini
+            bool quit = g_setup.Busy() ? g_setup.OnInstalled(*r) : g_versions.OnInstalled(*r);
             if (quit) {
                 DestroyWindow(hwnd);
                 return 0;
             }
+            if (fresh && !SetupMode()) {
+                g_picking = false;
+                g_tab = 0;
+                if (!game::AsiLoaderPresent() &&
+                    ui::Confirm(hwnd, L"", Tr(S::LoaderAsk), Tr(S::InstallLoader), Tr(S::Cancel), false)) {
+                    DWORD err = 0;
+                    if (game::InstallAsiLoader(err)) ui::Info(hwnd, Tr(S::LoaderDone));
+                    else ui::Error(hwnd, Fmt(Tr(S::LoaderFailed), err));
+                }
+            }
             RefreshAll();
+            ApplyMode();
             OnReleases();  // the banner against the version now installed
             return 0;
         }
         case WM_CLOSE:
-            if (g_versions.Busy()) return ui::Info(hwnd, Tr(S::Busy)), 0;
+            if (g_versions.Busy() || g_setup.Busy()) return ui::Info(hwnd, Tr(S::Busy)), 0;
             DestroyWindow(hwnd);
             return 0;
         case WM_DESTROY:
