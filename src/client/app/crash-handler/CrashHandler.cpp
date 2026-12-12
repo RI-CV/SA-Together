@@ -130,7 +130,19 @@ LONG WINAPI UnhandledFilter(EXCEPTION_POINTERS* ep) {
     // a plugin's filter put over ours may call ours as its previous one (ReclaimCrashFilter): no loop
     if (InterlockedExchange(&g_inFilter, 1)) return EXCEPTION_CONTINUE_SEARCH;
     if (Quitting()) {
-        LOGW("The game crashed while closing (exception %08X): it was closing anyway", (unsigned)ep->ExceptionRecord->ExceptionCode);
+        // where, for the plugin or function behind it: module and offset, as crash.log tells them
+        const EXCEPTION_RECORD* er = ep->ExceptionRecord;
+        char where[MAX_PATH + 32];
+        if (!DescribeAddress((uintptr_t)er->ExceptionAddress, where, sizeof where))
+            snprintf(where, sizeof where, "%08X (in no module: one let go already?)", (unsigned)(uintptr_t)er->ExceptionAddress);
+        char access[48] = "";
+        if (er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && er->NumberParameters >= 2) {
+            ULONG_PTR kind = er->ExceptionInformation[0];
+            snprintf(access, sizeof access, ", %s %08X", kind == 0 ? "reading" : kind == 1 ? "writing" : "running",
+                     (unsigned)er->ExceptionInformation[1]);
+        }
+        LOGW("The game crashed while closing (exception %08X at %s%s): it was closing anyway", (unsigned)er->ExceptionCode,
+             where, access);
         TerminateProcess(GetCurrentProcess(), 0);
     }
     WriteReport(ep, false);

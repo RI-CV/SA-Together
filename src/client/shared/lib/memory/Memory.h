@@ -33,6 +33,11 @@ uintptr_t CallTarget(uintptr_t addr);
 // Returns false if there is no E8 call at the address.
 bool RedirectCall(uintptr_t addr, const void* newTarget, void** previous);
 
+// Between BeginBatch and EndBatch, Hook only queues the enabling: MinHook stops every thread of the process for each
+// one (~140 ms apiece, 18 s for the ~130 of the start), EndBatch enables them all with one stop. Outside, at once.
+void BeginBatch();
+void EndBatch();
+
 // Inline hook through MinHook. *original receives the trampoline.
 bool Hook(uintptr_t addr, void* detour, void** original, const char* name);
 
