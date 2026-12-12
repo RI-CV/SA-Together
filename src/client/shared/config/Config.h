@@ -61,6 +61,9 @@ struct ClientConfig {
     int livingWorld = 2;              // ambient life of the random people (features/living-world): 0 off, 1 low, 2 medium, 3 high
 
     float menuOpacity = 1.0f;         // how solid the mod's windows are: 0.25 to 1, the background only
+    bool project2dfx = true;          // features/project2dfx: the distant lights at night and the longer view
+    float project2dfxDrawDistance = 2.0f;    // 1 to 4: the view's length (objects' distance and far clip), 1 the game's
+    float project2dfxCoronaDistance = 2.5f;  // 1 to 4: how far the distant lights are seen, 2.5 Project2DFX's own
 
     // [voice]
     bool voiceEnabled = true;

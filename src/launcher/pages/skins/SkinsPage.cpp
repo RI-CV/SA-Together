@@ -9,21 +9,26 @@ namespace launcher {
 namespace {
 using namespace ui;
 constexpr int kIdList = 1200, kIdAdd = 1201, kIdAddFolder = 1202, kIdToggle = 1203, kIdDelete = 1204, kIdOpen = 1205;
-constexpr int kListW = 620, kButtonsX = kMargin + kListW + 16;
+constexpr int kListW = 440, kSideX = kMargin + kListW + 16, kSideW = kWidth - kMargin - kSideX;
+constexpr int kButtonH = 32, kGap = 6, kHalfW = (kSideW - kGap) / 2;
 }  // namespace
 
 void SkinsPage::Create(HWND parent) {
     using namespace ui;
     m_parent = parent;
     m_info = Add(MakeLabel(parent, Text::Muted, kMargin, kContentTop, kWidth - 2 * kMargin, 20));
-    int top = kContentTop + 28;
-    m_list = Add(MakeList(parent, kIdList, kMargin, top, kListW, kHeight - kMargin - top));
-    int w = kWidth - kMargin - kButtonsX;
-    m_add = Add(MakeButton(parent, kIdAdd, Button::Primary, kButtonsX, top, w, 38, Font::Bold));
-    m_addFolder = Add(MakeButton(parent, kIdAddFolder, Button::Secondary, kButtonsX, top + 48, w, 38));
-    m_toggle = Add(MakeButton(parent, kIdToggle, Button::Secondary, kButtonsX, top + 96, w, 38));
-    m_delete = Add(MakeButton(parent, kIdDelete, Button::Danger, kButtonsX, top + 144, w, 38));
-    m_open = Add(MakeButton(parent, kIdOpen, Button::Secondary, kButtonsX, top + 192, w, 38));
+    int top = kContentTop + 28, bottom = kHeight - kMargin;
+    m_list = Add(MakeList(parent, kIdList, kMargin, top, kListW, bottom - top));
+    // the model on top, the buttons in three rows under it
+    int rows = bottom - 3 * kButtonH - 2 * kGap;
+    Add(m_view.Create(parent, kSideX, top, kSideW, rows - 10 - top));
+    m_add = Add(MakeButton(parent, kIdAdd, Button::Primary, kSideX, rows, kHalfW, kButtonH, Font::Bold));
+    m_addFolder = Add(MakeButton(parent, kIdAddFolder, Button::Secondary, kSideX + kHalfW + kGap, rows, kHalfW, kButtonH));
+    rows += kButtonH + kGap;
+    m_toggle = Add(MakeButton(parent, kIdToggle, Button::Secondary, kSideX, rows, kHalfW, kButtonH));
+    m_delete = Add(MakeButton(parent, kIdDelete, Button::Danger, kSideX + kHalfW + kGap, rows, kHalfW, kButtonH));
+    rows += kButtonH + kGap;
+    m_open = Add(MakeButton(parent, kIdOpen, Button::Secondary, kSideX, rows, kSideW, kButtonH));
     Retext();
 }
 
@@ -35,7 +40,8 @@ void SkinsPage::Retext() {
     SetText(m_toggle, Tr(S::ToggleItem));
     SetText(m_delete, Tr(S::Delete));
     SetText(m_open, Tr(S::OpenFolder));
-    SetColumns(m_list, {{Tr(S::ColSkin), 300}, {Tr(S::ColState), 140}, {Tr(S::ColFiles), 150}});
+    SetColumns(m_list, {{Tr(S::ColSkin), 200}, {Tr(S::ColState), 105}, {Tr(S::ColFiles), 105}});
+    m_view.Retext();
     Refresh();
 }
 
@@ -49,6 +55,14 @@ void SkinsPage::Refresh() {
                    (LPARAM)i);
     }
     ui::SelectRow(m_list, keep);
+    UpdatePreview();
+}
+
+void SkinsPage::UpdatePreview() {
+    int row = ui::SelectedRow(m_list);
+    size_t i = row >= 0 ? (size_t)ui::RowData(m_list, row) : m_items.size();
+    if (i >= m_items.size()) return m_view.Clear();
+    m_view.Show(skins::PathOf(m_items[i], L".dff"), skins::PathOf(m_items[i], L".txd"));
 }
 
 const skins::Item* SkinsPage::Selected() {
@@ -115,7 +129,13 @@ bool SkinsPage::OnCommand(int id) {
 }
 
 bool SkinsPage::OnNotify(const NMHDR* nm) {
-    if (nm->hwndFrom != m_list || nm->code != NM_DBLCLK) return false;
+    if (nm->hwndFrom != m_list) return false;
+    if (nm->code == LVN_ITEMCHANGED) {
+        auto* lv = (const NMLISTVIEW*)nm;
+        if ((lv->uChanged & LVIF_STATE) && ((lv->uNewState ^ lv->uOldState) & LVIS_SELECTED)) UpdatePreview();
+        return true;
+    }
+    if (nm->code != NM_DBLCLK) return false;
     if (ui::SelectedRow(m_list) >= 0) Toggle();
     return true;
 }

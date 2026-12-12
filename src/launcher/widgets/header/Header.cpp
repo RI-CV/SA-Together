@@ -9,9 +9,9 @@ namespace launcher {
 
 void Header::Create(HWND parent) {
     using namespace ui;
-    m_title = MakeLabel(parent, Text::Title, kMargin, 10, 300, 36, Font::Title);
+    m_title = MakeLabel(parent, Text::Title, kMargin - 2, 2, 360, 46, Font::Title);  // the logo, outlined as the game's
     SetText(m_title, L"SA:Together");
-    m_sub = MakeLabel(parent, Text::Muted, kMargin + 2, 46, 560, 20, Font::Small);
+    m_sub = MakeLabel(parent, Text::Muted, kMargin + 2, 48, 560, 20, Font::Small);
     const wchar_t* codes[3] = {L"ES", L"EN", L"RU"};
     for (int i = 0; i < 3; ++i) {
         m_lang[i] = MakeButton(parent, kIdLang + i, Button::Lang, kWidth - kMargin - (3 - i) * 52 + 6, 21, 46, 30, Font::Bold);

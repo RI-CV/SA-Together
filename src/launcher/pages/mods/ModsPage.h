@@ -6,7 +6,8 @@
 
 namespace launcher {
 
-// The game's other mods (.asi, .cs, .cleo): add, enable, disable, delete.
+// The game's other mods (.asi, .cs, .cleo): add, enable, disable, delete. Those that clash with SA:Together are marked,
+// the selected one's reason below the list, and one button disables them all.
 class ModsPage : public ui::Page {
 public:
     void Create(HWND parent) override;
@@ -15,11 +16,16 @@ public:
     bool OnCommand(int id) override;
     bool OnNotify(const NMHDR* nm) override;
 
+protected:
+    bool Visible(HWND h) const override;
+
 private:
     const mods::Item* Selected();
     void Toggle();
-    HWND m_info = nullptr, m_list = nullptr;
-    HWND m_add = nullptr, m_toggle = nullptr, m_delete = nullptr, m_refresh = nullptr, m_open = nullptr;
+    void UpdateReason();
+    HWND m_info = nullptr, m_list = nullptr, m_reason = nullptr;
+    HWND m_add = nullptr, m_toggle = nullptr, m_delete = nullptr, m_refresh = nullptr, m_open = nullptr, m_disable = nullptr;
+    bool m_reasonShown = false;
     std::vector<mods::Item> m_items;
 };
 

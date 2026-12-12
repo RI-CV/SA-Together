@@ -77,7 +77,8 @@ void VersionsPage::FillList() {
     for (size_t i = 0; i < m_releases.size(); ++i) {
         const auto& r = m_releases[i];
         int cmp = installed.Valid() ? r.version.Compare(installed) : 1;
-        S kind = !installed.Valid() ? (i == 0 ? S::KindLatest : S::KindDowngrade)
+        S kind = !r.HasPackage()    ? S::KindNoPackage
+                 : !installed.Valid() ? (&r == release::LatestInstallable(m_releases) ? S::KindLatest : S::KindDowngrade)
                  : cmp == 0         ? S::KindInstalled
                  : cmp > 0          ? S::KindUpgrade
                                     : S::KindDowngrade;

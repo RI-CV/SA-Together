@@ -348,6 +348,15 @@ int LoadTailBlock(std::vector<uint8_t>& bytes, const std::string& name, int anim
     g_tailUsed += anims;
     return index;
 }
+
+// CAnimManager::Shutdown shuts the animations below ms_numAnimations, then frees its cache of uncompressed ones; ours are
+// past it, and one played (U's menu, the living world) kept its link into the freed cache: the table's destructor at the
+// process' end read it (0x4D42AB, CAnimManager::RemoveFromUncompressedCache: "crashed while closing", 12.12)
+void ShutdownTail() {
+    uintptr_t table = AnimationsTable();
+    for (int i = kTailStart; i < kTailStart + g_tailUsed; ++i)
+        CallMethod<0x4CF980>((void*)(table + (uintptr_t)i * 0x18));  // CAnimBlendHierarchy::Shutdown
+}
 }  // namespace anim
 
 }  // namespace game

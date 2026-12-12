@@ -72,13 +72,14 @@ void OnReleases() {
     g_versions.SetReleases(list, true);
     g_setup.SetReleases(list, true, ok);
     if (!ok) return g_header.SetUpdate(Header::Update::Offline, "");
+    const release::Release* latest = release::LatestInstallable(list);  // a release without its .zip is not offered
     if (!game::ExeFound() || !game::ModInstalled())  // nothing installed to compare with
-        return g_header.SetUpdate(Header::Update::Published, list.empty() ? "-" : list.front().tag);
+        return g_header.SetUpdate(Header::Update::Published, latest ? latest->tag : "-");
     // newer than the installed mod (or than this launcher, with no mod installed)
     release::Version mine = release::Version::Parse(game::InstalledVersion());
     if (!mine.Valid()) mine = release::Version::Parse(COOP_VERSION_STR);
-    if (!list.empty() && list.front().version.Compare(mine) > 0)
-        g_header.SetUpdate(Header::Update::Available, list.front().tag);
+    if (latest && latest->version.Compare(mine) > 0)
+        g_header.SetUpdate(Header::Update::Available, latest->tag);
     else
         g_header.SetUpdate(Header::Update::Latest, "v" + mine.Str());
 }
@@ -129,19 +130,17 @@ void Paint(HWND hwnd) {
     HDC dc = BeginPaint(hwnd, &ps);
     RECT r;
     GetClientRect(hwnd, &r);
-    FillRect(dc, &r, ui::BgBrush());
-    RECT header{0, 0, r.right, ui::Px(72)};
-    HBRUSH hb = CreateSolidBrush(ui::kHeader);
-    FillRect(dc, &header, hb);
-    DeleteObject(hb);
-    RECT accent{0, ui::Px(72), r.right, ui::Px(74)};
-    HBRUSH ab = CreateSolidBrush(ui::kAmber);
-    FillRect(dc, &accent, ab);
-    DeleteObject(ab);
-    RECT line{ui::Px(ui::kMargin), ui::Px(170), r.right - ui::Px(ui::kMargin), ui::Px(171)};
-    HBRUSH lb = CreateSolidBrush(ui::kLine);
-    FillRect(dc, &line, lb);
-    DeleteObject(lb);
+    SetBrushOrgEx(dc, 0, 0, nullptr);
+    FillRect(dc, &r, ui::BgBrush());  // the gradient, the header's strip in it
+    auto fill = [&](RECT area, COLORREF c) {
+        HBRUSH b = CreateSolidBrush(c);
+        FillRect(dc, &area, b);
+        DeleteObject(b);
+    };
+    fill({0, ui::Px(72), r.right, ui::Px(74)}, ui::kAmber);           // the gold rule under the header
+    fill({0, ui::Px(74), r.right, ui::Px(75)}, RGB(70, 54, 24));       // its glow
+    fill({0, ui::Px(75), r.right, ui::Px(76)}, RGB(30, 26, 20));
+    fill({ui::Px(ui::kMargin), ui::Px(170), r.right - ui::Px(ui::kMargin), ui::Px(171)}, ui::kLine);  // under the tabs
     EndPaint(hwnd, &ps);
 }
 

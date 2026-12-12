@@ -49,6 +49,10 @@ bool CopyPair(const std::wstring& srcDir, const std::wstring& name, AddResult& r
 
 std::wstring Folder() { return CoopDir() + L"skins\\"; }
 
+std::wstring PathOf(const Item& item, const wchar_t* ext) {
+    return (item.enabled ? Folder() : DisabledFolder()) + item.name + ext;
+}
+
 std::vector<Item> List() {
     std::vector<Item> out;
     Scan(Folder(), true, out);

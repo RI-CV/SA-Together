@@ -377,6 +377,15 @@ void RenderConnectMenu() {
             next();
             label(Format(TR("Непрозрачность окон: %d%%", "Window opacity: %d%%"), (int)std::lround(cfg.menuOpacity * 100.0f)));
             slider("opacity", cfg.menuOpacity, 0.25f, 1.0f);
+            next();
+            label("Project2DFX");  // a name: the same in every language
+            onOff("p2dfx", cfg.project2dfx, TR("включено", "on"), TR("выключено", "off"));
+            next();
+            label(Format(TR("Дальность обзора: x%.1f", "View distance: x%.1f"), cfg.project2dfxDrawDistance));
+            slider("p2dfxdraw", cfg.project2dfxDrawDistance, 1.0f, 4.0f);
+            next();
+            label(Format(TR("Дальность огней: x%.1f", "Lights' reach: x%.1f"), cfg.project2dfxCoronaDistance));
+            slider("p2dfxlights", cfg.project2dfxCoronaDistance, 1.0f, 4.0f);
         }
     } else if (online) {
         // ---- in a session: who we are, the code for the friend, the players

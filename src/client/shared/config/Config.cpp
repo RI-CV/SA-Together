@@ -92,6 +92,12 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     partnerCars = ini.GetBool("game", "partner_vehicles", partnerCars);
     menuOpacity = ini.GetFloat("game", "menu_opacity", menuOpacity);
     menuOpacity = menuOpacity >= 0.25f ? std::min(menuOpacity, 1.0f) : 0.25f;  // a NaN too
+    project2dfx = ini.GetBool("game", "project2dfx_enabled", project2dfx);
+    for (auto [key, value] : {std::pair{"project2dfx_draw_distance", &project2dfxDrawDistance},
+                              std::pair{"project2dfx_corona_distance", &project2dfxCoronaDistance}}) {
+        *value = ini.GetFloat("game", key, *value);
+        *value = *value >= 1.0f ? std::min(*value, 4.0f) : 1.0f;  // a NaN too
+    }
 
     voiceEnabled = ini.GetBool("voice", "enabled", voiceEnabled);
     voiceKey = ini.GetInt("voice", "push_to_talk_key", voiceKey);

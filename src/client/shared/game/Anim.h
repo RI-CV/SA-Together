@@ -120,5 +120,7 @@ constexpr int kTailStart = 2150, kTailEnd = 2500;
 // next free places of the table's end. Its block index; -2: no room left (places or blocks), -1: the game did not take
 // it. Once, before any cutscene loads its block: a cutscene's end removes the last block (RemoveLastAnimFile).
 int LoadTailBlock(std::vector<uint8_t>& bytes, const std::string& name, int anims);
+// The game closing, before CAnimManager::Shutdown: our places shut as it shuts its own (see the .cpp).
+void ShutdownTail();
 
 }  // namespace game::anim

@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <cstdio>
 #include <vector>
 
 #include "common/lib/ini/Ini.h"
@@ -65,7 +66,9 @@ bool SafeName(const std::string& rel) {
 Result Install(const release::Release& r, const std::function<void(int, int)>& progress) {
     Result res;
     res.version = r.version.Str();
-    if (r.assetUrl.empty()) return res.error = Tr(S::ErrNoAsset), res;
+    std::string lower = coop::ToLower(r.assetName);
+    if (!r.HasPackage() || lower.size() < 4 || lower.compare(lower.size() - 4, 4, ".zip"))
+        return res.error = Tr(S::ErrNoAsset), res;  // only the .zip package, never the .exe beside it
     if (game::Running()) return res.error = Tr(S::ErrGameRunning), res;
 
     std::wstring zipPath = TempDir() + coop::Utf8ToWide(r.assetName.empty() ? r.tag + ".zip" : r.assetName);
@@ -79,8 +82,13 @@ Result Install(const release::Release& r, const std::function<void(int, int)>& p
     if (!http::Download(coop::Utf8ToWide(r.assetUrl), zipPath, onData, why))
         return res.error = Fmt(Tr(S::ErrDownload), why.c_str()), res;
 
+    char magic[2] = {};  // a zip begins "PK": a page of errors or an .exe does not
+    if (FILE* f = _wfopen(zipPath.c_str(), L"rb")) {
+        fread(magic, 1, 2, f);
+        fclose(f);
+    }
     zip::Reader z;
-    if (!z.Open(zipPath)) {
+    if (magic[0] != 'P' || magic[1] != 'K' || !z.Open(zipPath)) {
         DeleteFileW(zipPath.c_str());
         return res.error = Fmt(Tr(S::ErrBadZip), L"zip"), res;
     }

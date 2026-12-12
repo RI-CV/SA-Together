@@ -28,6 +28,7 @@
 #include "pages/vehicles-menu/VehiclesMenu.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/config/Config.h"
+#include "shared/game/Anim.h"
 #include "shared/game/Game.h"
 #include "shared/lib/memory/Memory.h"
 #include "shared/ui/chat/Chat.h"
@@ -265,6 +266,7 @@ void __cdecl HookModelInfoShutdown() {
     LOGI("CModelInfo::ShutDown: the game closes");
     for (auto* m : Modules()) m->OnGameExit();
     g_origModelInfoShutdown();
+    game::anim::ShutdownTail();  // CGame::Shutdown's next call is CAnimManager::Shutdown (0x53C9F3)
 }
 
 VoidFn g_origShutdownRenderWare = nullptr;  // with CGame::Shutdown left out (MixSets, above) this one is the first
