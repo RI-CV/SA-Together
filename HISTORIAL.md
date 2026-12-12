@@ -28,6 +28,16 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 6. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 
+## 1.3.1 — 2026-12-12 (PATCH; etiqueta `v1.3.1`)
+
+### Novedades y cambios
+- El juego arranca mucho más rápido. SA:Together activa sus ~130 hooks de una sola vez al cargar, en vez de uno por uno. `coop.log` anota cuántos activó y cuánto tardó (`Hooks: N enabled at once in X ms`).
+- Si el juego falla al cerrarse, `coop.log` anota dónde falló: código de excepción, dirección, módulo (DLL o ASI) con su offset y, en un acceso inválido, si leía, escribía o ejecutaba, y en qué dirección. Así se sabe qué plugin causa el fallo.
+
+### Problemas conocidos resueltos
+- La carga de SA:Together demoraba unos 18 s antes de que apareciera el juego. Cada hook se activaba por separado, y MinHook detiene todos los hilos del proceso para cada uno (unos 140 ms por hook).
+- El aviso "The game crashed while closing (exception C0000005)" no decía dónde ocurría el fallo.
+
 ## 1.3.0 — 2026-12-12 (MINOR; etiqueta `v1.3.0`)
 
 ### Novedades y cambios

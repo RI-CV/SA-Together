@@ -7,6 +7,38 @@
 
 namespace coop::mem {
 
+namespace {
+bool g_batch = false;
+int g_queued = 0;
+LARGE_INTEGER g_batchStart{};
+
+double MsSince(const LARGE_INTEGER& t) {
+    LARGE_INTEGER now, freq;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&freq);
+    return (now.QuadPart - t.QuadPart) * 1000.0 / freq.QuadPart;
+}
+}  // namespace
+
+void BeginBatch() {
+    g_batch = true;
+    g_queued = 0;
+    QueryPerformanceCounter(&g_batchStart);
+}
+
+void EndBatch() {
+    if (!g_batch) return;
+    g_batch = false;
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    MH_STATUS s = MH_ApplyQueued();
+    if (s != MH_OK) {
+        LOGE("Hooks: enabling the %d queued at once failed: %s", g_queued, MH_StatusToString(s));
+        return;
+    }
+    LOGI("Hooks: %d enabled at once in %.0f ms (%.0f ms with making them)", g_queued, MsSince(t), MsSince(g_batchStart));
+}
+
 bool Init() {
     MH_STATUS s = MH_Initialize();
     if (s != MH_OK && s != MH_ERROR_ALREADY_INITIALIZED) {
@@ -77,7 +109,8 @@ bool Hook(uintptr_t addr, void* detour, void** original, const char* name) {
         LOGE("Hook %s @%08X: create failed: %s", name, (unsigned)addr, MH_StatusToString(s));
         return false;
     }
-    s = MH_EnableHook((void*)addr);
+    s = g_batch ? MH_QueueEnableHook((void*)addr) : MH_EnableHook((void*)addr);
+    if (s == MH_OK && g_batch) ++g_queued;
     if (s != MH_OK) {
         LOGE("Hook %s @%08X: enable failed: %s", name, (unsigned)addr, MH_StatusToString(s));
         return false;

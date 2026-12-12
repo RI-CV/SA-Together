@@ -926,6 +926,8 @@ void Init(void* hModule) {
     }
 
     if (!mem::Init()) return;
+    // DllMain: the game runs nothing until the hooks below are on, enabled all at once at the end of them
+    mem::BeginBatch();
 
     patches::Apply();
 
@@ -950,6 +952,7 @@ void Init(void* hModule) {
         LOGI("Module: %s", m->Name());
         m->OnInstallHooks();
     }
+    mem::EndBatch();
 
     ui::TheChat().onSubmit = HandleChatSubmit;
 
