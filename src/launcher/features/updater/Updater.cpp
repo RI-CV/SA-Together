@@ -121,7 +121,7 @@ Result Install(const release::Release& r, const std::function<void(int, int)>& p
         for (auto& c : relW)
             if (c == L'/') c = L'\\';
         std::wstring target = GameDir() + relW;
-        if (lower == "sa_together.exe") {
+        if (lower == "sa_together.exe" && !_wcsicmp(target.c_str(), LauncherExe().c_str())) {  // this very exe runs
             target += L".new";
             res.restart = true;
         } else if (lower == "coop.asi" && asiDisabled) {
@@ -145,12 +145,17 @@ Result Install(const release::Release& r, const std::function<void(int, int)>& p
     }
     z.Close();
     DeleteFileW(zipPath.c_str());
+    // run from elsewhere (Downloads) and the package without a launcher of its own (an older one): this one goes along
+    std::wstring inGame = GameDir() + L"sa_together.exe";
+    if (res.error.empty() && !RunsFromGameDir() && !coop::FileExists(inGame) &&
+        !CopyFileW(LauncherExe().c_str(), inGame.c_str(), TRUE))
+        res.error = Fmt(Tr(S::ErrWrite), L"sa_together.exe", GetLastError());
     res.ok = res.error.empty();
     return res;
 }
 
 bool StartRestart() {
-    std::wstring exe = GameDir() + L"sa_together.exe", fresh = exe + L".new";
+    std::wstring exe = LauncherExe(), fresh = exe + L".new";
     if (!coop::FileExists(fresh)) return false;
     std::string exeA = coop::WideToUtf8(exe), freshA = coop::WideToUtf8(fresh);
     // The move fails while this exe runs (its image is locked) and is retried each second, up to a minute. Only cmd's

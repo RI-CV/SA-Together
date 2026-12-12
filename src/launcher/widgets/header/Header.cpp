@@ -39,6 +39,10 @@ void Header::SetLang(Lang lang) {
     for (int i = 0; i < 3; ++i) ui::SetSelected(m_lang[i], i == (int)lang);
 }
 
+void Header::ShowTabs(bool on) {
+    for (HWND t : m_tabs) ShowWindow(t, on ? SW_SHOW : SW_HIDE);
+}
+
 void Header::SelectTab(int tab) {
     for (int i = 0; i < kTabs; ++i) ui::SetSelected(m_tabs[i], i == tab);
 }
@@ -56,9 +60,10 @@ void Header::SetUpdate(Update state, const std::string& version) {
     }
     ShowWindow(m_banner, SW_HIDE);
     ui::SetTextKind(m_status, state == Update::Latest ? ui::Text::Ok : ui::Text::Muted);
-    ui::SetText(m_status, state == Update::Checking ? Tr(S::Checking)
-                          : state == Update::Offline ? Tr(S::Offline)
-                                                     : Fmt(Tr(S::UpToDate), v.c_str()));
+    ui::SetText(m_status, state == Update::Checking    ? Tr(S::Checking)
+                          : state == Update::Offline   ? Tr(S::Offline)
+                          : state == Update::Published ? Fmt(Tr(S::LatestIs), v.c_str())
+                                                       : Fmt(Tr(S::UpToDate), v.c_str()));
     ShowWindow(m_status, SW_SHOW);
 }
 

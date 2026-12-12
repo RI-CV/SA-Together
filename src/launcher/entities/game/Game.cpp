@@ -2,6 +2,7 @@
 
 #include <tlhelp32.h>
 
+#include <algorithm>
 #include <vector>
 
 #include "common/lib/util/Util.h"
@@ -32,6 +33,44 @@ bool SetModEnabled(bool on, DWORD& error) {
     const std::wstring& from = on ? DisabledAsiPath() : AsiPath();
     const std::wstring& to = on ? AsiPath() : DisabledAsiPath();
     if (!MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING)) return error = GetLastError(), false;
+    return true;
+}
+
+bool ModInstalled() {
+    DWORD a = GetFileAttributesW(CoopDir().c_str());
+    return State() != ModState::Missing && a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+namespace {
+// The game's own vorbisFile.dll names itself in lower case inside ("vorbisfile.dll"); a loader in its place does not.
+bool GamesOwnVorbis(const std::wstring& path) {
+    std::vector<uint8_t> bytes;
+    if (!coop::ReadFileBytes(path, bytes)) return false;
+    static const char kName[] = "vorbisfile.dll";
+    return std::search(bytes.begin(), bytes.end(), kName, kName + sizeof kName - 1) != bytes.end();
+}
+}  // namespace
+
+bool AsiLoaderPresent() {
+    std::wstring dir = GameDir();
+    if (coop::FileExists(dir + L"dinput8.dll")) return true;
+    std::wstring vorbis = dir + L"vorbisFile.dll";
+    if (!coop::FileExists(vorbis)) return false;
+    return !GamesOwnVorbis(vorbis);
+}
+
+bool InstallAsiLoader(DWORD& error) {
+    error = 0;
+    std::wstring dir = GameDir(), vorbis = dir + L"vorbisFile.dll", hooked = dir + L"vorbisHooked.dll";
+    std::wstring ours = CoopDir() + L"loader\\vorbisFile.dll";
+    if (!coop::FileExists(ours) || !coop::FileExists(vorbis) || !GamesOwnVorbis(vorbis)) return error = ERROR_FILE_NOT_FOUND, false;
+    if (coop::FileExists(hooked) && !DeleteFileW(hooked.c_str())) return error = GetLastError(), false;
+    if (!MoveFileW(vorbis.c_str(), hooked.c_str())) return error = GetLastError(), false;
+    if (!CopyFileW(ours.c_str(), vorbis.c_str(), FALSE)) {
+        error = GetLastError();
+        MoveFileW(hooked.c_str(), vorbis.c_str());
+        return false;
+    }
     return true;
 }
 

@@ -16,12 +16,13 @@ public:
     static constexpr int kIdTab = 1020;  // + 0..3
     static constexpr int kTabs = 4;
 
-    enum class Update { Checking, Latest, Offline, Available };
+    enum class Update { Checking, Latest, Offline, Available, Published /* no mod installed: the newest one */ };
 
     void Create(HWND parent);
     void Retext();  // the language changed, or the installed version
     void SetLang(Lang lang);
     void SelectTab(int tab);
+    void ShowTabs(bool on);  // hidden on the first installation's screens
     void SetUpdate(Update state, const std::string& version);  // version: the newest, or the installed one
 
 private:

@@ -24,8 +24,23 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
    - **Novedades y cambios** (respecto a la versión anterior).
    - **Problemas conocidos resueltos** (errores corregidos y limitaciones superadas).
    Los problemas que siguen abiertos van aparte, en "Problemas conocidos".
-4. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
-5. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip` y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
+4. **Actualizar `README.md`:** antes de etiquetar `vX.Y.Z`, actualizar `README.md` para reflejar las nuevas características, controles, archivos del paquete de distribución o requisitos cambiados en esa versión (también el número del título). Es obligatorio: sin este paso no se crea la etiqueta.
+5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
+6. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
+
+## 1.3.0 — 2026-12-12 (MINOR; etiqueta `v1.3.0`)
+
+### Novedades y cambios
+- `sa_together.exe` instala SA:Together desde cero. Se puede abrir desde cualquier carpeta, por ejemplo Descargas. Si no está junto a `gta_sa.exe`, ofrece "Seleccionar carpeta de GTA San Andreas" y recuerda la carpeta elegida (en `%LOCALAPPDATA%\SA-Together\launcher.ini`, sin crear nada junto al lanzador).
+- Si la carpeta del juego no tiene SA:Together (`coop.asi` o `coop.asi.disabled` y la carpeta `coop`), se abre la pantalla "Instalación inicial de SA:Together" en el idioma elegido. Ofrece "Instalar última versión (vX.Y.Z) — Recomendado" en un clic, con sus notas a la vista, o "Elegir otra versión…" con la lista de releases. Elegir una versión más antigua que la última pide la misma confirmación que bajar de versión.
+- La instalación inicial descarga el paquete con su barra de progreso y crea `coop.ini` con el idioma elegido en el lanzador. Si el lanzador se abrió desde otra carpeta, también queda una copia de `sa_together.exe` en la carpeta del juego.
+- El lanzador comprueba si el juego tiene cargador ASI, con la misma regla que `install.bat`. Si falta, ofrece instalar el de SA:Together (el `vorbisFile.dll` original queda como `vorbisHooked.dll`); la pestaña Inicio también avisa y tiene el botón "Instalar cargador ASI". Al terminar, pasa sola a la pantalla principal, lista para "Jugar SA:Together".
+- Cada release de GitHub adjunta también `sa_together.exe` suelto, el instalador que se descarga primero.
+- `README.md` actualizado hasta esta versión: lanzador e instalador, pestaña "Historia" de F4, voz del personaje, filtros de F5, botones laterales del mouse, `/tpm` y `/tpq`, DPI y `coop.ini` entre PCs. El Reglamento suma el paso obligatorio de actualizar `README.md` antes de cada etiqueta.
+
+### Problemas conocidos resueltos
+- Antes, instalar SA:Together exigía extraer el `.zip` a mano en la carpeta correcta y, en un juego limpio, ejecutar `install.bat`. Ahora el instalador hace las dos cosas.
+- El reemplazo del propio lanzador al actualizarse usa siempre la ruta real del `.exe` en ejecución. Abierto desde otra carpeta, el `sa_together.exe` del paquete se escribe directo en la carpeta del juego, sin reiniciar el lanzador.
 
 ## 1.2.0 — 2026-12-12 (MINOR; etiqueta `v1.2.0`)
 

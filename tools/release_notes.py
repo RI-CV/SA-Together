@@ -19,8 +19,9 @@ def notes(version):
     if not m:
         sys.exit(f"HISTORIAL.md has no section '## {version}': write it before the release")
     body = re.sub(r"^### ", "## ", m.group(1).strip(), flags=re.M)
-    install = (f"**Instalación:** extraer `SA-Together-v{version}.zip` en la carpeta raíz de GTA San Andreas 1.0 US; "
-               "para actualizar, sobre la versión anterior.")
+    install = ("**Instalación:** descargar `sa_together.exe` y abrirlo: instala SA:Together en GTA San Andreas 1.0 US "
+               "(o lo actualiza desde su pestaña Versiones). A mano: extraer "
+               f"`SA-Together-v{version}.zip` en la carpeta raíz del juego; para actualizar, sobre la versión anterior.")
     return f"{install}\n\n{body}\n"
 
 

@@ -8,7 +8,7 @@
 namespace launcher {
 
 namespace {
-constexpr int kIdPlay = 1100, kIdModToggle = 1101, kIdCloseToggle = 1102;
+constexpr int kIdPlay = 1100, kIdModToggle = 1101, kIdCloseToggle = 1102, kIdLoader = 1103;
 }
 
 void HomePage::Create(HWND parent) {
@@ -27,10 +27,14 @@ void HomePage::Create(HWND parent) {
     m_exe = Add(MakeLabel(parent, Text::Ok, x, y, 400, 40));
     m_folder = Add(MakeLabel(parent, Text::Muted, x, kHeight - kMargin - 34, kWidth - 2 * kMargin, 34, Font::Small));
     m_tips = Add(MakeLabel(parent, Text::Normal, 456, kContentTop + 8, kWidth - kMargin - 456, 170, Font::Mono));
+    m_loader = Add(MakeLabel(parent, Text::Error, 456, kContentTop + 196, kWidth - kMargin - 456, 40));
+    m_loaderButton = Add(MakeButton(parent, kIdLoader, Button::Primary, 456, kContentTop + 240, 240, 38, Font::Bold));
     Retext();
 }
 
 void HomePage::Retext() { Refresh(); }
+
+bool HomePage::Visible(HWND h) const { return (h != m_loader && h != m_loaderButton) || m_noLoader; }
 
 void HomePage::Refresh() {
     using namespace ui;
@@ -49,6 +53,10 @@ void HomePage::Refresh() {
     SetText(m_exe, exe ? std::wstring(L"✔  ") + Tr(S::GameFound) : std::wstring(L"⚠  ") + Tr(S::GameMissing));
     SetText(m_folder, Fmt(Tr(S::GameFolder), GameDir().c_str()));
     SetText(m_tips, Tr(S::Tips));
+    m_noLoader = exe && state != game::ModState::Missing && !game::AsiLoaderPresent();
+    SetText(m_loader, std::wstring(L"\u26A0  ") + Tr(S::LoaderMissing));
+    SetText(m_loaderButton, Tr(S::InstallLoader));
+    if (m_shown) Show(true);
 }
 
 bool HomePage::OnCommand(int id) {
@@ -67,6 +75,14 @@ bool HomePage::OnCommand(int id) {
             DWORD err = 0;
             if (!game::SetModEnabled(on, err))
                 ui::Error(m_parent, Fmt(Tr(S::ErrFile), L"coop.asi", err));
+            Refresh();
+            return true;
+        }
+        case kIdLoader: {
+            if (game::Running()) return ui::Error(m_parent, Tr(S::ErrGameRunning)), true;
+            DWORD err = 0;
+            if (game::InstallAsiLoader(err)) ui::Info(m_parent, Tr(S::LoaderDone));
+            else ui::Error(m_parent, Fmt(Tr(S::LoaderFailed), err));
             Refresh();
             return true;
         }

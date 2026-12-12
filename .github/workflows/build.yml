@@ -1,5 +1,6 @@
 # Builds SA:Together on every push and pull request and keeps the archive as an artifact.
-# A tag like v1.0.1 also publishes the archive as a GitHub release, SA-Together-v1.0.1.zip, with the version's own section
+# A tag like v1.0.1 also publishes the archive as a GitHub release, SA-Together-v1.0.1.zip (and sa_together.exe alone, the
+# installer that can be run from anywhere), with the version's own section
 # of HISTORIAL.md as its text (tools/release_notes.py; no section, no release: the Reglamento there asks for it first).
 name: build
 
@@ -66,5 +67,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: SA:Together ${{ github.ref_name }}
-          files: dist/SA-Together-${{ github.ref_name }}.zip
+          files: |
+            dist/SA-Together-${{ github.ref_name }}.zip
+            dist/SA-COOP/sa_together.exe
           body_path: dist/release-notes.md
