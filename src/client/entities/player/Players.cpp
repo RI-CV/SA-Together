@@ -1160,11 +1160,40 @@ CVehicle* RemoteToy(const RemotePlayer& rp) {
     return nv && IsVehicleValid(nv->veh) ? nv->veh : nullptr;
 }
 
+// Our voice (Players::ApplyOurVoice)
+namespace {
+constexpr int kSpeech = 0x294;  // CPed::m_pedSpeech, CAEPedSpeechAudioEntity, 0x100 bytes
+struct ChosenVoice { int16_t type = -1, voice = -1, female = 0; } g_ourVoice;  // type -1: CJ's alone
+
+// CAEPedSpeechAudioEntity::GetSoundAndBankIDs (0x4E5920): the line of a context in the speech's voice type, voice and
+// sex (m_nVoiceType, m_nVoiceID, m_nVoiceGender), sound -1 for none
+using SoundBankFn = int16_t(__fastcall*)(void*, void*, int16_t, int16_t*);
+SoundBankFn g_origSoundBank = nullptr;
+int16_t __fastcall HookSoundAndBank(void* s, void* edx, int16_t ctx, int16_t* bank) {
+    CPlayerPed* our = g_ourVoice.type >= 0 ? FindPlayerPed(0) : nullptr;
+    if (!our || s != (uint8_t*)our + kSpeech) return g_origSoundBank(s, edx, ctx, bank);
+    auto &type = Field<int16_t>(s, 0x92), &voice = Field<int16_t>(s, 0x94), &female = Field<int16_t>(s, 0x96);
+    int16_t keptType = type, keptVoice = voice, keptFemale = female;
+    type = g_ourVoice.type, voice = g_ourVoice.voice, female = g_ourVoice.female;
+    int16_t sound = g_origSoundBank(s, edx, ctx, bank);
+    type = keptType, voice = keptVoice, female = keptFemale;
+    return sound >= 0 ? sound : g_origSoundBank(s, edx, ctx, bank);  // CJ's
+}
+
+int16_t VoiceType(const std::string& id) {  // CAEPedSpeechAudioEntity's voice types, by the prefix of their names
+    const char* prefixes[] = {"VOICE_GEN_", "VOICE_EMG_", "VOICE_PLY_", "VOICE_GNG_", "VOICE_GFD_"};
+    for (int16_t t = 0; t < 5; ++t)
+        if (t != 2 && id.rfind(prefixes[t], 0) == 0) return t;
+    return -1;
+}
+}  // namespace
+
 // ------------------------------------------------------------------ module
 void Players::OnInstallHooks() {
     mem::HookFn(0x60EA90, &HookPlayerProcessControl, &g_origProcessControl, "CPlayerPed::ProcessControl");
     mem::HookFn(0x5E1FA0, &HookPedBuoyancy, &g_origBuoyancy, "CPed::ProcessBuoyancy");
     mem::HookFn(0x624ED0, &HookUseGunPosition, &g_origUseGunPosition, "CTaskSimpleUseGun::SetPedPosition");
+    mem::HookFn(0x4E5920, &HookSoundAndBank, &g_origSoundBank, "CAEPedSpeechAudioEntity::GetSoundAndBankIDs");
     void* coopGame = nullptr;  // CGameLogic::IsCoopGameGoingOn, always false (Patches)
     mem::RedirectCall(0x644A1A, (const void*)&PassengerDriveBy, &coopGame);
     mem::Nop(0x644A27, 28);  // the SMG slot holds a weapon with ammo (PassengerDriveBy checks the gun in hand)
@@ -1317,7 +1346,8 @@ RemotePlayer* Players::Get(uint8_t id) {
 }
 
 // as SET_PLAYER_MODEL (0x47A820) changes it: a new clump, the walk set kept. A special character (290-299) must be
-// in memory already: it is loaded by name (Peds::SpecialModelFor). For the other players' copies only.
+// in memory already: it is loaded by name (Peds::SpecialModelFor, SpecialNow). For the copies, and for our player in a
+// skin (features/skins).
 bool Players::SetModel(CPlayerPed* ped, int model) {
     if (ped->ModelIndex() == model) return true;
     // a special character's and an own skin's are not asked for: the one has another file in each game, the other none
@@ -1336,22 +1366,57 @@ bool Players::SetModel(CPlayerPed* ped, int model) {
     Field<uint16_t>(ped, 0x22) = 0xFFFF;        // CEntity::m_nModelIndex: SetModelIndex rebuilds only a new one
     CallVirtual<5>(ped, (uint32_t)model);       // CPed::SetModelIndex
     Field<int32_t>(ped, 0x4D4) = walk;  // CPlayerPed::ProcessAnimGroups gives CJ's set in any skin next frame
-    // Our voice: the game makes a ped's speech once, CJ's in CPlayerPed's constructor, and in a skin we spoke as CJ (11.11,
-    // the players' wish). Made anew from the model, as a ped of it has (CAEPedSpeechAudioEntity::Initialise: its voice type
-    // and voice, and its sex from its ped type); CJ's again on model 0. A model with no voice keeps the one we had.
-    // The others hear it as they hear all our lines: PedSpeech sends the line, not the voice.
-    if (ped == FindPlayerPed(0)) {
-        auto* speech = (uint8_t*)ped + 0x294;  // CPed::m_pedSpeech, 0x100 bytes
-        CallMethod<0x4E3FB0>(speech);         // StopCurrentSpeech: its slot freed
-        uint8_t kept[0x100];
-        memcpy(kept, speech, sizeof kept);
-        CallMethod<0x4E68D0>(speech, (void*)ped);  // CAEPedSpeechAudioEntity::Initialise
-        bool voiced = Field<uint8_t>(speech, 0x90) != 0;  // m_IsInitialized
-        if (!voiced) memcpy(speech, kept, sizeof kept);
-        LOGI("Our speech: model %d's%s (type %d, voice %d)", model, voiced ? "" : " has none, the one before kept",
-             Field<int16_t>(speech, 0x92), Field<int16_t>(speech, 0x94));
-    }
+    if (ped == FindPlayerPed(0)) ApplyOurVoice(ped);
     return true;
+}
+
+// Our voice: the game makes a ped's speech once, CJ's in CPlayerPed's constructor, and in a skin we spoke as CJ (11.11,
+// the players' wish). The player chooses (10.12, the F9 window's Game page): the skin's voice (CAEPedSpeechAudioEntity::
+// Initialise reads it from the model, its sex from its ped type), CJ's in any skin, or one of Voices(). The speech stays
+// CJ's, so the game's player checks and timings hold (AddSayEvent lets a player say what a ped of the street may not),
+// and HookSoundAndBank looks for each line in the voice chosen first: where it has none (the gangs speak in some 70
+// contexts, CJ in 94) CJ says his, and our player is never silent. The others hear it as they hear all our lines:
+// PedSpeech sends the line, not the voice.
+const std::vector<Players::Voice>& Players::Voices() {
+    static const std::vector<Voice> list = {
+        {"VOICE_GNG_SWEET", "Sweet"},           {"VOICE_GNG_SMOKE", "Big Smoke"},
+        {"VOICE_GNG_RYDER", "Ryder"},           {"VOICE_GNG_CESAR", "Cesar"},
+        {"VOICE_GNG_FAM2", "Grove Street 1"},   {"VOICE_GNG_FAM3", "Grove Street 2"},
+        {"VOICE_GNG_FAM5", "Grove Street 3"},   {"VOICE_GNG_BALLAS2", "Ballas 1"},
+        {"VOICE_GNG_BALLAS5", "Ballas 2"},      {"VOICE_GNG_LSV1", "Vagos 1"},
+        {"VOICE_GNG_LSV3", "Vagos 2"},          {"VOICE_GNG_VLA2", "Aztecas 1"},
+        {"VOICE_GNG_VLA5", "Aztecas 2"},        {"VOICE_GNG_SFR1", "Rifa 1"},
+        {"VOICE_GNG_SFR2", "Rifa 2"},           {"VOICE_GNG_DNB1", "Da Nang 1"},
+        {"VOICE_GNG_DNB5", "Da Nang 2"},        {"VOICE_GFD_DENISE", "Denise"},
+        {"VOICE_GFD_MICHELLE", "Michelle"},     {"VOICE_GFD_BARBARA", "Barbara"},
+        {"VOICE_GFD_HELENA", "Helena"},         {"VOICE_GFD_KATIE", "Katie"},
+        {"VOICE_GFD_MILLIE", "Millie"},
+    };
+    return list;
+}
+
+void Players::ApplyOurVoice(CPlayerPed* ped) {
+    if (!ped) ped = core::IsPlayerReady() ? FindPlayerPed(0) : nullptr;
+    if (!ped) return;
+    auto& index = Field<int16_t>(ped, 0x22);  // CEntity::m_nModelIndex
+    int16_t model = index;
+    auto* speech = (uint8_t*)ped + kSpeech;
+    CallMethod<0x4E3FB0>(speech);  // StopCurrentSpeech: its slot freed
+    const std::string& choice = Cfg().voice;
+    g_ourVoice = {};
+    if (choice == "skin" && model != 0) {
+        CallMethod<0x4E68D0>(speech, (void*)ped);  // CAEPedSpeechAudioEntity::Initialise from the model
+        if (Field<uint8_t>(speech, 0x90) && Field<int16_t>(speech, 0x92) != 2)  // m_IsInitialized, not a player's
+            g_ourVoice = {Field<int16_t>(speech, 0x92), Field<int16_t>(speech, 0x94), Field<int16_t>(speech, 0x96)};
+    } else if (int16_t type = VoiceType(choice); type >= 0) {
+        int16_t voice = Call<0x4E3CD0, int16_t>(choice.c_str(), (int)type);  // GetVoice: -1 for none
+        if (voice >= 0) g_ourVoice = {type, voice, (int16_t)(type == 4)};  // the girlfriends' are women's
+    }
+    index = 0;  // the speech CJ's, as the constructor made it
+    CallMethod<0x4E68D0>(speech, (void*)ped);
+    index = model;
+    LOGI("Our voice: %s in model %d (type %d, voice %d)", g_ourVoice.type < 0 ? "CJ's" : choice.c_str(), model,
+         g_ourVoice.type, g_ourVoice.voice);
 }
 
 void Players::OnSessionStart() { m_lastSend = m_markSentMs = 0; }

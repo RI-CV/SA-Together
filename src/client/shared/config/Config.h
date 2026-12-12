@@ -57,6 +57,7 @@ struct ClientConfig {
     bool nameTags = true;             // their names, health and armour over their heads (off for a blind shoot-out)
     bool partyHud = true;             // the other players' health and armour in a panel at the left edge
     bool gps = true;                  // the road route to the map target on the radar while driving
+    std::string voice = "skin";       // our player's voice (Players::ApplyOurVoice): "skin", "cj" or a game voice of Players::Voices
     int livingWorld = 2;              // ambient life of the random people (features/living-world): 0 off, 1 low, 2 medium, 3 high
 
     float menuOpacity = 1.0f;         // how solid the mod's windows are: 0.25 to 1, the background only
@@ -88,6 +89,8 @@ struct ClientConfig {
 
     int vehiclesKey = 0x74;           // F5: the personal vehicles
     int wheelKey = 0x79;              // F10: the emote wheel
+    int animsKey = 0x55;              // U: the animations window
+    // Any key above may be a side button of the mouse, VK_XBUTTON1 (back) or VK_XBUTTON2 (forward): Input::FeedSideButtons
 
     // [wheel]
     std::array<int, 8> wheel{1, 6, 14, 11, 10, 18, 2, 301};  // slot1-slot8: the emotes' numbers (/anims), clockwise from the top

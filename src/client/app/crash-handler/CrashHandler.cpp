@@ -23,7 +23,7 @@ volatile LONG g_heartbeat = 0;
 volatile LONG g_watchAll = 0;  // WatchAllModules
 uintptr_t g_exeBase = 0, g_exeEnd = 0, g_selfBase = 0, g_selfEnd = 0;
 DWORD g_mainThreadId = 0;
-unsigned g_hangSeconds = 15;
+unsigned g_hangSeconds = 8;
 
 bool DescribeAddress(uintptr_t addr, char* out, size_t outSize) {
     HMODULE mod = nullptr;

@@ -70,6 +70,13 @@ void Session::SendChat(const std::string& text) {
     Send(CH_RELIABLE, w);
 }
 
+void Session::SetVehicleSpawner(bool on) {
+    if (!IsHost()) return;
+    Writer w(C_VEHICLE_SPAWNER);
+    w.U8(on ? 1 : 0);
+    Send(CH_RELIABLE, w);
+}
+
 void Session::Update() {
     if (m_net.TakeConnectEvent()) {
         Hello h;
@@ -326,6 +333,15 @@ void Session::HandleService(uint8_t id, Reader& r) {
             auto mods = r.Bytes(kMaxModList);
             Reader in(mods.data(), mods.size());
             if (r.Ok() && onMods && !IsHost()) onMods(in);
+            break;
+        }
+        case S_VEHICLE_SPAWNER: {
+            bool on = r.U8() != 0;
+            if (!r.Ok() || on == m_vehicleSpawner) break;
+            m_vehicleSpawner = on;  // the F5 window shows or hides "Every vehicle" by it on its next frame
+            chat.AddSystem(on ? TR("Хост разрешил вызывать любой транспорт: окно F5, вкладка «Весь транспорт».",
+                                   "The host let anyone call any vehicle: the vehicles window, the \"Every vehicle\" tab.")
+                              : TR("Хост запретил вызывать любой транспорт.", "The host turned off calling any vehicle."));
             break;
         }
         case S_WORLD_WANTED:

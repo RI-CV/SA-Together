@@ -95,6 +95,10 @@ public:
     RemotePlayer* Get(uint8_t id);
     // the copy's model as SET_PLAYER_MODEL changes a player's (0: CJ in his clothes); false if it cannot be loaded
     static bool SetModel(game::CPlayerPed* ped, int model);
+    // our player's voice as Cfg().voice says: its skin's, CJ's or one of Voices(), CJ's where that one has no line
+    static void ApplyOurVoice(game::CPlayerPed* ped = nullptr);  // null: ours, once in the game
+    struct Voice { const char* id; const char* name; };  // the game's name of a voice and the one shown
+    static const std::vector<Voice>& Voices();            // the F9 window's choices besides "skin" and "cj": most lines
     const std::map<uint8_t, RemotePlayer>& All() const { return m_remote; }
     // our own mark in this colour on the other players' radar (BlipColour's names, empty: the allies' blue), saved in
     // coop.ini and sent to them

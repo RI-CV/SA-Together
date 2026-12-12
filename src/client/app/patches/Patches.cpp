@@ -7,6 +7,7 @@
 #include <tlhelp32.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 
 #include "common/lib/log/Log.h"
@@ -49,10 +50,12 @@ void __cdecl HookIdleMouseSetPos(void* pos) {
 // The game's DirectInput mouse (RsGlobal.ps->diMouse, +0x1C; the window at +0) can be acquired and read without an error
 // while it gets nothing at all: under WidescreenFix's borderless window with the windowed mode plugin the camera stood
 // still from the start of play, and the pause menu took no clicks, until an Alt+Tab (the device then reports input lost,
-// the game acquires it again, and it reads the mouse). Acquiring it once more does what that Alt+Tab does. The game makes
-// a new device each time its menu opens or closes (diMouseInit, which sets its cooperative level), and each new one started
-// deaf: it is acquired again two frames later. Should one still read nothing while Windows' cursor moves, it is acquired
-// again then, at most every two seconds.
+// the game acquires it again, and it reads the mouse). Letting it go does what that Alt+Tab does. The game makes a new
+// device each time its menu opens or closes (diMouseInit, which sets its cooperative level): one reading nothing while
+// Windows' cursor moves (15 frames) is let go, at most every two seconds. Every new device was let go two frames after it
+// came as well, needed or not, and dinput8's Unacquire there waited for good now and then, the pause menu just opened (10.12
+// with 1.0.1, twice on 11.12: the game froze, HookUpdateMouse > Unacquire > a wait in dinput8): only a deaf one is let go
+// now.
 void* GameDiMouse() {
     auto* ps = game::Ref<uint8_t*>(0xC17054);
     return ps ? game::Field<void*>(ps, 0x1C) : nullptr;
@@ -68,16 +71,15 @@ HRESULT WINAPI HookDiSetCoop(void* dev, HWND hwnd, DWORD flags) {
     if (hwnd && hwnd == GamePsWindow()) g_diNewMouse = true;  // dinput8's method for every device: the game's window's
     return g_origDiSetCoop(dev, hwnd, flags);
 }
-void AcquireGameMouseAgain(void* dev, const char* why) {
-    void** vt = *(void***)dev;  // IDirectInputDevice8: 7 Acquire, 8 Unacquire
-    ((HRESULT(WINAPI*)(void*))vt[8])(dev);
-    HRESULT hr = ((HRESULT(WINAPI*)(void*))vt[7])(dev);
-    LOGD("Mouse: the game's DirectInput mouse acquired again (%s): %08lX", why, (unsigned long)hr);
+// Only let go, as an Alt+Tab does: the game's next reading finds the device not acquired and acquires it itself
+void ReleaseGameMouse(void* dev, const char* why) {
+    void** vt = *(void***)dev;  // IDirectInputDevice8: 8 Unacquire
+    HRESULT hr = ((HRESULT(WINAPI*)(void*))vt[8])(dev);
+    LOGD("Mouse: the game's DirectInput mouse let go, for the game to acquire again (%s): %08lX", why, (unsigned long)hr);
 }
 void ReviveGameMouse(const uint8_t* s) {
     static bool hooked = false;
     static void* lastDev = nullptr;
-    static int sinceNew = 0;
     static POINT last{};
     static bool known = false;
     static int frames = 0, osMoves = 0, diMoves = 0;
@@ -95,9 +97,8 @@ void ReviveGameMouse(const uint8_t* s) {
     }
     if (dev != lastDev || g_diNewMouse) {
         lastDev = dev, g_diNewMouse = false;
-        sinceNew = 0, lastRevive = 0, frames = osMoves = diMoves = 0;
+        lastRevive = 0, frames = osMoves = diMoves = 0;
     }
-    if (sinceNew < 3 && ++sinceNew == 2) AcquireGameMouseAgain(dev, "a new device");
     POINT p{};
     GetCursorPos(&p);
     if (known && (p.x != last.x || p.y != last.y)) osMoves++;
@@ -112,7 +113,7 @@ void ReviveGameMouse(const uint8_t* s) {
     if (lastRevive && now - lastRevive < 2000) return;
     lastRevive = now;
     LOGI("Mouse: the game's DirectInput mouse read nothing while Windows' cursor moved");
-    AcquireGameMouseAgain(dev, "it read nothing");
+    ReleaseGameMouse(dev, "it read nothing");
 }
 
 using PadFn = void(__fastcall*)(void*, void*);
@@ -128,6 +129,7 @@ void __fastcall HookUpdateMouse(void* self, void* edx) {
         float sx = game::Ref<uint8_t>(0xBA6744) ? -1.0f : 1.0f, sy = game::Ref<uint8_t>(0xBA6745) ? -1.0f : 1.0f;
         ui::In().FeedGameMouse(game::Field<float>(s, 0x0C) * sx, game::Field<float>(s, 0x10) * sy, s[0] != 0,
                                s[3] ? 1 : s[4] ? -1 : 0);
+        ui::In().FeedSideButtons(s[5] != 0, s[6] != 0);  // a key of the keys page on a side button (all zeroed below)
         ReviveGameMouse(s);
         memset((void*)0xB73418, 0, 0x14);  // CPad::NewMouseControllerState
         memset((void*)0xB7342C, 0, 0x14);  // CPad::OldMouseControllerState
@@ -138,6 +140,11 @@ void __fastcall HookUpdateMouse(void* self, void* edx) {
     // press, and "Play" in the U window threw a punch before the animation (03.11)
     auto* s = (uint8_t*)0xB73418;  // lmb, rmb, mmb, wheel up and down, side buttons 1 and 2
     ReviveGameMouse(s);
+    // a side button that is a key of the keys page (U's window, the wheel...) does not also do what the game's controls
+    // give it, while held
+    uint8_t taken = ui::In().FeedSideButtons(s[5] != 0, s[6] != 0);
+    if (taken & 1) s[5] = 0;
+    if (taken & 2) s[6] = 0;
     if (g_buttonsWaitUp && (s[0] || s[1] || s[2] || s[5] || s[6])) memset(s, 0, 7);
     else g_buttonsWaitUp = false;
 }
@@ -170,9 +177,25 @@ VoidFn g_origStartUserPause = nullptr;
 // Typing in the chat or a window of ours, no key plays the game, whatever brings it to the pad: the window procedure
 // keeps the key messages from the game, and still Shift with Alt (the keyboard's layout) or a space in the chat made CJ
 // jump with jump on that key (30.10).
+// A window of ours open with the mouse alone (F9, F4, F5, the players' list) left the keys and the pad to the game: CJ
+// walked and shot behind it. Its buttons go too, after the D-pad's answers to a call.
+// The game's own menu (no_pause_menu runs the world under it) reads the pad itself, keyboard and GInput's alike: the pad
+// stays, and the player is held by a bit of ours in DisablePlayerControls, a field of bits the game and the scripts set
+// one by one (0x20 bPlayerSafe, the doors, the calls) and read as a whole. Set again every frame (CPad::Clear zeroes it),
+// and only ours taken off when the menu closes: a mission's or a cutscene's hold stays.
+constexpr uint16_t kHeldByMenu = 0x8000;
+void HoldPlayerUnderMenu() {
+    uint16_t& off = game::GetPad(0)->DisablePlayerControls;
+    if (game::MenuActive())
+        off |= kHeldByMenu;
+    else
+        off &= (uint16_t)~kHeldByMenu;
+}
+
 VoidFn g_origUpdatePads = nullptr;
 void __cdecl HookUpdatePads() {
     g_origUpdatePads();
+    HoldPlayerUnderMenu();
     if (ui::In().KeyboardCaptured()) {
         game::GetPad(0)->NewState = game::CControllerState{};
         return;
@@ -182,6 +205,7 @@ void __cdecl HookUpdatePads() {
         return;
     }
     core::PadAnswers();  // read, and not yet taken by the game
+    if (ui::In().MouseCaptured()) game::GetPad(0)->NewState = game::CControllerState{};
 }
 // F1 plays the last seconds again (CReplay), F3 a replay saved on the disk: in a session it stopped this world alone, and
 // the copy of the other player, a PLAYER1 ped with no clothes of its own in the recording, crashed the playback
@@ -284,10 +308,125 @@ void __cdecl HookSetVideoMode(int mode) {
     g_origSetVideoMode(mode);
 }
 
+// What the game chose its video mode from, after psSelectDevice: RenderWare's graphics devices (subsystems), its video
+// modes, the game's list of the ones it takes and the video memory (the game weighs the modes against it). The whole list
+// when it fails, a line when it works, to tell the two apart.
+void LogVideoDevice(bool failed, int savedAtStart) {
+    struct RwSubSystemInfo {
+        char name[80];
+        char room[176];  // in case a driver writes more
+    };
+    int subs = game::Call<0x7F2C00, int>();  // RwEngineGetNumSubSystems
+    int sub = game::Call<0x7F2C60, int>();   // RwEngineGetCurrentSubSystem
+    RwSubSystemInfo info{};
+    if (sub >= 0 && sub < subs) game::Call<0x7F2C30, void*>(&info, sub);  // RwEngineGetSubSystemInfo
+    info.name[sizeof info.name - 1] = 0;
+    int modes = game::Call<0x7F2CC0, int>();  // RwEngineGetNumVideoModes
+    int current = game::Call<0x7F2D20, int>();  // RwEngineGetCurrentVideoMode
+    DWORD localTotal = 0, localFree = 0, total = 0, free = 0;
+    if (HMODULE ddraw = LoadLibraryW(L"ddraw.dll")) {
+        using CreateFn = HRESULT(WINAPI*)(GUID*, void**, const IID&, IUnknown*);
+        static const IID kDirectDraw7 = {0x15e65ec0, 0x3b9c, 0x11d2, {0xb9, 0x2f, 0x00, 0x60, 0x97, 0x97, 0xea, 0x5b}};
+        void* dd = nullptr;
+        auto create = (CreateFn)(void*)GetProcAddress(ddraw, "DirectDrawCreateEx");
+        if (create && SUCCEEDED(create(nullptr, &dd, kDirectDraw7, nullptr)) && dd) {
+            // IDirectDraw7: 23 GetAvailableVidMem(DDSCAPS2*, DWORD* total, DWORD* free), 2 Release
+            using VidMemFn = HRESULT(WINAPI*)(void*, DWORD*, DWORD*, DWORD*);
+            void** vt = *(void***)dd;
+            DWORD caps[4] = {0x4000 | 0x10000000, 0, 0, 0};  // DDSCAPS_VIDEOMEMORY | DDSCAPS_LOCALVIDMEM
+            ((VidMemFn)vt[23])(dd, caps, &localTotal, &localFree);
+            caps[0] = 0x4000;  // DDSCAPS_VIDEOMEMORY
+            ((VidMemFn)vt[23])(dd, caps, &total, &free);
+            ((ULONG(WINAPI*)(void*))vt[2])(dd);
+        }
+        FreeLibrary(ddraw);
+    }
+    auto mb = [](DWORD v) { return (unsigned)(v / (1024 * 1024)); };
+    int prefs = game::Ref<int32_t>(game::addr::MenuManager + 0xD4);  // m_nPrefsVideoMode, from gta_sa.set
+    log::Write(failed ? log::Level::Error : log::Level::Info,
+               "Video: device %d of %d \"%s\", %d modes, current #%d, gta_sa.set's #%d; DirectDraw video memory local %u MB "
+               "(free %u), all %u MB (free %u)",
+               sub, subs, info.name, modes, current, prefs, mb(localTotal), mb(localFree), mb(total), mb(free));
+    if (!failed) return;
+    const int32_t* list = game::Ref<const int32_t*>(0xC920D0);  // the list psSelectDevice used, as it left it
+    LOGE("Video: gta_sa.set's mode at the start #%d, the game's video memory %u MB (0xC8CF80), its list %s", savedAtStart,
+         mb(game::Ref<DWORD>(0xC8CF80)), list ? "made" : "missing");
+    for (int i = 0; i < subs; ++i) {
+        RwSubSystemInfo other{};
+        game::Call<0x7F2C30, void*>(&other, i);
+        other.name[sizeof other.name - 1] = 0;
+        LOGE("Video: device %d \"%s\"", i, other.name);
+    }
+    for (int i = 0; i < modes; ++i) {
+        RwVideoMode vm{};
+        game::Call<0x7F2CF0, void*>(&vm, i);
+        LOGE("Video: mode #%d %dx%dx%d flags %X refresh %d format %d, the game's list %d", i, vm.width, vm.height, vm.depth,
+             vm.flags, vm.refRate, vm.format, list ? list[i] : -1);
+    }
+}
+
+// psSelectDevice takes the mode saved in gta_sa.set when the game's list has it, else the first mode of the size written in
+// its code at 0x746363, 0x746368 and 0x74636D (800x600x32 in gta_sa.exe); with none of that size it says "Cannot find
+// 800x600x32 video mode" and the game closes. WidescreenFix (ResX and ResY 0) writes the desktop's size there and changes
+// the check of the saved mode (0x7462AB, 0x7462B3: a mode forced through gta_sa.set or coop.ini went unused), and it
+// measures the desktop as Windows shows it to a program that is not DPI aware: 1536x864 for 1920x1080 at 125%, a size no
+// mode has. A laptop closed at every start that way from a Windows update on (12.12, its desktop at 125% since), with the
+// mod and without it, and started only with the desktop at 800x600 (100% there). A size no mode has gives way to the
+// desktop's real one (Windows' display settings, then Direct3D's), else to the game's own; coop.ini's goes there as well.
+constexpr uintptr_t kSearchWidth = 0x746363, kSearchHeight = 0x746368, kSearchDepth = 0x74636D;
+
+bool HasExclusiveMode(int w, int h, int depth) {
+    int n = game::Call<0x7F2CC0, int>();  // RwEngineGetNumVideoModes
+    for (int i = 0; i < n; ++i) {
+        RwVideoMode vm{};
+        game::Call<0x7F2CF0, void*>(&vm, i);  // RwEngineGetVideoModeInfo
+        if (vm.width == w && vm.height == h && vm.depth == depth && (vm.flags & rwVIDEOMODEEXCLUSIVE)) return true;
+    }
+    return false;
+}
+
+void PrepareModeSearch(int forcedW, int forcedH) {
+    int w = mem::Get<int32_t>(kSearchWidth), h = mem::Get<int32_t>(kSearchHeight);
+    int depth = mem::Get<int32_t>(kSearchDepth);
+    static const uint8_t kOwnCheck[] = {0x0F, 0x84, 0xB1, 0, 0, 0, 0x85, 0xC9, 0x0F, 0x84, 0xA9, 0, 0, 0};
+    char check[3 * sizeof kOwnCheck + 1] = "the game's own";
+    if (!mem::Check(0x7462AB, kOwnCheck, sizeof kOwnCheck)) {
+        for (size_t i = 0; i < sizeof kOwnCheck; ++i)
+            snprintf(check + 3 * i, sizeof check - 3 * i, "%02X ", mem::Get<uint8_t>(0x7462AB + i));
+        check[sizeof check - 2] = 0;
+    }
+    DEVMODEW dm{};
+    dm.dmSize = sizeof dm;
+    if (!EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &dm)) dm.dmPelsWidth = dm.dmPelsHeight = 0;
+    int deskW = (int)dm.dmPelsWidth, deskH = (int)dm.dmPelsHeight;
+    RwVideoMode d3d{};
+    game::Call<0x7F2CF0, void*>(&d3d, 0);  // RenderWare's mode 0, the windowed one: the desktop as Direct3D gives it
+    LOGI("Video: with no mode from gta_sa.set the game looks for %dx%dx%d (its own 800x600x32), its check of that mode: %s; "
+         "the screen %dx%d to the game (%s), %dx%d in Windows' display settings, %dx%d to Direct3D",
+         w, h, depth, check, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN),
+         IsProcessDPIAware() ? "DPI aware" : "not DPI aware", deskW, deskH, d3d.width, d3d.height);
+    auto lookFor = [&](int newW, int newH, const char* why) {
+        if (newW == w && newH == h) return;
+        mem::Put<int32_t>(kSearchWidth, newW);
+        mem::Put<int32_t>(kSearchHeight, newH);
+        LOGW("Video: the game looks for %dx%d instead, %s", newW, newH, why);
+    };
+    if (forcedW > 0 && HasExclusiveMode(forcedW, forcedH, depth)) return lookFor(forcedW, forcedH, "coop.ini's size");
+    if (HasExclusiveMode(w, h, depth)) return;
+    if (HasExclusiveMode(deskW, deskH, depth))
+        return lookFor(deskW, deskH, "the desktop's size in Windows' display settings (no video mode had the other)");
+    if (!(d3d.flags & rwVIDEOMODEEXCLUSIVE) && HasExclusiveMode(d3d.width, d3d.height, depth))
+        return lookFor(d3d.width, d3d.height, "the desktop's size to Direct3D (no video mode had the other)");
+    if (HasExclusiveMode(800, 600, depth)) return lookFor(800, 600, "the game's own (no video mode had the other)");
+    LOGE("Video: no video mode is %dx%dx%d, nor the desktop's size, nor 800x600", w, h, depth);
+}
+
 using SelectDeviceFn = int(__cdecl*)();
 SelectDeviceFn g_origSelectDevice = nullptr;
 int __cdecl HookSelectDevice() {
     auto& cfg = Cfg();
+    int saved = game::Ref<int32_t>(game::addr::MenuManager + 0xD8);  // m_nDisplayVideoMode, from gta_sa.set (the log)
+    int forcedW = 0, forcedH = 0;
     if (cfg.width > 0 && cfg.height > 0 && !cfg.windowed) {
         int n = game::Call<0x7F2CC0, int>();  // RwEngineGetNumVideoModes
         for (int i = 1; i < n; ++i) {
@@ -296,11 +435,13 @@ int __cdecl HookSelectDevice() {
             if (vm.width == cfg.width && vm.height == cfg.height && vm.depth == 32) {
                 game::Ref<int32_t>(game::addr::MenuManager + 0xD8) = i;  // m_nDisplayVideoMode
                 game::Ref<int32_t>(game::addr::MenuManager + 0xD4) = i;  // m_nPrefsVideoMode
+                forcedW = cfg.width, forcedH = cfg.height;
                 LOGI("Video mode forced to #%d (%dx%d)", i, cfg.width, cfg.height);
                 break;
             }
         }
     }
+    PrepareModeSearch(forcedW, forcedH);
     int r = g_origSelectDevice();
     if (r && cfg.windowed) {
         // RenderWare's video mode 0 is the native windowed mode of the D3D9 driver: switching to it
@@ -334,6 +475,7 @@ int __cdecl HookSelectDevice() {
         game::Ref<int32_t>(game::addr::GameState) = game::GAME_STATE_FRONTEND_LOADING;
     }
     if (!r) LOGE("The game found no video mode to start with (psSelectDevice): it closes");
+    LogVideoDevice(!r, saved);
     return r;
 }
 

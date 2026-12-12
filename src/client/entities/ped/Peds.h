@@ -123,6 +123,9 @@ public:
     // cutscenes fill them from 290); -1 while it loads or with no slot free
     int SpecialModelFor(const std::string& name);
     void SpecialWorn(int model);  // a copy wears a special model we asked for: it is kept by that from now on
+    int SpecialLoaded(const std::string& name) const;  // its slot if it is in memory now, -1: not, and nothing asked for
+    int SpecialNow(const std::string& name);           // SpecialModelFor waiting for the load (our own skin): -1 none
+    void LetSpecialGo(int model);  // one we asked for and nobody wears (the skins' preview): out of memory, its slot free
     // a script here fills that slot with another character: the copies wearing it are made again elsewhere (the game
     // drops the model from under script people, and a copy is one)
     void RespawnCopiesOf(int model);

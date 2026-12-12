@@ -17,16 +17,23 @@
 //    else's 301 and 302 lie on the chest and keep the standing's pose too. The object is remembered from the cutscene's
 //    loading till its data is deleted (CutsceneLoaded): none of this ran before 11.11, see OnPostProcess.
 //  * Its voice: such a cutscene plays its own track with another voice in place of CJ's (entities/skin, SceneVoice).
+//  * The story's characters (10.12, the user's wish: their own tab) have no model of their own: the game loads each by
+//    its file's name into one of the ten special slots (290-299) as its scripts and cutscenes need them. Ours is loaded
+//    into a free one (Peds::SpecialNow) and the others are sent its name (Progress, G_PLAYER_LOOK), as for a copy of a
+//    script's character. A script or a cutscene filling that slot with another makes us CJ meanwhile (Peds, MakeWay),
+//    and it is put on again in another slot. One the preview loaded goes out of memory when the preview moves on.
 #include "features/skins/Skins.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cctype>
 #include <cstdlib>
+#include <set>
 
 #include "common/lib/ini/Ini.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
+#include "entities/ped/Peds.h"
 #include "entities/player/Players.h"
 #include "entities/skin/OwnSkins.h"
 #include "entities/skin/SceneVoice.h"
@@ -88,7 +95,27 @@ std::string NameOf(int model) {
     return model >= 0 && model <= kLast && !names[model].empty() ? names[model] : std::to_string(model);
 }
 
-// coop.ini [player] skin: a model number of the game's, or an own skin's file (name.dff)
+// The story's characters as gta3.img names their files, those a player wears in the story or knows from it (the
+// girlfriends in their outfits); not the cutscenes' extras
+const struct { const char* file; const char* name; } kStory[] = {
+    {"sweet", "Sweet"},          {"kendl", "Kendl"},          {"smoke", "Big Smoke"},      {"smokev", "Big Smoke 2"},
+    {"ryder", "Ryder"},          {"ryder2", "Ryder 2"},       {"ryder3", "Ryder 3"},       {"ogloc", "OG Loc"},
+    {"bb", "Big Bear"},          {"bbthin", "Big Bear 2"},    {"emmet", "Emmet"},          {"cesar", "Cesar"},
+    {"tenpen", "Tenpenny"},      {"pulaski", "Pulaski"},      {"hern", "Hernandez"},       {"cat", "Catalina"},
+    {"claude", "Claude"},        {"truth", "The Truth"},      {"jethro", "Jethro"},        {"dwayne", "Dwaine"},
+    {"zero", "Zero"},            {"wuzimu", "Woozie"},        {"jizzy", "Jizzy"},          {"tbone", "T-Bone Mendez"},
+    {"torino", "Mike Toreno"},   {"maccer", "Maccer"},        {"paul", "Kent Paul"},       {"rose", "Ken Rosenberg"},
+    {"maddogg", "Madd Dogg"},    {"sindaco", "Johnny Sindacco"},
+    {"gangrl1", "Denise"},       {"mecgrl1", "Michelle"},     {"copgrl1", "Barbara"},      {"gungrl1", "Helena"},
+    {"nurgrl1", "Katie"},        {"crogrl1", "Millie"},
+};
+std::set<int> g_previewed;  // special slots the preview loaded
+
+// coop.ini [player] skin: a model number of the game's, an own skin's file (name.dff) or a story character (story:name)
+std::string StoryChosen() {
+    const std::string& v = Cfg().skin;
+    return v.rfind("story:", 0) == 0 ? v.substr(6) : std::string();
+}
 std::string OwnChosen() {
     const std::string& v = Cfg().skin;
     return v.size() > 4 && ToLower(v.substr(v.size() - 4)) == ".dff" ? v.substr(0, v.size() - 4) : std::string();
@@ -99,7 +126,8 @@ int StandardChosen() {
 }
 // the model to wear by choice, an own skin loaded now; 0: CJ, -1: it would not load
 int ChosenModel() {
-    std::string own = OwnChosen();
+    std::string own = OwnChosen(), story = StoryChosen();
+    if (!story.empty()) return Peds::Instance().SpecialNow(story);
     return own.empty() ? StandardChosen() : skin::OwnModel(own);
 }
 
@@ -182,7 +210,9 @@ void AddOwn() {
 }
 
 // a skin as coop.ini names it
-std::string KeyOf(const Skin& s) { return s.file.empty() ? std::to_string(s.model) : s.file + ".dff"; }
+std::string KeyOf(const Skin& s) {
+    return !s.special.empty() ? "story:" + s.special : s.file.empty() ? std::to_string(s.model) : s.file + ".dff";
+}
 
 void Keep(const std::string& value) {
     Cfg().skin = value;
@@ -384,7 +414,7 @@ public:
         g_retryMs = NowMs() + 2000;
         int want = ChosenModel();
         if (want <= 0) return;  // CJ, or an own skin gone from the folder (it is put on again once it is back)
-        if (Players::SetModel(me, want)) LOGI("Skin %d put on again", want);
+        if (Players::SetModel(me, want)) LOGI("Skin %d put on again", want), Peds::Instance().SpecialWorn(want);
         else LOGW("Skin %d could not be put on", want);
     }
 
@@ -403,6 +433,7 @@ const char* GroupName(Group g) {
         case WOMEN: return TR("Женщины", "Women");
         case GANGS: return TR("Банды", "Gangs");
         case SERVICE: return TR("Служба", "Service");
+        case STORY: return TR("Сюжет", "Story");
         case PACKS: return TR("Паки", "Packs");
         case OWN: return TR("Свои", "Own");
         case PLAYERS: return TR("Игроки", "Players");
@@ -431,6 +462,10 @@ const std::vector<Skin>& List() {
     if (g_list.empty() && IsPedModel(kFirst)) {  // the model infos are made with the game
         for (int m = kFirst; m <= kLast; ++m)
             if (IsPedModel(m)) g_list.push_back({m, GroupOf(m), NameOf(m)});
+        void* dir = Ref<void*>(0x8E48D0);  // CStreaming::ms_pExtraObjectsDir: the files no model of the game's names
+        for (const auto& c : kStory)
+            if (!dir || CallMethod<0x532450, void*>(dir, c.file))  // CDirectory::FindItem: in this game's archives
+                g_list.push_back({0, STORY, c.name, "", "", L"", c.file});
         g_standard = g_list.size();
         AddPacked();
         AddOwn();
@@ -438,9 +473,19 @@ const std::vector<Skin>& List() {
     return g_list;
 }
 
-int ModelOf(const Skin& s, std::string* why) { return s.file.empty() ? s.model : skin::OwnModel(s.file, why); }
+int ModelOf(const Skin& s, std::string* why, bool load) {
+    if (s.special.empty()) return s.file.empty() ? s.model : skin::OwnModel(s.file, why);
+    Peds& peds = Peds::Instance();
+    int before = peds.SpecialLoaded(s.special), m = before >= 0 || !load ? before : peds.SpecialNow(s.special);
+    if (m >= 0 && before < 0) g_previewed.insert(m);
+    if (m < 0 && why) *why = TR("Персонаж не загрузился: все особые слоты заняты сюжетом.", "The character did not load: the story holds every special slot.");
+    return m;
+}
 
-bool IsChosen(const Skin& s) { return s.file.empty() ? s.model && s.model == StandardChosen() : s.file == OwnChosen(); }
+bool IsChosen(const Skin& s) {
+    if (!s.special.empty()) return s.special == StoryChosen();
+    return s.file.empty() ? s.model && s.model == StandardChosen() : s.file == OwnChosen();
+}
 
 bool IsFavourite(const Skin& s) { return ("|" + Cfg().favouriteSkins + "|").find("|" + KeyOf(s) + "|") != std::string::npos; }
 
@@ -456,9 +501,18 @@ void SetFavourite(const Skin& s, bool on) {
     ini.Save(Cfg().iniPath);
 }
 
-bool AnyChosen() { return StandardChosen() || !OwnChosen().empty(); }
+bool AnyChosen() { return StandardChosen() || !OwnChosen().empty() || !StoryChosen().empty(); }
 
-void LetUnusedGo(const Skin* shown) { skin::LetUnusedGo(OwnChosen(), shown ? shown->file : std::string()); }
+void LetUnusedGo(const Skin* shown) {
+    skin::LetUnusedGo(OwnChosen(), shown ? shown->file : std::string());
+    int keep = shown && !shown->special.empty() ? Peds::Instance().SpecialLoaded(shown->special) : -1;
+    CPlayerPed* me = FindPlayerPed(0);
+    for (auto it = g_previewed.begin(); it != g_previewed.end();) {
+        if (*it == keep || (me && me->ModelIndex() == *it)) { ++it; continue; }
+        Peds::Instance().LetSpecialGo(*it);
+        it = g_previewed.erase(it);
+    }
+}
 
 std::string WhyNot() {
     CPlayerPed* me = core::IsPlayerReady() ? FindPlayerPed(0) : nullptr;
@@ -483,10 +537,12 @@ bool Wear(const Skin* s, std::string& why) {
         LOGI("Skin: CJ again");
         return true;
     }
-    int model = ModelOf(*s, &why);
+    int model = ModelOf(*s, &why, true);
     if (model <= 0) return false;
     if (!Players::SetModel(me, model)) return why = TR("Модель не загрузилась.", "The model did not load."), false;
-    Keep(s->file.empty() ? std::to_string(model) : s->file + ".dff");
+    Peds::Instance().SpecialWorn(model);  // a story character's slot: kept by our player from now on
+    g_previewed.erase(model);
+    Keep(KeyOf(*s));
     LOGI("Skin %d (%s) worn", model, s->name.c_str());
     return true;
 }

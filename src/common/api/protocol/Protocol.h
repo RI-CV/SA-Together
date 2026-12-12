@@ -46,6 +46,7 @@ enum MsgId : uint8_t {
     C_GAME_ID = 12,          // host: u32 game it plays (0 = unknown save): the partners' profiles are per game
     C_MODS = 13,             // host: bytes its modloader mods (features/mod-check; opaque for the server). Servers of SA:COOP
                              // 0.3.5 and older drop it, their partners join with no check
+    C_VEHICLE_SPAWNER = 14,  // host: u8 any vehicle may be called now (F9, in the game). Servers before 1.1.0 drop it
 
     // ---- server -> client ----
     S_WELCOME = 20,          // see Welcome
@@ -66,6 +67,8 @@ enum MsgId : uint8_t {
     S_WORLD_NEWGAME = 35,    // to a partner: start a new game and join the host where the prologue left it
     S_WORLD_WAIT = 36,       // to a partner: the host plays a new game's prologue, keep waiting
     S_MODS = 37,             // bytes the host's C_MODS: to a partner right after its S_WELCOME, to all when it changes
+    S_VEHICLE_SPAWNER = 38,  // u8 the host's C_VEHICLE_SPAWNER, to everyone, the host too (one joining later has it in
+                             // S_WELCOME). Clients before 1.1.0 drop it and keep what their S_WELCOME said
 
     // ---- relayed game messages (client <-> client) ----
     G_FIRST = 64,

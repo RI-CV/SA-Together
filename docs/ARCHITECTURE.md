@@ -128,8 +128,9 @@ python tools/spanish_check.py      # cada texto tiene su versión en español
 llama a `i686-w64-mingw32-clang++` en paralelo. La versión del recurso de Windows sale de `COOP_VERSION_STR`.
 
 `.github/workflows/build.yml` corre en `windows-latest` en cada push a `main` y en cada pull request: descarga el
-compilador, revisa las capas y las traducciones, arma el paquete y lo guarda como artefacto. Una etiqueta `v*`
-publica una versión con el texto de `.github/release-notes.md`.
+compilador, revisa las capas, las traducciones y los textos en español, arma el paquete y lo guarda como artefacto.
+Una etiqueta `v*` publica la release "SA:Together vX.Y.Z" con `SA-Together-vX.Y.Z.zip` y, como texto, la sección de
+esa versión en `HISTORIAL.md` (`tools/release_notes.py`). Sin esa sección la release no se publica.
 
 Los textos se escriben en ruso en el código, como en el SA:COOP original, con su versión en inglés al lado
 (`TR(ruso, inglés)`); `shared/config/Spanish.cpp` agrega el español.
@@ -218,7 +219,9 @@ como antes (los comentarios lo indican: *"no new protocol version"*).
 2. El servidor responde `S_REJECT` (versión distinta, contraseña, sala llena, apodo en uso) o `S_WELCOME`
    (`proto::Welcome`): el id del jugador, el id del host, el mensaje de bienvenida, si hay mundo disponible, los demás
    jugadores y las opciones que eligió el host (fuego amigo, teletransporte, vida compartida, trucos, spawner de
-   vehículos).
+   vehículos). El spawner lo puede cambiar el host durante la partida: `C_VEHICLE_SPAWNER` al servidor, que lo
+   guarda para los `S_WELCOME` siguientes y lo reparte a todos con `S_VEHICLE_SPAWNER`. Las versiones anteriores a
+   1.1.0 ignoran los dos mensajes.
 3. Un compañero recibe `S_MODS` (los mods del host), luego su perfil (`S_PROFILE`) y después el mundo
    (`S_WORLD_BEGIN`, `S_WORLD_CHUNK`..., `S_WORLD_END`, con CRC).
 
@@ -512,11 +515,11 @@ que los drivers no crashean al cargarse; si crashean, se pierde ese proceso y no
 
 | Sección | Claves principales |
 |---|---|
-| `[player]` | `name` (el apodo), `language` |
+| `[player]` | `name` (el apodo), `language`, `skin` (un número de modelo, `nombre.dff` de una skin propia o `story:nombre` de un personaje de la historia), `favourite_skins` |
 | `[connect]` | `auto_connect`, `mode`, `host`, `port`, `password`, `load_slot`, `mod_check`, `friendly_fire`, `partner_teleport`, `shared_life`, `partner_cheats`, `vehicle_spawner` |
-| `[game]` | `windowed`, `borderless`, `window_title`, `run_in_background`, `no_pause_menu`, `skip_intro`, `gps`, `partner_blip`, `name_tags` |
+| `[game]` | `windowed`, `borderless`, `window_title`, `run_in_background`, `no_pause_menu`, `skip_intro`, `gps`, `partner_blip`, `name_tags`, `voice` (`skin`: la voz de la skin, `cj`: la de CJ, o una voz del juego de `Players::Voices`, como `VOICE_GNG_SWEET`; donde esa voz no tiene frase, habla CJ) |
 | `[voice]` | `enabled`, `push_to_talk_key`, `always_on`, `toggle`, `volume`, `mic_gain`, `proximity` |
-| `[keys]` | `chat`, `enter_as_passenger`, `player_list` |
+| `[keys]` | `chat`, `enter_as_passenger`, `player_list`, `skins`, `vehicles`, `emote_wheel`, `anims` (códigos de tecla de Windows; 5 y 6 son los botones laterales del ratón, atrás y adelante) |
 | `[debug]` | `overlay`, `verbose_log`, `clean_screen` |
 
 Casi todo se cambia desde la ventana F9; `SaveConnectSettings` lo escribe en el archivo.

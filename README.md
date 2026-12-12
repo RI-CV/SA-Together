@@ -145,8 +145,8 @@ tipo de vehículo, del color del jugador; los de los demás se pueden ocultar en
 Guardar el vehículo desde F5 funciona aunque haya gente adentro: desaparece y cada ocupante queda donde estaba. Si un
 jugador sale de la partida, su vehículo queda en el mundo, abierto para todos y con un icono gris, y nadie puede
 guardarlo como propio. Si ese jugador vuelve, el vehículo se cierra, saca a quien esté adentro y desaparece a los
-30 segundos. Si el host marca "Permitir sacar cualquier vehículo" al crear la partida, la pestaña "Todos los
-vehículos" de F5 deja sacar cualquier vehículo del juego (spawner libre); entonces el vehículo de quien salió se queda
+30 segundos. Si el host marca "Permitir sacar cualquier vehículo" al crear la partida, o después en F9 durante la
+partida, la pestaña "Todos los vehículos" de F5 deja sacar cualquier vehículo del juego (spawner libre); entonces el vehículo de quien salió se queda
 como uno más.
 
 <p align="center">
@@ -390,7 +390,8 @@ distintas versiones del mod no se conectan entre sí, y este fork no se conecta 
 El host presiona F9, abre la pestaña "Crear partida", elige una partida guardada y hace clic en "Iniciar servidor". Si
 el host ya está en el juego, el servidor se crea a partir de la partida actual. Junto a la contraseña, el host elige
 cuántos van a jugar: 2, 3 o 4. La casilla "Fuego amigo" sobre el botón permite que los jugadores se hieran entre sí, y
-"Permitir sacar cualquier vehículo" activa el spawner libre. Un par de segundos después la ventana muestra un código
+"Permitir sacar cualquier vehículo" activa el spawner libre; durante la partida se cambia con la misma casilla de F9,
+junto a la lista de jugadores, y todos lo ven en el chat. Un par de segundos después la ventana muestra un código
 como `XXXXX-XXXXX-XXXXX-XXXXX`, que el host envía a sus amigos. El código contiene la dirección IP externa del host,
 así que envíalo solo a las personas con las que juegas.
 

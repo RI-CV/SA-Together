@@ -1,5 +1,6 @@
-# Builds SA:COOP on every push and pull request and keeps the archive as an artifact.
-# A tag like v0.2.0 also publishes the archive as a GitHub release, with the text of .github/release-notes.md.
+# Builds SA:Together on every push and pull request and keeps the archive as an artifact.
+# A tag like v1.0.1 also publishes the archive as a GitHub release, SA-Together-v1.0.1.zip, with the version's own section
+# of HISTORIAL.md as its text (tools/release_notes.py; no section, no release: the Reglamento there asks for it first).
 name: build
 
 on:
@@ -40,6 +41,11 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8  # it prints the Russian texts it finds
 
+      - name: Check the Spanish texts
+        run: python tools/spanish_check.py
+        env:
+          PYTHONIOENCODING: utf-8
+
       - name: Build the archive
         run: python tools/build.py dist
 
@@ -48,10 +54,17 @@ jobs:
           name: SA-COOP
           path: dist/SA-COOP.zip
 
+      - name: Name the archive and write the notes of the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          Copy-Item dist/SA-COOP.zip "dist/SA-Together-${{ github.ref_name }}.zip"
+          python tools/release_notes.py ${{ github.ref_name }} dist/release-notes.md
+
       - name: Publish the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: SA:COOP ${{ github.ref_name }}
-          files: dist/SA-COOP.zip
-          body_path: .github/release-notes.md
+          name: SA:Together ${{ github.ref_name }}
+          files: dist/SA-Together-${{ github.ref_name }}.zip
+          body_path: dist/release-notes.md

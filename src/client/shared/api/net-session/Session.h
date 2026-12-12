@@ -61,6 +61,9 @@ public:
 
     void Send(uint8_t channel, const Writer& w) { m_net.Send(channel, w); }
     void SendChat(const std::string& text);
+    // The host turns calling any vehicle on or off in the game (F9): VehicleSpawner changes when the server's
+    // S_VEHICLE_SPAWNER comes back, for everyone at once. Nothing for a partner
+    void SetVehicleSpawner(bool on);
 
     void SetHandler(uint8_t msgId, Handler h) { m_handlers[msgId] = h; }
 
