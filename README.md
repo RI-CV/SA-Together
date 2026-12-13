@@ -616,7 +616,7 @@ la versión del mod y qué juego tienes.
 Con un reporte de error, adjunta `coop\coop.log` de la carpeta del juego del jugador que tuvo el problema. Si el juego
 crasheó, adjunta también `coop\crash.log`, y si no puedes conectarte, el `coop\server-data\server.log` del host. El
 registro de la ejecución anterior queda como `coop\coop.old.log`: envíalo si el juego se volvió a abrir después de un
-crash.
+crash. Los reportes de crash más antiguos quedan en `coop\crash.old.log` cuando `crash.log` pasa de 128 KB.
 
 ## Compilar desde el código
 
