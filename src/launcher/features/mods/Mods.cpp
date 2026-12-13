@@ -161,6 +161,12 @@ int Add(const std::vector<std::wstring>& files, DWORD& error, std::wstring& fail
 const std::vector<Recommended>& RecommendedMods() {
     static const std::vector<Recommended> list = {
         {L"SA - SkyGfx Extended", S::RecSkyGfx, L"https://www.mixmods.com.br/2024/03/sa-skygfx/"},
+        {L"Real Traffic Fix v2.2 Beta", S::RecTrafficFix,
+         L"https://libertycity.net/files/gta-san-andreas/135698-real-traffic-fix-v2.2-beta.html"},
+        {L"Project Props - Map Revival v2.2", S::RecProjectProps,
+         L"https://libertycity.net/files/gta-san-andreas/165205-project-props-map-revival-v2.2.html"},
+        {L"Baxotic Limit Adjuster", S::RecBaxotic,
+         L"https://libertycity.net/files/gta-san-andreas/246566-baxotic-limit-adjuster.html"},
     };
     return list;
 }

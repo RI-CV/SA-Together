@@ -1,5 +1,7 @@
 #include "pages/mods/ModsPage.h"
 
+#include <algorithm>
+
 #include "entities/game/Game.h"
 #include "shared/config/Settings.h"
 #include "shared/i18n/Lang.h"
@@ -11,8 +13,10 @@ namespace {
 using namespace ui;
 constexpr int kIdList = 1300, kIdAdd = 1301, kIdToggle = 1302, kIdDelete = 1303, kIdRefresh = 1304, kIdOpen = 1305,
               kIdDisable = 1306, kIdRecommended = 1310;  // + the recommended mod's index
-constexpr int kReasonH = 66;  // the selected conflict's reason, below the list
-constexpr int kRecHeadH = 24, kRecRowH = 54;  // the recommended mods: their title, then one row each
+constexpr int kReasonH = 66;  // the selected conflict's reason, below the list (in the recommended mods' place)
+// The recommended mods: their title, then two to a row, each its name with its download button, and what it does
+constexpr int kRecHeadH = 22, kRecRowH = 80, kRecCols = 2, kRecGap = 16;
+constexpr int kGetW = 96;
 constexpr int kListW = 620, kButtonsX = kMargin + kListW + 16;
 }  // namespace
 
@@ -22,9 +26,10 @@ void ModsPage::Create(HWND parent) {
     m_info = Add(MakeLabel(parent, Text::Muted, kMargin, kContentTop, kWidth - 2 * kMargin, 20));
     int top = kContentTop + 28;
     const auto& recommended = mods::RecommendedMods();
-    int recTop = kHeight - kMargin - kRecHeadH - kRecRowH * (int)recommended.size(), reasonTop = recTop - 10 - kReasonH;
-    m_list = Add(MakeList(parent, kIdList, kMargin, top, kListW, reasonTop - 8 - top));
-    m_reason = Add(MakeLabel(parent, Text::Warning, kMargin, reasonTop, kListW, kReasonH, Font::Small));
+    int recRows = ((int)recommended.size() + kRecCols - 1) / kRecCols;
+    int recTop = kHeight - kMargin - kRecHeadH - kRecRowH * recRows;
+    m_list = Add(MakeList(parent, kIdList, kMargin, top, kListW, recTop - 12 - top));
+    m_reason = Add(MakeLabel(parent, Text::Warning, kMargin, recTop, kListW, kReasonH, Font::Small));
     int w = kWidth - kMargin - kButtonsX;
     // the list's buttons, ending above the recommended mods
     m_add = Add(MakeButton(parent, kIdAdd, Button::Primary, kButtonsX, top, w, 34, Font::Bold));
@@ -33,12 +38,14 @@ void ModsPage::Create(HWND parent) {
     m_refresh = Add(MakeButton(parent, kIdRefresh, Button::Secondary, kButtonsX, top + 126, w, 34));
     m_open = Add(MakeButton(parent, kIdOpen, Button::Secondary, kButtonsX, top + 168, w, 34));
     m_disable = Add(MakeButton(parent, kIdDisable, Button::Danger, kButtonsX, top + 216, w, 34));
-    m_recTitle = Add(MakeLabel(parent, Text::Accent, kMargin, recTop, kWidth - 2 * kMargin, kRecHeadH - 4, Font::Bold));
+    m_recTitle = Add(MakeLabel(parent, Text::Accent, kMargin, recTop, kListW, kRecHeadH - 4, Font::Bold));
+    int cellW = (kListW - kRecGap * (kRecCols - 1)) / kRecCols;
     for (size_t i = 0; i < recommended.size(); ++i) {
-        int y = recTop + kRecHeadH + kRecRowH * (int)i;
-        m_recNames.push_back(Add(MakeLabel(parent, Text::Normal, kMargin, y, kListW, 18, Font::Bold)));
-        m_recTexts.push_back(Add(MakeLabel(parent, Text::Muted, kMargin, y + 18, kListW, kRecRowH - 20, Font::Small)));
-        m_recGet.push_back(Add(MakeButton(parent, kIdRecommended + (int)i, Button::Secondary, kButtonsX, y + 6, w, 34)));
+        int x = kMargin + (cellW + kRecGap) * ((int)i % kRecCols), y = recTop + kRecHeadH + kRecRowH * ((int)i / kRecCols);
+        m_recNames.push_back(Add(MakeLabel(parent, Text::Normal, x, y + 3, cellW - kGetW - 8, 18, Font::Bold)));
+        m_recGet.push_back(
+            Add(MakeButton(parent, kIdRecommended + (int)i, Button::Secondary, x + cellW - kGetW, y, kGetW, 24, Font::Small)));
+        m_recTexts.push_back(Add(MakeLabel(parent, Text::Muted, x, y + 26, cellW, kRecRowH - 28, Font::Small)));
     }
     Retext();
 }
@@ -78,7 +85,13 @@ void ModsPage::Refresh() {
     UpdateReason();
 }
 
-bool ModsPage::Visible(HWND h) const { return h != m_reason || m_reasonShown; }
+// The selected conflict's reason takes the recommended mods' place while it is shown
+bool ModsPage::Visible(HWND h) const {
+    if (h == m_reason) return m_reasonShown;
+    auto in = [h](const std::vector<HWND>& v) { return std::find(v.begin(), v.end(), h) != v.end(); };
+    bool recommended = h == m_recTitle || in(m_recNames) || in(m_recTexts) || in(m_recGet);
+    return !(recommended && m_reasonShown);
+}
 
 void ModsPage::UpdateReason() {
     int row = ui::SelectedRow(m_list);

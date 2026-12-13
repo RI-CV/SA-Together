@@ -28,6 +28,15 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 6. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 
+## 1.5.1 — 2026-12-13 (PATCH; etiqueta `v1.5.1`)
+
+### Novedades y cambios
+- Lanzador, "Mods recomendados": se suman Real Traffic Fix v2.2 Beta (tráfico más realista; un `.asi` con su `.ini`, se instala con "Añadir mod…") y Project Props - Map Revival v2.2 (objetos del juego en las zonas vacías del mapa; una carpeta para `modloader`, con la contraseña del `.zip` en su descripción). Se suma también Baxotic Limit Adjuster (límites del motor, memoria, distancia de LOD y densidad del tráfico, con un menú en el juego; una carpeta para `modloader`). Los tres enlazan a su página de libertycity.net.
+- Los recomendados se muestran en dos columnas, cada uno con su nombre, "Descargar" a su lado y su descripción debajo, para que la lista de mods conserve su altura con cuatro o más. El motivo del mod con aviso elegido ocupa el lugar de los recomendados mientras se ve.
+
+### Problemas conocidos resueltos
+- Sin problemas nuevos: se revisó "Activar / Desactivar" de la pestaña Mods en la carpeta del juego, `cleo` y subcarpetas de `modloader`, y renombra a `.disabled` y de vuelta como debe.
+
 ## 1.5.0 — 2026-12-13 (MINOR; etiqueta `v1.5.0`)
 
 ### Novedades y cambios
