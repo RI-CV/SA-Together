@@ -70,5 +70,6 @@ bool Confirm(HWND owner, const std::wstring& title, const std::wstring& text, co
 std::vector<std::wstring> PickFiles(HWND owner, const wchar_t* filterName, const wchar_t* patterns);
 std::wstring PickFolder(HWND owner, const wchar_t* title);
 void OpenFolder(const std::wstring& path);
+void OpenLink(const std::wstring& url);  // in the default browser
 
 }  // namespace launcher::ui

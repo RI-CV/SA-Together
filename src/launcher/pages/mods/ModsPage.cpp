@@ -10,8 +10,9 @@ namespace launcher {
 namespace {
 using namespace ui;
 constexpr int kIdList = 1300, kIdAdd = 1301, kIdToggle = 1302, kIdDelete = 1303, kIdRefresh = 1304, kIdOpen = 1305,
-              kIdDisable = 1306;
+              kIdDisable = 1306, kIdRecommended = 1310;  // + the recommended mod's index
 constexpr int kReasonH = 66;  // the selected conflict's reason, below the list
+constexpr int kRecHeadH = 24, kRecRowH = 54;  // the recommended mods: their title, then one row each
 constexpr int kListW = 620, kButtonsX = kMargin + kListW + 16;
 }  // namespace
 
@@ -20,15 +21,25 @@ void ModsPage::Create(HWND parent) {
     m_parent = parent;
     m_info = Add(MakeLabel(parent, Text::Muted, kMargin, kContentTop, kWidth - 2 * kMargin, 20));
     int top = kContentTop + 28;
-    m_list = Add(MakeList(parent, kIdList, kMargin, top, kListW, kHeight - kMargin - top - kReasonH - 8));
-    m_reason = Add(MakeLabel(parent, Text::Warning, kMargin, kHeight - kMargin - kReasonH, kListW, kReasonH, Font::Small));
+    const auto& recommended = mods::RecommendedMods();
+    int recTop = kHeight - kMargin - kRecHeadH - kRecRowH * (int)recommended.size(), reasonTop = recTop - 10 - kReasonH;
+    m_list = Add(MakeList(parent, kIdList, kMargin, top, kListW, reasonTop - 8 - top));
+    m_reason = Add(MakeLabel(parent, Text::Warning, kMargin, reasonTop, kListW, kReasonH, Font::Small));
     int w = kWidth - kMargin - kButtonsX;
-    m_add = Add(MakeButton(parent, kIdAdd, Button::Primary, kButtonsX, top, w, 38, Font::Bold));
-    m_toggle = Add(MakeButton(parent, kIdToggle, Button::Secondary, kButtonsX, top + 48, w, 38));
-    m_delete = Add(MakeButton(parent, kIdDelete, Button::Danger, kButtonsX, top + 96, w, 38));
-    m_refresh = Add(MakeButton(parent, kIdRefresh, Button::Secondary, kButtonsX, top + 144, w, 38));
-    m_open = Add(MakeButton(parent, kIdOpen, Button::Secondary, kButtonsX, top + 192, w, 38));
-    m_disable = Add(MakeButton(parent, kIdDisable, Button::Danger, kButtonsX, top + 252, w, 38));
+    // the list's buttons, ending above the recommended mods
+    m_add = Add(MakeButton(parent, kIdAdd, Button::Primary, kButtonsX, top, w, 34, Font::Bold));
+    m_toggle = Add(MakeButton(parent, kIdToggle, Button::Secondary, kButtonsX, top + 42, w, 34));
+    m_delete = Add(MakeButton(parent, kIdDelete, Button::Danger, kButtonsX, top + 84, w, 34));
+    m_refresh = Add(MakeButton(parent, kIdRefresh, Button::Secondary, kButtonsX, top + 126, w, 34));
+    m_open = Add(MakeButton(parent, kIdOpen, Button::Secondary, kButtonsX, top + 168, w, 34));
+    m_disable = Add(MakeButton(parent, kIdDisable, Button::Danger, kButtonsX, top + 216, w, 34));
+    m_recTitle = Add(MakeLabel(parent, Text::Accent, kMargin, recTop, kWidth - 2 * kMargin, kRecHeadH - 4, Font::Bold));
+    for (size_t i = 0; i < recommended.size(); ++i) {
+        int y = recTop + kRecHeadH + kRecRowH * (int)i;
+        m_recNames.push_back(Add(MakeLabel(parent, Text::Normal, kMargin, y, kListW, 18, Font::Bold)));
+        m_recTexts.push_back(Add(MakeLabel(parent, Text::Muted, kMargin, y + 18, kListW, kRecRowH - 20, Font::Small)));
+        m_recGet.push_back(Add(MakeButton(parent, kIdRecommended + (int)i, Button::Secondary, kButtonsX, y + 6, w, 34)));
+    }
     Retext();
 }
 
@@ -41,6 +52,13 @@ void ModsPage::Retext() {
     SetText(m_refresh, Tr(S::Refresh));
     SetText(m_open, Tr(S::OpenFolder));
     SetText(m_disable, Tr(S::DisableConflicts));
+    SetText(m_recTitle, Tr(S::RecommendedTitle));
+    const auto& recommended = mods::RecommendedMods();
+    for (size_t i = 0; i < recommended.size(); ++i) {
+        SetText(m_recNames[i], recommended[i].title);
+        SetText(m_recTexts[i], Tr(recommended[i].description));
+        SetText(m_recGet[i], Tr(S::RecommendedGet));
+    }
     SetColumns(m_list, {{Tr(S::ColMod), 175}, {Tr(S::ColFolder), 110}, {Tr(S::ColState), 90}, {Tr(S::ColConflict), 215}});
     Refresh();
 }
@@ -87,6 +105,9 @@ void ModsPage::Toggle() {
 }
 
 bool ModsPage::OnCommand(int id) {
+    const auto& recommended = mods::RecommendedMods();
+    if (id >= kIdRecommended && id < kIdRecommended + (int)recommended.size())
+        return ui::OpenLink(recommended[(size_t)(id - kIdRecommended)].url), true;
     switch (id) {
         case kIdAdd: {
             auto files = ui::PickFiles(m_parent, Tr(S::FilterMods), L"*.asi;*.cs;*.cleo");

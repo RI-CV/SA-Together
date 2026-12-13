@@ -28,6 +28,18 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 6. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 
+## 1.5.0 — 2026-12-13 (MINOR; etiqueta `v1.5.0`)
+
+### Novedades y cambios
+- Lanzador, pestaña Mods: nueva sub-sección "Mods recomendados" (ES, EN, RU) con el nombre de cada mod, qué mejora y un botón "Descargar" que abre su página oficial. Los mods se definen en una lista (`mods::RecommendedMods`): añadir otro es una línea más y su descripción. El primero es SA - SkyGfx Extended (https://www.mixmods.com.br/2024/03/sa-skygfx/).
+- "Añadir mod…" copia también el `.ini` con el mismo nombre que el `.asi` elegido, si está a su lado (SkyGfx y la mayoría de los plugins leen el suyo de su misma carpeta).
+- El detector de conflictos trata a SkyGfx (`skygfx*.asi`) como compatible de forma explícita: nunca lo marca ni lo apaga con "Desactivar conflictos".
+- `coop.log` deja constancia cuando SkyGfx corre junto al Project2DFX integrado, y avisa si algún plugin le quitara la llamada de las luces lejanas (0x53E18E).
+- Los botones de la pestaña Mods son algo más bajos, para dejar sitio a la sub-sección.
+
+### Problemas conocidos resueltos
+- Al añadir un `.asi` desde el lanzador, su `.ini` se quedaba fuera y el plugin arrancaba con la configuración por defecto.
+
 ## 1.4.2 — 2026-12-13 (PATCH; etiqueta `v1.4.2`)
 
 ### Novedades y cambios
