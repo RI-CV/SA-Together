@@ -139,6 +139,9 @@ enum class S {
     RecommendedTitle,
     RecommendedGet,
     RecSkyGfx,
+    RecTrafficFix,
+    RecProjectProps,
+    RecBaxotic,
     Count
 };
 
