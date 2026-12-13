@@ -422,7 +422,8 @@ primero bájalo a la 1.0 US, por ejemplo con GTA SA Downgrader.
 
 El lanzador descarga el paquete `SA-Together-vX.Y.Z.zip` de esa versión y lo instala. También copia `sa_together.exe`
 a la carpeta del juego. Si el juego no tiene cargador ASI, ofrece instalar el de SA:Together (el `vorbisFile.dll`
-original queda como `vorbisHooked.dll`). Después pasa a la pantalla principal, lista para "Jugar SA:Together". En
+original queda como `vorbisHooked.dll`). Ese cargador deja escribible el código del juego, como Ultimate ASI
+Loader, para que funcionen los plugins antiguos, y cada actualización lo renueva. Después pasa a la pantalla principal, lista para "Jugar SA:Together". En
 "Elegir otra versión…" se instala otra versión; una anterior pide confirmación.
 
 **A mano (alternativa):** descarga `SA-Together-vX.Y.Z.zip` desde [la última versión](https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/latest).

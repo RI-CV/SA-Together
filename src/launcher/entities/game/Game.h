@@ -21,6 +21,9 @@ bool ModInstalled();
 bool AsiLoaderPresent();
 // install.bat's work: the game's vorbisFile.dll kept as vorbisHooked.dll, coop\loader\vorbisFile.dll put in its place
 bool InstallAsiLoader(DWORD& error);
+// SA:Together's loader already in place as vorbisFile.dll: replaced by the package's coop\loader\vorbisFile.dll when
+// that one differs (an update brings its fixes). Another loader or the game's own DLL is left alone. True: replaced.
+bool RefreshAsiLoader();
 
 // The version of the installed coop.asi (its version resource, made from COOP_VERSION_STR): "1.2.0", "" without one.
 std::string InstalledVersion();
