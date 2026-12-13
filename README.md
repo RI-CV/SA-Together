@@ -1,4 +1,4 @@
-# SA:Together v1.4
+# SA:Together v1.5
 
 <p align="center">
   <a href="https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/latest/download/sa_together.exe"><b>⬇ Descargar SA:Together (sa_together.exe)</b></a>
@@ -466,7 +466,12 @@ el mod instalado tiene cuatro pestañas:
 
   "Desactivar conflictos" los apaga todos de una vez. Inicio también avisa de ellos, y "Jugar" ofrece desactivarlos
   antes de abrir el juego.
-- **Versiones:** muestra las versiones publicadas en GitHub con sus notas, y permite instalar una más nueva o volver a
+
+  Debajo, "Mods recomendados" muestra mods que van bien con SA:Together, con su nombre, qué mejoran y un botón
+  "Descargar" que abre su página oficial. El primero es SA - SkyGfx Extended (la luz, los reflejos, las sombras y la
+  vegetación de PS2/Xbox). Se instala con "Añadir mod…": al elegir un `.asi`, también se copia su `.ini` si está al
+  lado. SkyGfx (`skygfx.asi`, `skygfx1.asi`, `skygfx2.asi`) nunca se marca como conflicto y convive con el
+  Project2DFX integrado.- **Versiones:** muestra las versiones publicadas en GitHub con sus notas, y permite instalar una más nueva o volver a
   una anterior. Antes de instalar una versión anterior pide confirmación. De cada versión instala solo el paquete
   `.zip` adjunto, nunca el `sa_together.exe` que lo acompaña ni el código fuente. Una versión sin `.zip` se marca "Sin
   paquete .zip" y no se puede instalar. Si la versión principal cambia, avisa que

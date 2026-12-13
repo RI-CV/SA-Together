@@ -261,6 +261,15 @@ constexpr Text kTexts[] = {
         L"Эти моды конфликтуют с SA:Together:\n\n%ls\nВыключить их перед игрой? Они переименовываются в .disabled, и их можно снова включить на вкладке «Моды»."},
     {S::DisableAndPlay, L"Desactivar y jugar", L"Disable and play", L"Выключить и играть"},
     {S::PlayAnyway, L"Jugar igual", L"Play anyway", L"Всё равно играть"},
+    {S::RecommendedTitle, L"Mods recomendados", L"Recommended mods", L"Рекомендуемые моды"},
+    {S::RecommendedGet, L"Descargar", L"Download", L"Скачать"},
+    {S::RecSkyGfx,
+     L"Devuelve la luz cálida, los reflejos de los coches, las sombras y la vegetación de PS2/Xbox. Instálalo con "
+     L"«Añadir mod…» (con su .ini al lado).",
+     L"Brings back the PS2/Xbox warm lighting, car reflections, shadows and vegetation. Install it with "
+     L"\"Add mod…\" (its .ini next to it).",
+     L"Возвращает тёплый свет, отражения машин, тени и растительность PS2/Xbox. Установите через "
+     L"«Добавить мод…» (рядом с его .ini)."},
 };
 // clang-format on
 static_assert(sizeof kTexts / sizeof kTexts[0] == (size_t)S::Count, "every text needs its three forms");

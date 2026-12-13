@@ -33,6 +33,8 @@ bool Protected(const std::wstring& folder, const std::wstring& lower) { return f
 std::wstring Dir(const std::wstring& folder) { return folder.empty() ? GameDir() : GameDir() + folder + L"\\"; }
 
 Conflict Classify(const std::wstring& lower) {
+    // SkyGfx (skygfx.asi, skygfx1.asi, skygfx2.asi): recommended, it lives with SA:Together and its Project2DFX
+    if (StartsWith(lower, L"skygfx") && EndsWith(lower, L".asi")) return Conflict::None;
     if (lower == L"sa.project2dfx.asi" || lower == L"salodlights.asi" || lower == L"2dfx.asi" || lower == L"project2dfx.asi")
         return Conflict::Project2dfx;
     if (lower == L"samp.dll" || lower == L"samp.asi") return Conflict::Samp;
@@ -146,9 +148,21 @@ int Add(const std::vector<std::wstring>& files, DWORD& error, std::wstring& fail
             break;
         }
         DeleteFileW((dir + name + kDisabled).c_str());
+        if (EndsWith(lower, L".asi")) {  // its .ini beside it, when it has one
+            std::wstring ini = f.substr(0, f.size() - 4) + L".ini", iniName = name.substr(0, name.size() - 4) + L".ini";
+            if (GetFileAttributesW(ini.c_str()) != INVALID_FILE_ATTRIBUTES)
+                CopyFileW(ini.c_str(), (dir + iniName).c_str(), FALSE);
+        }
         ++added;
     }
     return added;
+}
+
+const std::vector<Recommended>& RecommendedMods() {
+    static const std::vector<Recommended> list = {
+        {L"SA - SkyGfx Extended", S::RecSkyGfx, L"https://www.mixmods.com.br/2024/03/sa-skygfx/"},
+    };
+    return list;
 }
 
 }  // namespace launcher::mods
