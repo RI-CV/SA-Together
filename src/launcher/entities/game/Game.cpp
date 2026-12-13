@@ -49,7 +49,22 @@ bool GamesOwnVorbis(const std::wstring& path) {
     static const char kName[] = "vorbisfile.dll";
     return std::search(bytes.begin(), bytes.end(), kName, kName + sizeof kName - 1) != bytes.end();
 }
+
+// SA:Together's loader (src/loader), by the description in its version resource (UTF-16), whatever its version
+bool OurLoader(const std::vector<uint8_t>& bytes) {
+    static const wchar_t kDesc[] = L"SA:Together ASI plugin loader";
+    auto from = (const uint8_t*)kDesc, to = from + (sizeof kDesc - sizeof(wchar_t));
+    return std::search(bytes.begin(), bytes.end(), from, to) != bytes.end();
+}
 }  // namespace
+
+bool RefreshAsiLoader() {
+    std::wstring vorbis = GameDir() + L"vorbisFile.dll", ours = CoopDir() + L"loader\\vorbisFile.dll";
+    std::vector<uint8_t> now, fresh;
+    if (!coop::ReadFileBytes(vorbis, now) || !coop::ReadFileBytes(ours, fresh)) return false;
+    if (!OurLoader(now) || now == fresh) return false;  // the game's own, another loader, or already this one
+    return CopyFileW(ours.c_str(), vorbis.c_str(), FALSE) != 0;
+}
 
 bool AsiLoaderPresent() {
     std::wstring dir = GameDir();

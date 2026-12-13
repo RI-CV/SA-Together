@@ -153,6 +153,7 @@ Result Install(const release::Release& r, const std::function<void(int, int)>& p
     }
     z.Close();
     DeleteFileW(zipPath.c_str());
+    if (res.error.empty()) game::RefreshAsiLoader();  // our vorbisFile.dll in the game folder, as the package's
     // run from elsewhere (Downloads) and the package without a launcher of its own (an older one): this one goes along
     std::wstring inGame = GameDir() + L"sa_together.exe";
     if (res.error.empty() && !RunsFromGameDir() && !coop::FileExists(inGame) &&

@@ -12,6 +12,21 @@
 
 namespace {
 
+// The game's image writable, as the common ASI loaders (Ultimate ASI Loader) leave it: older plugins (Widescreen Fix
+// 2018, at 0x719C0F) write into its code without VirtualProtect and crashed at start-up with this loader alone.
+void UnprotectGame() {
+    auto base = (BYTE*)GetModuleHandleW(nullptr);
+    auto dos = (IMAGE_DOS_HEADER*)base;
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+    auto nt = (IMAGE_NT_HEADERS*)(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return;
+    IMAGE_SECTION_HEADER* section = IMAGE_FIRST_SECTION(nt);
+    for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++section) {
+        DWORD size = section->Misc.VirtualSize ? section->Misc.VirtualSize : section->SizeOfRawData, old = 0;
+        if (size) VirtualProtect(base + section->VirtualAddress, size, PAGE_EXECUTE_READWRITE, &old);
+    }
+}
+
 void LoadFrom(const std::wstring& dir) {
     std::vector<std::wstring> names;
     WIN32_FIND_DATAW fd;
@@ -48,6 +63,7 @@ BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID) {
         GetModuleFileNameW(nullptr, exe, MAX_PATH);
         std::wstring dir = exe;
         dir.resize(dir.find_last_of(L"\\/") + 1);
+        UnprotectGame();
         LoadFrom(dir);
         LoadFrom(dir + L"scripts\\");
     }

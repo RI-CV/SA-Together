@@ -28,6 +28,15 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 6. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 
+## 1.4.1 — 2026-12-12 (PATCH; etiqueta `v1.4.1`)
+
+### Novedades y cambios
+- El cargador de SA:Together (`vorbisFile.dll`) deja escribible el código de `gta_sa.exe` antes de cargar los `.asi`, como Ultimate ASI Loader. Los plugins antiguos que parchean el juego sin pedir permiso funcionan sin otro cargador.
+- Cada instalación o actualización desde el lanzador reemplaza también el `vorbisFile.dll` de la carpeta del juego, si es el de SA:Together. Antes solo se actualizaba la copia de `coop\loader\`. No toca el `vorbisFile.dll` original del juego ni el de otros cargadores.
+
+### Problemas conocidos resueltos
+- Con solo el cargador de SA:Together, el juego se cerraba al arrancar si había un Widescreen Fix antiguo en `modloader` (`gtasa.widescreenfix.asi +0x843e`: escritura en `0x719C0F` del código del juego).
+
 ## 1.4.0 — 2026-12-12 (MINOR; etiqueta `v1.4.0`)
 
 ### Novedades y cambios
