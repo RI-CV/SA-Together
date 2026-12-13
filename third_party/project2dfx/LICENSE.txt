@@ -1,5 +1,7 @@
 lodlights.dat is SALodLights.dat of Project2DFX (https://github.com/ThirteenAG/III.VC.SA.IV.Project2DFX), unchanged.
 SA:Together reads it in features/project2dfx; none of Project2DFX's code is used.
+Copied at its commit c789384 (2026-10-25), published under the MIT license below; the project moved to GPL-3.0
+on 2026-11-08, after this copy: later versions of the file are not covered by this notice.
 
 MIT License
 

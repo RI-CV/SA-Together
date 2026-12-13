@@ -7,11 +7,12 @@
 // after the game's coronas with the game's own sprite buffer, not as coronas: the game's 64 coronas stay its own, and
 // thousands of far lights fit. They fade in past the game's own lights (60 m) and out at their reach.
 //
-// The view: TheCamera's LOD distance multiplier (what the menu's "Draw distance" makes each frame) and the weather's far
-// clip and fog start, raised after CGame::Process, before the frame is drawn. Up to Project2DFX's own limits without
-// Open Limit Adjuster (x1.5 the objects' distance, +500 m of view): further, the renderer's lists of visible entities
-// (1000 each, unchecked: 0x5534F2, 0x553526) and its LOD list on the stack would be written past their end. The setting's
-// 1 to 4 spans that room. Interiors and cutscenes keep the game's view.
+// The view: TheCamera's LOD distance multiplier (what the menu's "Draw distance" makes each frame), raised after
+// CGame::Process, before the frame is drawn. Up to Project2DFX's own limit without Open Limit Adjuster (x1.5 the
+// objects' distance): further, the renderer's lists of visible entities (1000 each, unchecked: 0x5534F2, 0x553526) and
+// its LOD list on the stack would be written past their end. The setting's 1 to 4 spans that room. The weather's far
+// clip and fog stay the game's: Project2DFX's +500 m of view made the far LODs flicker from the air, already at +80 m
+// (the depth buffer's precision; a nearer plane moved out to keep it cut what was by the camera and crashed, 13.12).
 //
 // SALodLights.asi or SA.Project2DFX.asi running too: this module stays off (the same lights twice, the same values
 // raised twice), said in coop.log.
@@ -59,19 +60,35 @@ constexpr float kFadeIn = 50.0f;        // over this, past kNear
 constexpr float kFarthest = 3000.0f;
 constexpr uint64_t kScanMs = 3000;
 constexpr float kMaxLodScale = 1.5f;    // Project2DFX's limits without Open Limit Adjuster
-constexpr float kMaxExtraView = 500.0f;
 
 constexpr uintptr_t kBuildingPool = 0xB74498;  // CPools::ms_pBuildingPool, CBuilding 0x38 bytes
 constexpr uintptr_t kDummyPool = 0xB744A0;     // CPools::ms_pDummyPool, CDummy 0x38 bytes
 constexpr uintptr_t kFarClip = 0xB7C4F0;       // CTimeCycle::m_CurrentColours.m_fFarClip
-constexpr uintptr_t kFogStart = 0xB7C4F4;      // ...m_fFogStart
 constexpr uintptr_t kCurrArea = 0xB72914;      // CGame::currArea
 constexpr uintptr_t kCutsceneRunning = 0xB5F851;  // CCutsceneMgr::ms_running
+constexpr uintptr_t kStreamingUsed = 0x8E4CB4;    // CStreaming::ms_memoryUsed
+constexpr uintptr_t kStreamingBudget = 0x8A5A80;  // CStreaming::ms_memoryAvailable (50 MB in the game)
+constexpr uintptr_t kVisibleEntities = 0xB76844;  // CRenderer::ms_nNoOfVisibleEntities (list of 1000)
+constexpr uintptr_t kVisibleLods = 0xB76840;      // CRenderer::ms_nNoOfVisibleLods (list of 1000)
+constexpr uintptr_t kInvisibleEntities = 0xB7683C;  // CRenderer::ms_nNoOfInVisibleEntities
+// The lists of 1000 are not checked by the game, and a view over Los Santos to the south-west filled 974 of them at x4
+// (12.12): past 900 in the last frame, the extra view shrinks quickly; under 800 in both, it comes back over seconds
+// (between them it stays: no back and forth). Never under the game's own view, never over F9's value.
+constexpr int kBrakeOver = 900, kBrakeUnder = 800;
+constexpr float kBrakeDown = 0.05f, kBrakeUp = 0.005f;
+// The longer view asks for more models at once than the game's 50 MB hold: it let go of ones still seen and asked for
+// them again, the map flickering between them and their LODs (seen at x3.5 over Los Santos, 12.12). 256 MB, what
+// SilentPatch and Open Limit Adjuster give the 1.0 exe; never lowered (another mod's bigger value stays).
+constexpr uint32_t kStreamingWanted = 256u * 1024 * 1024;
+constexpr uint64_t kStatsMs = 30000;
 
 std::unordered_map<int, std::vector<LightDef>> g_defs;  // by model index
 std::vector<Light> g_lights;
 bool g_tried = false, g_external = false;
-uint64_t g_nextScan = 0;
+uint64_t g_nextScan = 0, g_nextStats = 0;
+uint32_t g_peakUsed = 0;
+int g_peakVisible = 0, g_peakLods = 0, g_peakInvisible = 0;
+float g_brake = 1.0f, g_lowestBrake = 1.0f;  // the share of F9's extra view in use
 
 using VoidFn = void(__cdecl*)();
 VoidFn g_origCoronasRender = nullptr;
@@ -257,17 +274,38 @@ public:
             Scan();
             g_nextScan = NowMs() + kScanMs;
         }
-        // the view, after the camera and the weather made this frame's values
-        float t = (std::clamp(Cfg().project2dfxDrawDistance, 1.0f, 4.0f) - 1.0f) / 3.0f;
-        Ref<float>(TheCamera + 0xF0) *= 1.0f + (kMaxLodScale - 1.0f) * t;  // CCamera::m_fLODDistMultiplier
-        if (Outdoors()) {
-            Ref<float>(kFarClip) += kMaxExtraView * t;
-            Ref<float>(kFogStart) += kMaxExtraView * t;
+        if (Ref<uint32_t>(kStreamingBudget) < kStreamingWanted) {
+            LOGI("Project2DFX: streaming memory %u -> %u MB", Ref<uint32_t>(kStreamingBudget) >> 20, kStreamingWanted >> 20);
+            Ref<uint32_t>(kStreamingBudget) = kStreamingWanted;
         }
+        // the peaks since the last line (the last frame's lists: drawn after this), to tell memory from the lists
+        g_peakUsed = std::max(g_peakUsed, Ref<uint32_t>(kStreamingUsed));
+        g_peakVisible = std::max(g_peakVisible, Ref<int32_t>(kVisibleEntities));
+        g_peakLods = std::max(g_peakLods, Ref<int32_t>(kVisibleLods));
+        g_peakInvisible = std::max(g_peakInvisible, Ref<int32_t>(kInvisibleEntities));
+        int fullest = std::max(Ref<int32_t>(kVisibleEntities), Ref<int32_t>(kVisibleLods));
+        if (fullest > kBrakeOver) g_brake = std::max(0.0f, g_brake - kBrakeDown);
+        else if (fullest < kBrakeUnder) g_brake = std::min(1.0f, g_brake + kBrakeUp);
+        g_lowestBrake = std::min(g_lowestBrake, g_brake);
+        if (NowMs() >= g_nextStats) {
+            if (g_nextStats)
+                LOGD("Project2DFX: peaks in 30 s: streaming %u of %u MB, visible %d entities and %d LODs of 1000 each, "
+                     "%d invisible; extra view down to %d%%",
+                     g_peakUsed >> 20, Ref<uint32_t>(kStreamingBudget) >> 20, g_peakVisible, g_peakLods, g_peakInvisible,
+                     (int)(g_lowestBrake * 100.0f + 0.5f));
+            g_peakUsed = 0;
+            g_peakVisible = g_peakLods = g_peakInvisible = 0;
+            g_lowestBrake = g_brake;
+            g_nextStats = NowMs() + kStatsMs;
+        }
+        // the view, after the camera made this frame's value
+        float t = (std::clamp(Cfg().project2dfxDrawDistance, 1.0f, 4.0f) - 1.0f) / 3.0f * g_brake;
+        Ref<float>(TheCamera + 0xF0) *= 1.0f + (kMaxLodScale - 1.0f) * t;  // CCamera::m_fLODDistMultiplier
     }
     void OnGameShutdown() override {
         g_lights.clear();
-        g_nextScan = 0;
+        g_nextScan = g_nextStats = 0;
+        g_brake = g_lowestBrake = 1.0f;
     }
     static Project2dfx& Instance() {
         static Project2dfx m;

@@ -358,8 +358,10 @@ se incluyen en `assets/living/`; su procedencia y atribución se detallan en «C
 
 SA:Together trae integrado lo que hace Project2DFX, sin instalar `SALodLights.asi` ni Open Limit Adjuster. De noche se
 ven a lo lejos las farolas, las ventanas, los puentes y las pistas de la ciudad, que se encienden y apagan con un fundido.
-La distancia de los objetos y el horizonte también llegan más lejos: hasta ×1,5 y +500 m, el máximo seguro sin
-ampliar las listas del motor. En F9, Ajustes, Juego, hay un interruptor y dos deslizadores, "Distancia de visión" y
+Los objetos también se ven desde más lejos: hasta ×1,5, el máximo seguro sin ampliar las listas del motor. El
+horizonte y la niebla quedan los del juego: alargarlos hacía parpadear los modelos lejanos vistos desde el aire. Para
+que los modelos lejanos quepan, la memoria de streaming del juego sube de 50 a 256 MB (si otro mod ya puso más, se
+respeta), y en las vistas más cargadas la distancia se frena sola. En F9, Ajustes, Juego, hay un interruptor y dos deslizadores, "Distancia de visión" y
 "Alcance de las luces" (de 1,0 a 4,0). Se guardan en `coop.ini` [game] como `project2dfx_enabled`,
 `project2dfx_draw_distance` y `project2dfx_corona_distance`. Si ya tienes instalado Project2DFX o SALodLights, el
 módulo propio se apaga solo para no duplicar el efecto, y el lanzador te propone desactivar el externo.
