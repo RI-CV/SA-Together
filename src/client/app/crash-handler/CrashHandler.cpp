@@ -298,8 +298,16 @@ void StartHangDetector(unsigned seconds) {
     CreateThread(nullptr, 0, HangThread, nullptr, 0, nullptr);
 }
 
+constexpr DWORD kCrashLogMax = 128 * 1024;  // about the last ten reports; past it, the older ones move aside
+
 void InstallCrashHandler(const std::wstring& coopDir) {
     g_crashPath = coopDir + L"crash.log";
+    // crash.log grows by a report per fault or freeze, written only then: by size, not each run as coop.log (a report
+    // would go after the game was opened twice). The older ones stay as crash.old.log.
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (GetFileAttributesExW(g_crashPath.c_str(), GetFileExInfoStandard, &data) &&
+        (data.nFileSizeHigh || data.nFileSizeLow > kCrashLogMax))
+        MoveFileExW(g_crashPath.c_str(), (coopDir + L"crash.old.log").c_str(), MOVEFILE_REPLACE_EXISTING);
     ModuleRange(GetModuleHandleW(nullptr), g_exeBase, g_exeEnd);
     HMODULE self = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,

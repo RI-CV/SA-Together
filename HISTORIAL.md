@@ -11,8 +11,10 @@ Norma obligatoria: **cada merge hacia `main` en GitHub publica una versión nuev
 | Parte | Cuándo | Ejemplos |
 |---|---|---|
 | `MAJOR` (`X.0.0`) | Cambio incompatible en el protocolo de red (sube `kProtocolVersion`: el servidor rechaza a quien tenga otro), cambio de la arquitectura base o salto de generación del mod. | Mensajes que una versión anterior no puede ignorar; reestructurar las capas de `src/`. |
-| `MINOR` (`1.X.0`) | Funciones jugables nuevas, módulos FSD nuevos o mejoras sustanciales que siguen siendo compatibles con la versión mayor actual. | Un sistema cooperativo nuevo, ampliar la vida ambiental, una ventana nueva o una mejora grande de F9. |
-| `PATCH` (`1.0.X`) | Corrección de errores, ajustes de balance o coordenadas, estabilidad y mejoras menores sin funciones completas nuevas. | Arreglar un crash, mover un marcador, igualar una velocidad. |
+| `MINOR` (`1.X.0`) | Cambios que afectan directamente a la jugabilidad: funciones jugables nuevas o mejoras sustanciales de cómo se juega, compatibles con la versión mayor actual. | Un sistema cooperativo nuevo, ampliar la vida ambiental, más densidad de peatones y tráfico. |
+| `PATCH` (`1.0.X`) | Corrección de errores, ajustes de balance o coordenadas, estabilidad, rendimiento y detalles de los menús de ajustes del mod (F9 y lanzador), aunque añadan pestañas u opciones, mientras no cambien cómo se juega. | Arreglar un crash, mover un marcador, una pestaña nueva de F9, un mod recomendado más. |
+
+En la serie 1.x.x, la prioridad para subir `MINOR` es la jugabilidad. Mientras la versión sea 1.5.x, los `PATCH` agrupan los detalles del menú de ajustes del mod, gráficos incluidos; la próxima función jugable abre la 1.6.0.
 
 Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una parte, las de la derecha vuelven a 0 (1.2.3 → 1.3.0).
 
@@ -27,6 +29,15 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 4. **Actualizar `README.md`:** antes de etiquetar `vX.Y.Z`, actualizar `README.md` para reflejar las nuevas características, controles, archivos del paquete de distribución o requisitos cambiados en esa versión (también el número del título). Es obligatorio: sin este paso no se crea la etiqueta.
 5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 6. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
+
+## 1.5.2 — 2026-12-14 (PATCH; etiqueta `v1.5.2`)
+
+### Novedades y cambios
+- `coop\crash.log` ya no crece sin límite: al iniciar el juego, si pasa de 128 KB (unos diez reportes), pasa a `coop\crash.old.log` (reemplazando el anterior) y empieza uno nuevo. Se rota por tamaño y no en cada arranque como `coop.log`, para que el reporte de un crash siga ahí aunque el juego se abra varias veces después.
+- Reglamento de versiones: `MINOR` queda para lo que afecta directamente a la jugabilidad; los detalles de los menús de ajustes del mod (F9 y lanzador), gráficos incluidos, van como `PATCH`.
+
+### Problemas conocidos resueltos
+- `crash.log` acumulaba todos los reportes desde la instalación (en una carpeta de pruebas, 333 KB en cinco días), y lo reciente quedaba enterrado al final.
 
 ## 1.5.1 — 2026-12-13 (PATCH; etiqueta `v1.5.1`)
 
