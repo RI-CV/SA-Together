@@ -28,6 +28,20 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 6. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 
+## 1.4.2 — 2026-12-13 (PATCH; etiqueta `v1.4.2`)
+
+### Novedades y cambios
+- La distancia de visión de Project2DFX ya no alarga el horizonte ni la niebla (antes, hasta +500 m): solo sube la distancia de los objetos, hasta ×1,5. El horizonte y la niebla quedan los del juego.
+- Con Project2DFX activo, la memoria de streaming del juego sube de 50 a 256 MB (el valor de SilentPatch y Open Limit Adjuster). Si otro mod ya puso más, no se toca.
+- La distancia de visión de Project2DFX se frena sola cuando las listas de objetos o LOD visibles del motor (1000 cada una, que el juego no comprueba) pasan de 900, y se recupera en unos segundos al bajar de 800. Nunca queda por debajo de la vista normal del juego ni por encima del valor de F9.
+- `coop\licenses\Project2DFX.txt` indica la versión copiada de los datos de Project2DFX (commit `c789384`, licencia MIT): el proyecto original pasó a GPL-3.0 después.
+- `coop.log` anota cada 30 s los picos de memoria de streaming, de objetos visibles, LOD e invisibles, y cuánto bajó el freno, para diagnosticar problemas de dibujado.
+
+### Problemas conocidos resueltos
+- Con la distancia de visión de F9 por encima de unos x3,5, el mapa parpadeaba al mirar hacia abajo sobre la ciudad: los 50 MB del juego no alcanzaban y descargaba modelos que aún se veían.
+- Volando o cayendo en paracaídas con la distancia de visión por encima de x1,0, los modelos lejanos de baja calidad (LOD) parpadeaban: el horizonte alargado superaba la precisión de profundidad del juego.
+- Mirando al suroeste sobre Los Santos con la distancia en x4, la lista de objetos visibles llegaba a 974 de 1000: al pasar de 1000, el juego escribiría fuera de ella.
+
 ## 1.4.1 — 2026-12-12 (PATCH; etiqueta `v1.4.1`)
 
 ### Novedades y cambios
