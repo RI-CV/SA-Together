@@ -20,7 +20,7 @@ struct Status {
 // Called by the pages on every pass: once the releases are there it compares the mod with the newest one and, when the
 // settings let it, updates by itself (never while the game runs).
 void Tick();
-// Installs, updates or repairs the mod in the current game folder from the newest release's SA-COOP.zip: only the files
+// Installs, updates or repairs the mod in the current game folder from the newest release's archive: only the files
 // that differ are downloaded (verify: every file is checked by its checksum, not by its size and time).
 void Run(bool verify);
 void Cancel();

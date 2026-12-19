@@ -30,7 +30,7 @@ std::wstring Data() {
         }
         std::wstring d = Known(FOLDERID_LocalAppData);
         if (d.empty()) d = Exe();
-        d += L"SA-COOP\\";
+        d += L"SA-Together\\";
         EnsureDirectory(d);
         return d;
     }();

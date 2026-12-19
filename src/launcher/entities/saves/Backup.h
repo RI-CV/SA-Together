@@ -6,7 +6,7 @@
 namespace coop::launcher::saves {
 
 // A copy of the saves and the partners' profiles, made before each game the player hosts (the last 10 are kept in
-// %LOCALAPPDATA%\SA-COOP\backups): a story that went wrong for everyone comes back in one click.
+// %LOCALAPPDATA%\SA-Together\backups): a story that went wrong for everyone comes back in one click.
 struct Copy {
     std::wstring folder;  // with a trailing backslash
     uint64_t time = 0;    // FILETIME

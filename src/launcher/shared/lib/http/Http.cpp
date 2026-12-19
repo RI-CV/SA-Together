@@ -32,7 +32,7 @@ Result Get(const std::string& url, uint64_t from, uint64_t length, const std::fu
     std::wstring object = path;
     if (u.lpszExtraInfo && u.dwExtraInfoLength) object.append(u.lpszExtraInfo, u.dwExtraInfoLength);
 
-    std::wstring agent = L"SA-COOP-Launcher/" + Utf8ToWide(COOP_VERSION_STR);
+    std::wstring agent = L"SA-Together-Launcher/" + Utf8ToWide(COOP_VERSION_STR);
     Handle ses{WinHttpOpen(agent.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0)};
     if (!ses.h)  // Windows before 8.1 has no automatic proxy
         ses.h = WinHttpOpen(agent.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);

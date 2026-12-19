@@ -6,6 +6,7 @@
 #include "entities/coop-config/CoopConfig.h"
 #include "entities/game/Game.h"
 #include "entities/saves/Saves.h"
+#include "features/games/Games.h"
 #include "features/launch/Launch.h"
 #include "shared/lib/i18n/Lang.h"
 #include "widgets/chrome/Chrome.h"
@@ -26,7 +27,7 @@ public:
         m_password = Utf8ToWide(coopcfg::Get("connect", "password"));
         m_written = m_password;
     }
-    int FirstFocus() const override { return 8; }  // «Создать сервер»: the options stay from the last game
+    int FirstFocus() const override { return games::kOpenGames ? 8 : 7; }  // «Создать сервер»: the options stay from the last game
     void Shown() override { m_slots = saves::List(game::UserFiles(game::CurrentDir())); }
 
     void Frame(ui::Ui& ui) override {
@@ -63,11 +64,16 @@ public:
             coopcfg::Set("connect", "password", WideToUtf8(m_password));
             m_written = m_password;
         }
-        if (ui.Row(labels[3], values[3], x, top + 3 * h, w)) coopcfg::SetBool("lobby", "public", !listed);
-        if (ui.Row(labels[4], values[4], x, top + 4 * h, w)) coopcfg::SetBool("connect", "friendly_fire", !fire);
-        if (ui.Row(labels[5], values[5], x, top + 5 * h, w)) coopcfg::SetBool("connect", "shared_life", !life);
-        if (ui.Row(labels[6], values[6], x, top + 6 * h, w)) coopcfg::SetBool("connect", "partner_teleport", !tp);
-        if (ui.Row(labels[7], values[7], x, top + 7 * h, w)) coopcfg::SetBool("connect", "partner_cheats", !cheats);
+        float y = top + 3 * h;
+        auto row = [&](int i, const char* section, const char* key, bool on) {
+            if (ui.Row(labels[i], values[i], x, y, w)) coopcfg::SetBool(section, key, !on);
+            y += h;
+        };
+        if (games::kOpenGames) row(3, "lobby", "public", listed);
+        row(4, "connect", "friendly_fire", fire);
+        row(5, "connect", "shared_life", life);
+        row(6, "connect", "partner_teleport", tp);
+        row(7, "connect", "partner_cheats", cheats);
 
         if (ui.Item(TR(L"Создать сервер", L"Create the server"), 30, ui.H - 180)) {
             m_error = launch::Start(launch::Mode::Host);
@@ -89,6 +95,7 @@ public:
             TR(L"Команды чата: /tp переносит к игроку, /tphere зовёт его к себе.", L"Chat commands: /tp goes to a player, /tphere brings one over."),
             TR(L"Запрет действует и на вас.", L"The ban holds for you too.")};
         int focus = ui.Focus();
+        if (!games::kOpenGames && focus >= 3) ++focus;  // the row left out
         if (focus >= 0 && focus < 8 && notes[focus])
             widgets::NoteBeside(ui, x, w, top + 8 * h, labels[focus], notes[focus]);
     }

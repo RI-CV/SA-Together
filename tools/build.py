@@ -109,10 +109,10 @@ def targets(extra=()):
         "libs": ["-lkernel32", "-luser32"],
         "ldflags": [str(ROOT / "src" / "loader" / "app" / "entry" / "vorbisFile.def")],
     }
-    # SA-COOP.exe: the launcher (installs and updates the mod, starts the game). The network core as the server has it:
+    # sa_together.exe: the launcher (installs and updates the mod, starts the game). The network core as the server has it:
     # the connection check and the list of open games use common/api.
     launcher = {
-        "name": "launcher", "kind": "exe", "out": "SA-COOP.exe", "gui": True,
+        "name": "launcher", "kind": "exe", "out": "sa_together.exe", "gui": True,
         "sources": glob("src/launcher", "**/*.cpp"),
         "rc": glob("src/launcher", "*.rc"),
         "includes": COMMON_INC + ["src/launcher", f"{ZT}/ext"],
@@ -294,8 +294,8 @@ def assemble_dist(debug):
     (dist / "coop" / "loader").mkdir()
     shutil.copy2(src / "vorbisFile.dll", dist / "coop" / "loader" / "vorbisFile.dll")  # install.bat puts it in place
     # the launcher: in the archive it updates itself with the mod, beside it it is the first install's download
-    shutil.copy2(src / "SA-COOP.exe", dist / "SA-COOP.exe")
-    shutil.copy2(src / "SA-COOP.exe", ROOT / "dist" / "SA-COOP.exe")
+    shutil.copy2(src / "sa_together.exe", dist / "sa_together.exe")
+    shutil.copy2(src / "sa_together.exe", ROOT / "dist" / "sa_together.exe")
     for f in (ROOT / "package").rglob("*"):
         if f.is_file():
             dst = dist / f.relative_to(ROOT / "package")

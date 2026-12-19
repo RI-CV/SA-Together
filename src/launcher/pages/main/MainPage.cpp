@@ -73,7 +73,7 @@ public:
         std::wstring settings = TR(L"Настройки", L"Options");
         if (ui.Item(settings, 0, 25)) ui.Go(ui::PageId::Settings);
         if (ui.Item(TR(L"Помощь", L"Help"), ui.ItemWidth(settings) + 1.5f, 25)) ui.Go(ui::PageId::Help);
-        g.Picture(Pic::Logo, 60, 155, 360, 107);
+        g.Picture(Pic::Logo, 52, 160, 440, 440 / g.Aspect(Pic::Logo));
 
         update::Status up = update::Get();
         const game::Check& game = game::Current();
@@ -93,13 +93,13 @@ public:
         // the third item of the keyboard's way (the cursor starts on it): drawn before the bar's links
         bool canStart = startTo != ui::PageId::Start || (!working && problem.empty());
         if (ui.Item(startLabel, sx, sy, canStart)) ui.Go(startTo);
-        Bar(ui, up, problem, 60, sy - 62);
+        float barTop = Bar(ui, up, problem, 60, sy - 62);
         // the news: the newest release's list, as the site shows it
         if (const release::Release* r = release::Latest()) {
             std::vector<std::wstring> items;
-            for (auto& i : release::Titles(*r, English())) items.push_back(Utf8ToWide(i));
+            for (auto& i : release::Titles(*r, !Russian())) items.push_back(Utf8ToWide(i));
             std::wstring title = TR(L"Что нового в ", L"What is new in ") + Utf8ToWide(r->version);
-            if (widgets::News(ui, 60, 302, 460, title, items)) ui.Go(ui::PageId::Updates);
+            if (widgets::News(ui, 60, 302, 460, barTop - 8, title, items)) ui.Go(ui::PageId::Updates);
         }
         if (up.phase == update::Phase::Done && !m_bannerShown) {
             m_bannerShown = true;
@@ -134,17 +134,18 @@ private:
         return L"";
     }
 
-    void Bar(ui::Ui& ui, const update::Status& up, const std::wstring& problem, float x, float y) {
+    // Returns where it begins: the news stay above
+    float Bar(ui::Ui& ui, const update::Status& up, const std::wstring& problem, float x, float y) {
         const game::Check& game = game::Current();
         std::wstring version = game.mod.empty() ? L"" : TR(L"Версия ", L"Version ") + Utf8ToWide(game.mod);
         if (!problem.empty()) {
-            widgets::Status(ui, x, y, kStatusW, problem, colour::kError, L"", -1);
-            return;
+            return widgets::Status(ui, x, y, kStatusW, problem, colour::kError, L"", -1);
         }
         float top = y;
+        constexpr float kLink = 30;
         switch (up.phase) {
         case update::Phase::Working:
-            widgets::Status(ui, x, y, kStatusW,
+            top = widgets::Status(ui, x, y, kStatusW,
                             (up.install ? TR(L"Установка ", L"Installing ") : TR(L"Обновление ", L"Updating to ")) + Utf8ToWide(up.latest),
                             colour::kSelected, up.total ? Mb(up.done) + TR(L" из ", L" of ") + Mb(up.total) : L"",
                             up.total ? (float)up.done / (float)up.total : 0.02f);
@@ -152,20 +153,26 @@ private:
         case update::Phase::Failed:
             top = widgets::Status(ui, x, y, kStatusW, up.error, colour::kError, L"", -1);
             if (up.needsAdmin) {
-                if (ui.Link(TR(L"Запустить от администратора", L"Run as administrator"), x, top - 30)) RelaunchAsAdmin();
-            } else if (ui.Link(TR(L"Повторить", L"Try again"), x, top - 30)) {
+                if (ui.Link(TR(L"Запустить от администратора", L"Run as administrator"), x, top - kLink)) RelaunchAsAdmin();
+            } else if (ui.Link(TR(L"Повторить", L"Try again"), x, top - kLink)) {
                 update::Run(false);
             }
-            break;
+            return top - kLink;
         case update::Phase::Available:
+            if (game.foreign) {  // another mod, not an older version of this one
+                top = widgets::Status(ui, x, y, kStatusW, TR(L"Здесь стоит SA:COOP", L"You have SA:COOP"), colour::kSelected, version, 0);
+                if (ui.Link(TR(L"Заменить на SA:Together", L"Change to SA:Together"), x, top - kLink)) update::Run(false);
+                return top - kLink;
+            }
             top = widgets::Status(ui, x, y, kStatusW, TR(L"Вышла версия ", L"Version ") + Utf8ToWide(up.latest) + TR(L"", L" is out"),
                                   colour::kSelected, version, 0);
-            if (!game.mod.empty() && ui.Link(TR(L"Обновить", L"Update"), x, top - 30)) update::Run(false);
-            break;
+            if (!game.mod.empty() && ui.Link(TR(L"Обновить", L"Update"), x, top - kLink)) update::Run(false);
+            return top - kLink;
         default:
-            widgets::Status(ui, x, y, kStatusW, game.mod.empty() ? TR(L"Мод не установлен", L"The mod is not installed") : TR(L"Всё готово", L"All set"),
+            top = widgets::Status(ui, x, y, kStatusW, game.mod.empty() ? TR(L"Мод не установлен", L"The mod is not installed") : TR(L"Всё готово", L"All set"),
                             game.mod.empty() ? colour::kError : colour::kSelected, version, game.mod.empty() ? 0 : 1);
         }
+        return top;
     }
 
     void Banner(ui::Ui& ui, const update::Status& up) {
@@ -173,7 +180,7 @@ private:
         float cx = ui.W / 2, y = 250;
         g.Text(style::kPassed, cx, y, TR(L"Миссия пройдена!", L"Mission passed!"), colour::kGold, Edge::Bold, Align::Center);
         y += g.LineHeight(style::kPassed) + 6;
-        g.Text(style::kPrice, cx, y, L"SA:COOP " + Utf8ToWide(up.latest) + (up.install ? TR(L" установлен", L" installed") : TR(L" обновлён", L" updated")),
+        g.Text(style::kPrice, cx, y, L"SA:Together " + Utf8ToWide(up.latest) + (up.install ? TR(L" установлен", L" installed") : TR(L" обновлён", L" updated")),
                colour::kWhite, Edge::Bold, Align::Center);
         y += g.LineHeight(style::kPrice) + 6;
         g.Text(style::kPriceSmall, cx, y, TR(L"Респект +", L"Respect +"), colour::kWhite, Edge::Bold, Align::Center);

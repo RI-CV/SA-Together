@@ -149,7 +149,7 @@ void SteamTick() {
     std::wstring problem = launch::Start(launch::Mode::Solo);
     SetEnvironmentVariableW(L"SACOOP_STEAM_LOBBY", nullptr);
     if (!problem.empty()) {
-        MessageBoxW(g_hwnd, problem.c_str(), L"SA:COOP", MB_ICONWARNING);
+        MessageBoxW(g_hwnd, problem.c_str(), L"SA:Together", MB_ICONWARNING);
         return;
     }
     switch (settings::Get().after) {
@@ -343,7 +343,7 @@ int RunWindow(Router& router) {
     int w = std::min(MulDiv(1280, dpi, 96), (int)(work.right - work.left));
     int h = std::min(MulDiv(720, dpi, 96), (int)(work.bottom - work.top));
     int x = work.left + (work.right - work.left - w) / 2, y = work.top + (work.bottom - work.top - h) / 2;
-    g_hwnd = CreateWindowExW(WS_EX_APPWINDOW, kWindowClass, L"SA:COOP",
+    g_hwnd = CreateWindowExW(WS_EX_APPWINDOW, kWindowClass, L"SA:Together",
                              WS_POPUP | WS_THICKFRAME | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX, x, y, w, h,
                              nullptr, nullptr, inst, nullptr);
     if (!g_hwnd) {

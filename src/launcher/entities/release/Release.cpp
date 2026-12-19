@@ -29,7 +29,7 @@ void ReadNotes(const std::string& body, Release& out) {
         std::string title = ToLower(s.title);
         // «установк»: the installation is not news
         constexpr const char* kInstall = "\xD1\x83\xD1\x81\xD1\x82\xD0\xB0\xD0\xBD\xD0\xBE\xD0\xB2\xD0\xBA";
-        if (s.items.empty() || title.rfind(kInstall, 0) == 0 || title.rfind("install", 0) == 0) continue;
+        if (s.items.empty() || title.rfind(kInstall, 0) == 0 || title.rfind("instal", 0) == 0) continue;
         bool russian = title.find_first_of("\xD0\xD1") != std::string::npos;  // the first byte of a Cyrillic letter in UTF-8
         (russian ? out.ru : out.en).push_back(std::move(s));
     }
@@ -46,6 +46,7 @@ std::vector<std::string> Titles(const Release& r, bool english) {
         } else if (size_t dot = item.find(". "); dot != std::string::npos) {
             item = item.substr(0, dot);
         }
+        std::erase(item, '`');  // the marks of `code`: the main screen draws plain text
         item = Trim(item);
         while (!item.empty() && (item.back() == '.' || item.back() == ':')) item.pop_back();
         if (!item.empty()) out.push_back(std::move(item));
@@ -75,6 +76,11 @@ std::string VersionOf(const std::string& tag) {
     return v.find_first_not_of("0123456789.") == std::string::npos && v.find('.') != std::string::npos ? v : "";
 }
 
+// The archive of the mod: SA-Together-v1.5.2.zip; the first release had SA:COOP's name for it
+bool IsPackage(const std::string& asset, const std::string& tag) {
+    return asset == "SA-Together-" + tag + ".zip" || asset == "SA-COOP.zip";
+}
+
 void NewestFirst(std::vector<Release>& all) {
     std::stable_sort(all.begin(), all.end(), [](const Release& a, const Release& b) { return Compare(a.version, b.version) > 0; });
 }
@@ -94,7 +100,7 @@ bool Parse(const std::string& json, std::vector<Release>& out) {
         auto assets = r.find("assets");
         if (assets != r.end() && assets->is_array())
             for (const auto& a : *assets)
-                if (a.is_object() && Text(a, "name") == "SA-COOP.zip" && Text(a, "browser_download_url").rfind(kAssets, 0) == 0) {
+                if (a.is_object() && IsPackage(Text(a, "name"), Text(r, "tag_name")) && Text(a, "browser_download_url").rfind(kAssets, 0) == 0) {
                     rel.zipUrl = Text(a, "browser_download_url");
                     rel.zipSize = Number(a, "size");
                 }
@@ -166,7 +172,7 @@ bool ParseFeed(const std::string& xml, const std::vector<Release>& known, std::v
         if (rel.version.empty()) continue;  // the tag goes into an address
         rel.date = Between(entry, "<updated>", "T");
         rel.url = "https://github.com/" + std::string(kRepo) + "/releases/tag/" + tag;
-        rel.zipUrl = kAssets + tag + "/SA-COOP.zip";
+        rel.zipUrl = kAssets + tag + "/SA-Together-" + tag + ".zip";
         ReadNotes(FromHtml(Unescape(Between(entry, "<content type=\"html\">", "</content>"))), rel);
         out.push_back(std::move(rel));
     }

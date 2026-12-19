@@ -45,10 +45,20 @@ void Load() {
             s.folders.push_back(f);
         }
     }
+    if (s.folders.empty()) {  // the launcher of SA:Together 1.x knew one folder: its own, else the one in game_dir
+        std::wstring old = WithSlash(Utf8ToWide(ini.Get("launcher", "game_dir"))), own = paths::Exe();
+        if (FileExists(own + L"gta_sa.exe")) s.folders.push_back({DefaultName(own), own});
+        if (old.size() > 1 && FileExists(old + L"gta_sa.exe") && !SamePath(old, own)) s.folders.push_back({DefaultName(old), old});
+    }
     s.current = ini.GetInt("folders", "current", s.folders.empty() ? 0 : 1) - 1;
     if (s.current < 0 || s.current >= (int)s.folders.size()) s.current = s.folders.empty() ? -1 : 0;
     std::string after = ToLower(ini.Get("launcher", "after_launch", "minimize"));
+    if (ini.Get("launcher", "after_launch").empty() && !s.folders.empty()) {  // SA:Together 1.x had it in the mod's settings
+        Ini mod;
+        if (mod.Load(s.folders[s.current].path + L"coop\\coop.ini") && mod.GetBool("launcher", "close_on_play", false)) after = "close";
+    }
     s.after = after == "close" ? After::Close : after == "stay" ? After::Stay : After::Minimize;
+    s.language = ToLower(ini.Get("launcher", "language"));
     s.autoUpdate = ini.GetBool("launcher", "auto_update", true);
     s.sounds = ini.GetBool("launcher", "sounds", true);
     s.volume = ini.GetFloat("launcher", "volume", 0.8f);
@@ -67,6 +77,7 @@ void Save() {
         ini.Set("folders", "name" + std::to_string(i + 1), WideToUtf8(s.folders[i].name));
     }
     ini.Set("launcher", "after_launch", s.after == After::Close ? "close" : s.after == After::Stay ? "stay" : "minimize");
+    if (!s.language.empty()) ini.Set("launcher", "language", s.language);
     ini.SetInt("launcher", "auto_update", s.autoUpdate);
     ini.SetInt("launcher", "sounds", s.sounds);
     ini.Set("launcher", "volume", Format("%.2f", s.volume));

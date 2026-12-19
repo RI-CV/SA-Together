@@ -56,7 +56,7 @@ std::wstring Collect() {
     SYSTEMTIME st;
     GetLocalTime(&st);
     std::wstring day = MonthDay(st.wDay, st.wMonth);
-    std::wstring path = paths::Desktop() + TR(L"SA-COOP логи ", L"SA-COOP logs ") + day + L".zip";
+    std::wstring path = paths::Desktop() + TR(L"SA-Together логи ", L"SA-Together logs ") + day + L".zip";
     if (FileExists(path)) {
         wchar_t clock[16];
         swprintf(clock, 16, L" %02u-%02u", st.wHour, st.wMinute);
@@ -77,7 +77,7 @@ std::wstring Collect() {
     }
     add(paths::Data() + L"launcher.log", "launcher.log");
     const game::Check& c = game::Current();
-    if (std::string crashes = WindowsCrashes({c.exe.empty() ? L"gta_sa.exe" : c.exe, L"coop-server.exe", L"SA-COOP.exe"}); !crashes.empty())
+    if (std::string crashes = WindowsCrashes({c.exe.empty() ? L"gta_sa.exe" : c.exe, L"coop-server.exe", L"sa_together.exe"}); !crashes.empty())
         zip.Add("windows-crashes.xml.txt", crashes);
     OSVERSIONINFOW os{sizeof os};
     using RtlGetVersion = LONG(WINAPI*)(OSVERSIONINFOW*);  // GetVersionEx lies to programs without a manifest entry

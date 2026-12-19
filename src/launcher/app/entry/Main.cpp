@@ -1,4 +1,4 @@
-// SA-COOP.exe: the launcher of SA:COOP. It finds the game, installs and updates the mod, sets coop.ini and starts the
+// sa_together.exe: the launcher of SA:Together, made from SA:COOP's. It finds the game, installs and updates the mod, sets coop.ini and starts the
 // game to host, join or play alone (docs/ARCHITECTURE.md, «Лаунчер»).
 #include <windows.h>
 #include <objbase.h>
@@ -34,7 +34,7 @@ const std::map<std::wstring, ui::PageId> kPages = {
     {L"network", ui::PageId::Network}, {L"folders", ui::PageId::Folders},
 };
 
-// Tests: SA-COOP.exe --shot <page> <out.png> [--size W H] [--wait ms] [--en] [--hero N] [--link L] draws a page into a PNG
+// Tests: sa_together.exe --shot <page> <out.png> [--size W H] [--wait ms] [--lang es|en|ru] [--hero N] [--link L] draws a page into a PNG
 // without a window (the screen is never captured). --wait lets the release list and checks come in first; --hero: the main
 // screen's first character (a wait of 15.5 s then shows the dissolve into the next half-way); --link: the join page as the
 // browser opens it.
@@ -49,7 +49,10 @@ int Shot(int argc, wchar_t** argv) {
     app::Router router;
     router.Open(kPages.at(argv[2]));  // first: what the page starts (a check, the list of games) runs during the wait
     for (int i = 1; i < argc; ++i) {
-        if (wcscmp(argv[i], L"--en") == 0) SetEnglish(true);
+        if (wcscmp(argv[i], L"--lang") == 0 && i + 1 < argc) {
+            Language language;
+            if (LanguageFromCode(WideToUtf8(argv[i + 1]), language)) SetLanguage(language);
+        }
         if (wcscmp(argv[i], L"--size") == 0 && i + 2 < argc) w = _wtoi(argv[i + 1]), h = _wtoi(argv[i + 2]);
         if (wcscmp(argv[i], L"--wait") == 0 && i + 1 < argc) {
             DWORD until = GetTickCount() + (DWORD)_wtoi(argv[i + 1]);
@@ -100,7 +103,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (!link.empty() && invitelink::Send(invitelink::kGameWindow, link)) return 0;
 
     // one launcher at a time: a second start brings the first one forward
-    HANDLE single = shot ? nullptr : CreateMutexW(nullptr, TRUE, L"SA-COOP-Launcher");
+    HANDLE single = shot ? nullptr : CreateMutexW(nullptr, TRUE, L"SA-Together-Launcher");
     if (single && GetLastError() == ERROR_ALREADY_EXISTS) {
         if (!link.empty()) invitelink::Send(app::kWindowClass, link);
         if (HWND other = FindWindowW(app::kWindowClass, nullptr)) {
@@ -110,10 +113,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         return 0;
     }
     log::Open(paths::Data() + (shot ? L"launcher-shot.log" : L"launcher.log"));  // not a second start's: the first one writes in it
-    LOGI("SA:COOP launcher %s", COOP_VERSION_STR);
+    LOGI("SA:Together launcher %s", COOP_VERSION_STR);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (!gfx::Gfx().Init()) {
-        MessageBoxW(nullptr, L"SA:COOP: the launcher could not load its fonts and pictures.", L"SA:COOP", MB_ICONERROR);
+        MessageBoxW(nullptr, L"SA:Together: the launcher could not load its fonts and pictures.", L"SA:Together", MB_ICONERROR);
         return 1;
     }
     boot::Start();
@@ -121,7 +124,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (shot) {
         code = Shot(argc, argv);
     } else {
-        invitelink::Register();
+        // no invitelink::Register(): the sacoop: links are SA:COOP's, its launcher may be on this PC too
         invitelink::Keep(link);
         app::Router router;
         router.Open(boot::FirstPage());

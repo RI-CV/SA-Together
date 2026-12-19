@@ -188,7 +188,7 @@ void Fail(const std::wstring& error, bool admin = false) {
 }
 
 void Work(std::wstring dir, release::Release rel, bool verify) {
-    if (rel.zipUrl.empty() || rel.zipSize < 22) return Fail(TR(L"В релизе нет архива SA-COOP.zip.", L"The release has no SA-COOP.zip."));
+    if (rel.zipUrl.empty() || rel.zipSize < 22) return Fail(TR(L"В релизе нет архива мода.", L"The release has no archive of the mod."));
     uint64_t tailLen = std::min<uint64_t>(rel.zipSize, 1 << 16), tailStart = rel.zipSize - tailLen;
     http::Result tail = http::Get(rel.zipUrl, tailStart, tailLen);
     if (tail.status != 206 || tail.body.size() != tailLen)
@@ -311,7 +311,8 @@ void Tick() {
         if (s.phase != Phase::Done) s.phase = older ? Phase::Available : Phase::Ready;
     });
     // an update by itself, never a first install (that is the player's choice on the install page) or with the game on
-    if (older && !have.empty() && settings::Get().autoUpdate && !g_autoHeld && !dir.empty() && !game::Running(dir)) Run(false);
+    // and never SA:COOP into SA:Together: another mod, the player's choice on the main screen
+    if (older && !have.empty() && !game::Current().foreign && settings::Get().autoUpdate && !g_autoHeld && !dir.empty() && !game::Running(dir)) Run(false);
 }
 
 void Run(bool verify) {

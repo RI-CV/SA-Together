@@ -56,7 +56,7 @@ public:
             if (m_address == L"127.0.0.1") m_address.clear();  // the mod's default: nobody joins it
         }
         if (m_byLink) return;  // no list on that page
-        games::Refresh();
+        if (games::kOpenGames) games::Refresh();
         m_refreshed = GetTickCount64();
     }
     ~Join() override { games::Forget(); }
@@ -67,7 +67,7 @@ public:
         auto& g = ui.g;
         widgets::Screen(ui, TR(L"Подключиться", L"Join a game"), Pic::Back6, TR(L"Enter или щелчок - выбрать", L"Return or click - select"));
         if (m_byLink) return ByLink(ui);
-        if (GetTickCount64() - m_refreshed > 20000 && games::Asked() != games::Answer::Waiting) {
+        if (games::kOpenGames && GetTickCount64() - m_refreshed > 20000 && games::Asked() != games::Answer::Waiting) {
             games::Refresh();
             m_refreshed = GetTickCount64();
         }
@@ -79,7 +79,7 @@ public:
         if (ui.Item(TR(L"Подключиться", L"Join"), 30, 252) || enter) Connect(ui);
         if (!m_error.empty()) g.Wrapped(style::kBody, 90, 300, std::min(820.0f, ui.W - 130), m_error, colour::kError);
 
-        List(ui, 30, 392, ui.W - 130);
+        if (games::kOpenGames) List(ui, 30, 392, ui.W - 130);
         Request(ui, ui.H - 122);
         if (ui.Item(TR(L"Назад", L"Back"), 30, ui.H - 80)) ui.Back();
     }

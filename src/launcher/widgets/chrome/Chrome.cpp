@@ -37,12 +37,37 @@ std::wstring Fit(ui::Ui& ui, const Style& s, std::wstring text, float maxW, bool
     return ui.g.Fit(s, std::move(text), maxW, front);
 }
 
-bool News(ui::Ui& ui, float x, float y, float w, std::wstring_view title, const std::vector<std::wstring>& items) {
+namespace {
+// The items as one list no higher than room
+std::wstring Listed(gfx::Painter& g, const std::vector<std::wstring>& items, float w, float room) {
+    const float line = g.LineHeight(style::kBody);
+    std::wstring list;
+    for (size_t i = 0; i < items.size() && i < 6; ++i) {
+        std::wstring item = L"• " + items[i];
+        for (std::wstring text = item; g.Wrapped(style::kBody, 0, 0, w, item, 0, false) > line * 3.5f;) {
+            size_t space = text.rfind(L' ');
+            if (space == std::wstring::npos || space < 3) break;
+            text.resize(space);
+            item = text + L"...";
+        }
+        room -= g.Wrapped(style::kBody, 0, 0, w, item, 0, false);
+        if (room < 0) break;
+        list += (i ? L"\n" : L"") + item;
+    }
+    return list;
+}
+}  // namespace
+
+bool News(ui::Ui& ui, float x, float y, float w, float bottom, std::wstring_view title, const std::vector<std::wstring>& items) {
     auto& g = ui.g;
     g.Text(style::kCard, x, y, title, colour::kGray);
     y += g.LineHeight(style::kCard) + 9.5f;
-    std::wstring list;
-    for (size_t i = 0; i < items.size() && i < 6; ++i) list += (i ? L"\n• " : L"• ") + items[i];
+    // measured once, not at every frame of the characters' change
+    static std::vector<std::wstring> of;
+    static std::wstring list;
+    static float room = -1;
+    if (float now = bottom - y - 10 - g.LineHeight(style::kLabel); now != room || items != of)
+        list = Listed(g, items, w - 5, now), of = items, room = now;
     // the list stands a little right of its title, as in the design of the main screen (10.12)
     if (!list.empty()) y += g.Wrapped(style::kBody, x + 5, y, w - 5, list, colour::kGray) + 10;
     return ui.Link(TR(L"Все обновления", L"All updates"), x, y);

@@ -39,7 +39,7 @@ public:
         if (ui.Item(TR(L"Подключиться", L"Join a game"), 30, y)) ui.Go(ui::PageId::Join);
         y += step;
         if (ui.Option(TR(L"Играть одному", L"Play alone"),
-                      TR(L"Окно SA:COOP в игре открывается клавишей F9.", L"In the game F9 opens the SA:COOP window."), 30, y)) {
+                      TR(L"Окно SA:Together в игре открывается клавишей F9.", L"In the game F9 opens the SA:Together window."), 30, y)) {
             m_error = launch::Start(launch::Mode::Solo);
             if (m_error.empty()) launch::AfterStart(ui);
         }

@@ -30,12 +30,13 @@ La fusión se simuló sin compilar. Los conflictos son los que detecta git; los 
 - El lanzador nuevo parte del de SA:COOP 0.3.6, por su estilo fiel al juego, y recibe las funciones del de SA:Together. Es lo primero que se programa (paso 2).
 - El lanzador usa las fuentes y el arte del juego original, y permite agregar arte propio al menú.
 - El lanzador detecta el problema de la pantalla ampliada y lo corrige con un clic.
+- No hay soporte para Android: no se prueba ni se anuncia, y no limita los cambios de red. Los pocos avisos que trae la 0.3.6 para un anfitrión en el teléfono se dejan como están.
 - El botón del mapa de pausa para ir a la marca queda para la 2.1.0 (paso 14).
 - Las funciones con fallos o incompletas van a la subsección "Experimental", no a la pestaña Juego.
 
 ### Propuestas sin objeción (se aplican salvo aviso)
 
-- Se mantiene el protocolo 68, para poder jugar con SA:COOP 0.3.6 en PC y Android. Esos jugadores no verán las funciones propias.
+- Se mantiene el protocolo 68, para poder jugar con SA:COOP 0.3.6 en PC. Esos jugadores no verán las funciones propias.
 - La lista de partidas abiertas es propia, separada de la de SA:COOP.
 - El estado en Discord y el enlace de invitación quedan fuera de la 2.0.0: necesitan una aplicación de Discord y una página web propias.
 - Quien actualiza conserva lo que ya tenga en `coop.ini`, también Project2DFX encendido.
@@ -71,6 +72,8 @@ Nada pendiente por ahora.
 **Listo cuando:** la 0.3.6 original compila en este PC.
 
 ## Paso 2. Lanzador nuevo
+
+**Estado (19-12-2026):** hecha la parte 1 (nombre, logotipo, español y letras que faltaban en las fuentes: 2.1 salvo lo que depende del paquete, y 2.2). Faltan las funciones del fork y el arte propio.
 
 Es lo primero que se programa. La base es el lanzador de SA:COOP 0.3.6, que imita el menú del juego: sus fuentes, colores, sonidos, fondos y personajes de las pantallas de carga. Encima se ponen las funciones del lanzador de SA:Together. Al final del paso se puede abrir y usar, aunque el mod todavía no esté fusionado.
 

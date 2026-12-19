@@ -4,7 +4,7 @@
 
 namespace coop::launcher::app {
 
-constexpr const wchar_t* kWindowClass = L"SACOOPLauncher";
+constexpr const wchar_t* kWindowClass = L"SATogetherLauncher";
 
 // The launcher's window without the frame of Windows (its own buttons and title band), resizable from 960x540, and its
 // message loop. Returns the exit code.

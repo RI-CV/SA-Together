@@ -147,7 +147,7 @@ private:
         switch (m_section) {
         case Section::Game: {
             out.push_back({TR(L"Ник", L"Nickname"), m_name, Kind::Field});
-            row(TR(L"Язык", L"Language"), coopcfg::Get("player", "language", "ru") == "en" ? L"English" : TR(L"Русский", L"Russian"));
+            row(TR(L"Язык", L"Language"), LanguageName(CurrentLanguage()));
             bool windowed = coopcfg::GetBool("game", "windowed", false), borderless = coopcfg::GetBool("game", "borderless", false);
             row(TR(L"Экран", L"Screen"), !windowed ? TR(L"Полный экран", L"Full screen") : borderless ? TR(L"Без рамки", L"Borderless") : TR(L"В окне", L"Windowed"));
             int sw = coopcfg::GetInt("game", "width", 0), sh = coopcfg::GetInt("game", "height", 0);
@@ -192,7 +192,6 @@ private:
             row(TR(L"После запуска", L"After the start"), s.after == settings::After::Minimize ? TR(L"Свернуть", L"Minimize")
                                                           : s.after == settings::After::Close   ? TR(L"Закрыть", L"Close")
                                                                                                 : TR(L"Оставить", L"Stay"));
-            row(TR(L"Статус в Discord", L"Discord status"), OnOff(coopcfg::GetBool("discord", "enabled", true)));
             row(TR(L"Вход через Steam", L"Joining through Steam"), OnOff(coopcfg::GetBool("steam", "enabled", true)));
             row(TR(L"Звуки меню", L"Menu sounds"), OnOff(s.sounds));
             out.push_back({TR(L"Громкость", L"Volume"), L"", Kind::Bars, s.volume});
@@ -217,12 +216,7 @@ private:
         switch (m_section) {
         case Section::Game:
             switch (row) {
-            case 2: {
-                bool en = coopcfg::Get("player", "language", "ru") != "en";
-                coopcfg::Set("player", "language", en ? "en" : "ru");
-                SetEnglish(en);  // the launcher speaks the mod's language
-                break;
-            }
+            case 2: game::ChooseLanguage((Language)(((int)CurrentLanguage() + step + 3) % 3)); break;  // the mod's and the launcher's
             case 3: {
                 int mode = !coopcfg::GetBool("game", "windowed", false) ? 0 : coopcfg::GetBool("game", "borderless", false) ? 2 : 1;
                 mode = (mode + step + 3) % 3;
@@ -284,9 +278,8 @@ private:
             }
             case 2: s.autoUpdate = !s.autoUpdate; break;
             case 3: s.after = (settings::After)(((int)s.after + step + 3) % 3); break;
-            case 4: return toggle("discord", "enabled", true);  // the mod's: coop.ini
-            case 5: return toggle("steam", "enabled", true);
-            case 6:
+            case 4: return toggle("steam", "enabled", true);  // the mod's: coop.ini
+            case 5:
                 s.sounds = !s.sounds;
                 ui::SetSoundOn(s.sounds);
                 break;
@@ -300,7 +293,7 @@ private:
 
     void Level(int row, float level) {
         if (m_section == Section::Voice) coopcfg::SetFloat("voice", row == 6 ? "volume" : "mic_gain", level * 2);
-        if (m_section == Section::Launcher && row == 7) {
+        if (m_section == Section::Launcher && row == 6) {
             settings::Get().volume = level;
             ui::SetVolume(level);
             settings::Save();
@@ -338,9 +331,8 @@ private:
         else if (m_section == Section::Game && focus == 4) text = TR(L"«Как в игре»: разрешение берётся из настроек самой игры.", L"«The game's»: the resolution comes from the game's own settings.");
         else if (m_section == Section::Voice && focus == 4) text = TR(L"Чем дальше напарник, тем тише его голос. При «До 60 м» дальше 60 метров и в другом помещении его не слышно.", L"The farther a partner, the quieter the voice. With «Up to 60 m» nothing is heard farther away or in another interior.");
         else if (m_section == Section::Voice && focus == 2) text = TR(L"«Держать клавишу»: микрофон включён, пока клавиша нажата. «Нажать клавишу»: первое нажатие включает его, второе выключает.", L"«Hold the key»: the microphone is on while the key is down. «Press the key»: the first press turns it on, the next one off.");
-        else if (m_section == Section::Keys) text = TR(L"F9 открывает окно SA:COOP, а U открывает анимации. Эти две клавиши не меняются.", L"F9 opens the SA:COOP window and U the animations. These two keys stay as they are.");
-        else if (m_section == Section::Launcher && focus == 4) text = TR(L"Друзья в Discord видят, что вы играете в SA:COOP.", L"Friends in Discord see that you play SA:COOP.");
-        else if (m_section == Section::Launcher && focus == 5) text = TR(L"Хост зовёт друга приглашением Steam, и его игра входит сама. Steam при этом показывает в профиле игру «Spacewar».", L"The host invites a friend from Steam, and the friend's game joins by itself. Steam shows the game «Spacewar» in the profile meanwhile.");
+        else if (m_section == Section::Keys) text = TR(L"F9 открывает окно SA:Together, а U открывает анимации. Эти две клавиши не меняются.", L"F9 opens the SA:Together window and U the animations. These two keys stay as they are.");
+        else if (m_section == Section::Launcher && focus == 4) text = TR(L"Хост зовёт друга приглашением Steam, и его игра входит сама. Steam при этом показывает в профиле игру «Spacewar».", L"The host invites a friend from Steam, and the friend's game joins by itself. Steam shows the game «Spacewar» in the profile meanwhile.");
         else if (m_section == Section::Launcher && focus == 2) text = TR(L"«Сам»: новая версия ставится при запуске лаунчера, если игра закрыта. «Спрашивать»: только по кнопке «Обновить».", L"«By itself»: a new version goes in when the launcher starts and the game is closed. «Ask»: only by the «Update» button.");
         else if (m_section != Section::Launcher) text = TR(L"Изменения заработают при следующем запуске игры.", L"Changes work from the next start of the game.");
         if (!text) return;

@@ -98,6 +98,7 @@ Check Inspect(const std::wstring& dir) {
     if (FileExists(dir + L"coop.asi")) {
         if (!FileExists(dir + kUnfinished)) c.mod = WideToUtf8(ExeVersion(dir + L"coop.asi"));
         if (c.mod.empty()) c.mod = "?";
+        c.foreign = c.mod.rfind("0.", 0) == 0;
     }
     c.samp = FileExists(dir + L"samp.dll");
     std::error_code ec;

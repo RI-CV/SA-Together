@@ -10,6 +10,9 @@ namespace coop::launcher::games {
 // its game; the code comes sealed for this launcher alone.
 using Game = lobby::Listed;
 
+// The list is SA:COOP's: hidden until SA:Together has its own (docs/PLAN-v2.0.0.md, step 7)
+inline constexpr bool kOpenGames = false;
+
 enum class State { Idle, Loading, Ready, Failed };
 void Refresh();  // asks the signalling servers for the list (on a thread); the page calls it at open and every 20 s
 State Status();

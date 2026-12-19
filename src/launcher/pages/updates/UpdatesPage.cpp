@@ -24,11 +24,12 @@ constexpr float kRowX = 30, kRowW = kText + 120;  // a version's row: its date e
 constexpr float kIndent = 20;                    // an item's text stands right of its dot
 constexpr float kCodePad = 5;                    // the grey box of `code` around its text
 
-std::wstring Day(const std::string& iso) {  // 2026-12-04 -> 04.12.2026, Dec 4, 2026
+std::wstring Day(const std::string& iso) {  // 2026-12-04 -> 04/12/2026, Dec 4, 2026, 04.12.2026
     int month = iso.size() == 10 ? atoi(iso.c_str() + 5) : 0;
     if (month < 1 || month > 12) return Utf8ToWide(iso);
     std::string year = iso.substr(0, 4), day = iso.substr(8);
-    if (!English()) return Utf8ToWide(day + "." + iso.substr(5, 2) + "." + year);
+    if (Russian()) return Utf8ToWide(day + "." + iso.substr(5, 2) + "." + year);
+    if (CurrentLanguage() == Language::Spanish) return Utf8ToWide(day + "/" + iso.substr(5, 2) + "/" + year);
     return Utf8ToWide(std::string("JanFebMarAprMayJunJulAugSepOctNovDec").substr((month - 1) * 3, 3) + " " + std::to_string(atoi(day.c_str())) +
                       ", " + year);
 }
@@ -45,7 +46,7 @@ public:
         m_lines.clear();
         height = 6;
         if (installed) Plain(TR(L"Эта версия стоит у вас.", L"This is the version you have."), colour::kSelected);
-        const auto& notes = r.Notes(English());
+        const auto& notes = r.Notes(!Russian());
         if (notes.empty()) Plain(TR(L"Список изменений на странице версии.", L"The changes are on the version's page."), colour::kDim);
         for (const release::Section& s : notes) {
             height += 8;
@@ -217,7 +218,7 @@ private:
         for (int i = 0; i < count; ++i) {
             const release::Release& r = all[i];
             float y = top + rowY(i) - m_at;
-            if (ui.Row(std::to_wstring(i + 1) + L": SA:COOP " + Utf8ToWide(r.version), Day(r.date), kRowX, y, kRowW)) chosen = i;
+            if (ui.Row(L"SA:Together " + Utf8ToWide(r.version), Day(r.date), kRowX, y, kRowW)) chosen = i;
             if (i == m_open) m_notes.Draw(g, y + row, top, bottom);
         }
         // after the rows on the keyboard's way: the cross stays on its row when another version opens

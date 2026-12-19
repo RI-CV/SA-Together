@@ -11,7 +11,7 @@ struct Folder {
     std::wstring path;  // with a trailing backslash
 };
 
-// launcher.ini in %LOCALAPPDATA%\SA-COOP: the launcher's own settings. The mod's live in coop\coop.ini of each game.
+// launcher.ini in %LOCALAPPDATA%\SA-Together: the launcher's own settings. The mod's live in coop\coop.ini of each game.
 struct Settings {
     std::vector<Folder> folders;
     int current = -1;
@@ -19,6 +19,7 @@ struct Settings {
     bool autoUpdate = true;
     bool sounds = true;
     float volume = 0.8f;
+    std::string language;  // "es", "en", "ru": chosen here, empty until then (entities/game, Recheck)
 };
 
 Settings& Get();

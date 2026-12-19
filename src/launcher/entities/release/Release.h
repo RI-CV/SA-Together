@@ -5,9 +5,9 @@
 
 namespace coop::launcher::release {
 
-constexpr const char* kRepo = "Karimov-Akbar/sa-coop";
+constexpr const char* kRepo = "rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op";
 // the archive is taken from the repository's own releases only (09.12: a cached list could have named any address)
-constexpr const char* kAssets = "https://github.com/Karimov-Akbar/sa-coop/releases/download/";
+constexpr const char* kAssets = "https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/download/";
 
 // A list of a release's text, «Что нового» or «Исправления»: its items as they are written there, with ** and `
 struct Section {
@@ -16,16 +16,16 @@ struct Section {
     bool operator==(const Section&) const = default;
 };
 
-// A release of SA:COOP on GitHub
+// A release of SA:Together on GitHub
 struct Release {
     std::string version;             // "0.3.5" (the tag without its v)
     std::string date;                // "2026-12-04"
     std::string url;                 // the release's page
-    std::string zipUrl;              // its SA-COOP.zip
+    std::string zipUrl;              // its SA-Together-<tag>.zip
     uint64_t zipSize = 0;
     std::vector<Section> ru, en;     // its lists in each language
     bool operator==(const Release&) const = default;
-    // the lists in that language, in the other one when it has none
+    // the lists in that language (a Spanish one counts as English: no Russian letters), in the other when it has none
     const std::vector<Section>& Notes(bool english) const {
         const std::vector<Section>&own = english ? en : ru, &other = english ? ru : en;
         return own.empty() ? other : own;

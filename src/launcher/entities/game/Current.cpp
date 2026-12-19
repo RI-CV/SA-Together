@@ -48,8 +48,23 @@ void Recheck() {
     const settings::Folder* f = settings::Current();
     g_dir = f ? f->path : L"";
     g_check = Inspect(g_dir);
+    Language language = SystemLanguage();
+    LanguageFromCode(settings::Get().language, language);
+    Ini ini;  // SA:COOP knows no Spanish: its file says nothing of the launcher's language
+    if (!g_dir.empty() && !g_check.foreign && ini.Load(CoopDir(g_dir) + L"coop.ini"))
+        LanguageFromCode(ToLower(ini.Get("player", "language")), language);
+    SetLanguage(language);
+}
+
+void ChooseLanguage(Language language) {
+    SetLanguage(language);
+    settings::Get().language = LanguageCode(language);
+    settings::Save();
+    std::wstring path = CoopDir(g_dir) + L"coop.ini";
     Ini ini;
-    if (!g_dir.empty() && ini.Load(CoopDir(g_dir) + L"coop.ini")) SetEnglish(ToLower(ini.Get("player", "language", "ru")) == "en");
+    if (g_dir.empty() || !ini.Load(path)) return;
+    ini.Set("player", "language", g_check.foreign && language == Language::Spanish ? "en" : LanguageCode(language));
+    ini.Save(path);
 }
 
 }  // namespace coop::launcher::game

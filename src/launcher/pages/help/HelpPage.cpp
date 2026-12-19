@@ -15,7 +15,7 @@ using namespace gfx;
 
 namespace {
 
-constexpr wchar_t kSite[] = L"https://karimov-akbar.github.io/sa-coop-landing/";
+constexpr wchar_t kSite[] = L"https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op";
 
 class Help : public ui::Page {
 public:
@@ -50,11 +50,11 @@ public:
                       30, y))
             Verify();
         y += step;
-        if (ui.Option(TR(L"Вопросы и ответы", L"Questions and answers"), TR(L"Откроется сайт мода.", L"Opens the mod's site."), 30, y))
-            shell::Open(std::wstring(kSite) + L"faq");
+        if (ui.Option(TR(L"Руководство", L"Guide"), TR(L"Откроется страница мода на GitHub.", L"Opens the mod's page on GitHub."), 30, y))
+            shell::Open(std::wstring(kSite) + L"#readme");
         y += step;
-        if (ui.Option(TR(L"Сообщество", L"Community"), TR(L"Telegram, GitHub, LibertyCity и YouTube.", L"Telegram, GitHub, LibertyCity and YouTube."), 30, y))
-            shell::Open(std::wstring(kSite) + L"community");
+        if (ui.Option(TR(L"Сообщить о проблеме", L"Report a problem"), TR(L"Откроется список проблем на GitHub.", L"Opens the list of problems on GitHub."), 30, y))
+            shell::Open(std::wstring(kSite) + L"/issues");
 
         update::Status up = update::Get();
         if (m_verifying && up.phase == update::Phase::Working) {

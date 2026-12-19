@@ -26,7 +26,8 @@ std::wstring Fit(ui::Ui& ui, const gfx::Style& s, std::wstring text, float maxW,
 constexpr float kStatusHeight = 41;
 
 // What is new in a version: a title, the items as a list and the link to all updates; true when the link is chosen.
-bool News(ui::Ui& ui, float x, float y, float w, std::wstring_view title, const std::vector<std::wstring>& items);
+// All of it stays above bottom: an item keeps three lines at most, the last ones are left out when there is no room.
+bool News(ui::Ui& ui, float x, float y, float w, float bottom, std::wstring_view title, const std::vector<std::wstring>& items);
 
 // The rows of a list are one width: the longest label and value with a gap, never under the kit's 640.
 float RowsWidth(ui::Ui& ui, std::initializer_list<std::pair<std::wstring_view, std::wstring_view>> rows);

@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 
+#include "shared/lib/i18n/Lang.h"
+
 namespace coop::launcher::game {
 
 enum class Exe { Missing, Us10, Us10Compact, Other };
@@ -20,6 +22,7 @@ struct Check {
     Loader loader = Loader::Missing;
     bool oldOursOverOther = false;  // the old install.bat renamed another loader to vorbisHooked.dll and put ours instead
     std::string mod;            // the version of coop.asi; empty when it is not there, "?" when unknown or not whole
+    bool foreign = false;       // the mod there is SA:COOP: its versions are 0.x, SA:Together's begin with 1.0
     bool samp = false;          // SA-MP: the mod turns itself off under it
     bool inModloader = false;   // coop.asi under modloader: the mod closes the game from there
     bool writable = false;      // the launcher may write there (Program Files needs administrator rights)
@@ -34,10 +37,11 @@ inline std::wstring CoopDir(const std::wstring& dir) { return dir + L"coop\\"; }
 std::wstring ExeVersion(const std::wstring& file);  // a file's ProductVersion ("0.3.5"), empty without one
 
 // The current copy of the game (launcher.ini) and what Inspect found in it last. Recheck also takes the mod's language
-// from its coop.ini.
+// from its coop.ini, else the one chosen in the launcher.
 const std::wstring& CurrentDir();
 const Check& Current();
 void Recheck();
+void ChooseLanguage(Language language);  // for the launcher and for the mod of the current folder
 // The game (an exe in its folder, under any name) or its hosted server (coop\coop-server.exe) runs: they hold the mod's
 // files.
 bool Running(const std::wstring& dir);

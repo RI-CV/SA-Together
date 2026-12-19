@@ -184,7 +184,7 @@ void Run() {
         Put(run, &Result::internet, ok ? Item{TR(L"Есть", L"Yes"), Mark::Good} : Item{TR(L"Нет", L"No"), Mark::Bad});
     });
     task::Async([run] {
-        nat::UpnpResult r = nat::UpnpMapPort(kTestPort, "SA-COOP check");
+        nat::UpnpResult r = nat::UpnpMapPort(kTestPort, "SA-Together check");
         if (r.ok) nat::UpnpUnmapPort(r, kTestPort);
         std::string router = r.externalIp;
         task::Post([run, router] {
