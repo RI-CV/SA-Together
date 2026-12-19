@@ -467,19 +467,9 @@ el mod instalado tiene cuatro pestañas:
   "Desactivar conflictos" los apaga todos de una vez. Inicio también avisa de ellos, y "Jugar" ofrece desactivarlos
   antes de abrir el juego.
 
-  Debajo, "Mods recomendados" muestra mods que van bien con SA:Together, con su nombre, qué mejoran y un botón
-  "Descargar" que abre su página oficial:
-  - SA - SkyGfx Extended: la luz, los reflejos, las sombras y la vegetación de PS2/Xbox;
-  - Real Traffic Fix v2.2 Beta: tráfico más realista (frena en las curvas, esquiva obstáculos, los vehículos grandes
-    van por la derecha);
-  - Project Props - Map Revival v2.2: objetos del propio juego en las zonas vacías del mapa. No es un `.asi`: su
-    carpeta se copia en `modloader` (la contraseña del `.zip` es `libertycity`);
-  - Baxotic Limit Adjuster: límites del motor, memoria, distancia de LOD y densidad del tráfico, con un menú en el
-    juego (F10 por defecto, se puede cambiar). Su carpeta se copia en `modloader`.
-
-  Los `.asi` se instalan con "Añadir mod…": al elegir uno, también se copia su `.ini` si está al lado. Mientras está
-  elegido un mod con aviso, su motivo ocupa el lugar de los recomendados. SkyGfx (`skygfx.asi`, `skygfx1.asi`, `skygfx2.asi`) nunca se marca como conflicto y convive con el
-  Project2DFX integrado.- **Versiones:** muestra las versiones publicadas en GitHub con sus notas, y permite instalar una más nueva o volver a
+  Los `.asi` se instalan con "Añadir mod…": al elegir uno, también se copia su `.ini` si está al lado. SkyGfx
+  (`skygfx.asi`, `skygfx1.asi`, `skygfx2.asi`) nunca se marca como conflicto y convive con el Project2DFX integrado.
+- **Versiones:** muestra las versiones publicadas en GitHub con sus notas, y permite instalar una más nueva o volver a
   una anterior. Antes de instalar una versión anterior pide confirmación. De cada versión instala solo el paquete
   `.zip` adjunto, nunca el `sa_together.exe` que lo acompaña ni el código fuente. Una versión sin `.zip` se marca "Sin
   paquete .zip" y no se puede instalar. Si la versión principal cambia, avisa que

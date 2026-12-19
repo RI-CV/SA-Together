@@ -43,13 +43,4 @@ bool Remove(const Item& item, DWORD& error);
 // .ini of the same name next to it goes along (SkyGfx and most plugins read theirs from beside them).
 int Add(const std::vector<std::wstring>& files, DWORD& error, std::wstring& failed);
 
-// Mods worth having with SA:Together, under the list: their page opened to download them, installed with Add. One more
-// is one more line in RecommendedMods (and its description in Lang).
-struct Recommended {
-    const wchar_t* title;  // its own name, the same in every language
-    S description;
-    const wchar_t* url;    // its official page
-};
-const std::vector<Recommended>& RecommendedMods();
-
 }  // namespace launcher::mods

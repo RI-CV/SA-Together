@@ -1,7 +1,5 @@
 #include "pages/mods/ModsPage.h"
 
-#include <algorithm>
-
 #include "entities/game/Game.h"
 #include "shared/config/Settings.h"
 #include "shared/i18n/Lang.h"
@@ -12,11 +10,8 @@ namespace launcher {
 namespace {
 using namespace ui;
 constexpr int kIdList = 1300, kIdAdd = 1301, kIdToggle = 1302, kIdDelete = 1303, kIdRefresh = 1304, kIdOpen = 1305,
-              kIdDisable = 1306, kIdRecommended = 1310;  // + the recommended mod's index
-constexpr int kReasonH = 66;  // the selected conflict's reason, below the list (in the recommended mods' place)
-// The recommended mods: their title, then two to a row, each its name with its download button, and what it does
-constexpr int kRecHeadH = 22, kRecRowH = 80, kRecCols = 2, kRecGap = 16;
-constexpr int kGetW = 96;
+              kIdDisable = 1306;
+constexpr int kReasonH = 66;  // the selected conflict's reason, below the list
 constexpr int kListW = 620, kButtonsX = kMargin + kListW + 16;
 }  // namespace
 
@@ -25,28 +20,15 @@ void ModsPage::Create(HWND parent) {
     m_parent = parent;
     m_info = Add(MakeLabel(parent, Text::Muted, kMargin, kContentTop, kWidth - 2 * kMargin, 20));
     int top = kContentTop + 28;
-    const auto& recommended = mods::RecommendedMods();
-    int recRows = ((int)recommended.size() + kRecCols - 1) / kRecCols;
-    int recTop = kHeight - kMargin - kRecHeadH - kRecRowH * recRows;
-    m_list = Add(MakeList(parent, kIdList, kMargin, top, kListW, recTop - 12 - top));
-    m_reason = Add(MakeLabel(parent, Text::Warning, kMargin, recTop, kListW, kReasonH, Font::Small));
+    m_list = Add(MakeList(parent, kIdList, kMargin, top, kListW, kHeight - kMargin - top - kReasonH - 8));
+    m_reason = Add(MakeLabel(parent, Text::Warning, kMargin, kHeight - kMargin - kReasonH, kListW, kReasonH, Font::Small));
     int w = kWidth - kMargin - kButtonsX;
-    // the list's buttons, ending above the recommended mods
-    m_add = Add(MakeButton(parent, kIdAdd, Button::Primary, kButtonsX, top, w, 34, Font::Bold));
-    m_toggle = Add(MakeButton(parent, kIdToggle, Button::Secondary, kButtonsX, top + 42, w, 34));
-    m_delete = Add(MakeButton(parent, kIdDelete, Button::Danger, kButtonsX, top + 84, w, 34));
-    m_refresh = Add(MakeButton(parent, kIdRefresh, Button::Secondary, kButtonsX, top + 126, w, 34));
-    m_open = Add(MakeButton(parent, kIdOpen, Button::Secondary, kButtonsX, top + 168, w, 34));
-    m_disable = Add(MakeButton(parent, kIdDisable, Button::Danger, kButtonsX, top + 216, w, 34));
-    m_recTitle = Add(MakeLabel(parent, Text::Accent, kMargin, recTop, kListW, kRecHeadH - 4, Font::Bold));
-    int cellW = (kListW - kRecGap * (kRecCols - 1)) / kRecCols;
-    for (size_t i = 0; i < recommended.size(); ++i) {
-        int x = kMargin + (cellW + kRecGap) * ((int)i % kRecCols), y = recTop + kRecHeadH + kRecRowH * ((int)i / kRecCols);
-        m_recNames.push_back(Add(MakeLabel(parent, Text::Normal, x, y + 3, cellW - kGetW - 8, 18, Font::Bold)));
-        m_recGet.push_back(
-            Add(MakeButton(parent, kIdRecommended + (int)i, Button::Secondary, x + cellW - kGetW, y, kGetW, 24, Font::Small)));
-        m_recTexts.push_back(Add(MakeLabel(parent, Text::Muted, x, y + 26, cellW, kRecRowH - 28, Font::Small)));
-    }
+    m_add = Add(MakeButton(parent, kIdAdd, Button::Primary, kButtonsX, top, w, 38, Font::Bold));
+    m_toggle = Add(MakeButton(parent, kIdToggle, Button::Secondary, kButtonsX, top + 48, w, 38));
+    m_delete = Add(MakeButton(parent, kIdDelete, Button::Danger, kButtonsX, top + 96, w, 38));
+    m_refresh = Add(MakeButton(parent, kIdRefresh, Button::Secondary, kButtonsX, top + 144, w, 38));
+    m_open = Add(MakeButton(parent, kIdOpen, Button::Secondary, kButtonsX, top + 192, w, 38));
+    m_disable = Add(MakeButton(parent, kIdDisable, Button::Danger, kButtonsX, top + 252, w, 38));
     Retext();
 }
 
@@ -59,13 +41,6 @@ void ModsPage::Retext() {
     SetText(m_refresh, Tr(S::Refresh));
     SetText(m_open, Tr(S::OpenFolder));
     SetText(m_disable, Tr(S::DisableConflicts));
-    SetText(m_recTitle, Tr(S::RecommendedTitle));
-    const auto& recommended = mods::RecommendedMods();
-    for (size_t i = 0; i < recommended.size(); ++i) {
-        SetText(m_recNames[i], recommended[i].title);
-        SetText(m_recTexts[i], Tr(recommended[i].description));
-        SetText(m_recGet[i], Tr(S::RecommendedGet));
-    }
     SetColumns(m_list, {{Tr(S::ColMod), 175}, {Tr(S::ColFolder), 110}, {Tr(S::ColState), 90}, {Tr(S::ColConflict), 215}});
     Refresh();
 }
@@ -85,13 +60,7 @@ void ModsPage::Refresh() {
     UpdateReason();
 }
 
-// The selected conflict's reason takes the recommended mods' place while it is shown
-bool ModsPage::Visible(HWND h) const {
-    if (h == m_reason) return m_reasonShown;
-    auto in = [h](const std::vector<HWND>& v) { return std::find(v.begin(), v.end(), h) != v.end(); };
-    bool recommended = h == m_recTitle || in(m_recNames) || in(m_recTexts) || in(m_recGet);
-    return !(recommended && m_reasonShown);
-}
+bool ModsPage::Visible(HWND h) const { return h != m_reason || m_reasonShown; }
 
 void ModsPage::UpdateReason() {
     int row = ui::SelectedRow(m_list);
@@ -118,9 +87,6 @@ void ModsPage::Toggle() {
 }
 
 bool ModsPage::OnCommand(int id) {
-    const auto& recommended = mods::RecommendedMods();
-    if (id >= kIdRecommended && id < kIdRecommended + (int)recommended.size())
-        return ui::OpenLink(recommended[(size_t)(id - kIdRecommended)].url), true;
     switch (id) {
         case kIdAdd: {
             auto files = ui::PickFiles(m_parent, Tr(S::FilterMods), L"*.asi;*.cs;*.cleo");

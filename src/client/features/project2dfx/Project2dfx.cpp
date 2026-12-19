@@ -14,7 +14,7 @@
 // clip and fog stay the game's: Project2DFX's +500 m of view made the far LODs flicker from the air, already at +80 m
 // (the depth buffer's precision; a nearer plane moved out to keep it cut what was by the camera and crashed, 13.12).
 //
-// SkyGfx (skygfx.asi, skygfx1.asi, skygfx2.asi; recommended by the launcher) lives with it: it redoes the game's
+// SkyGfx (skygfx.asi, skygfx1.asi, skygfx2.asi) lives with it: it redoes the game's
 // lighting, reflections and shadows, this module adds far lights and the objects' distance. Said in coop.log with whether
 // the call to the coronas (0x53E18E) still comes here, the far lights' place: a plugin taking it would hide them.
 //

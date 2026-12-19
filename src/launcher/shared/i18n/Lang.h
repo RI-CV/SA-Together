@@ -136,12 +136,6 @@ enum class S {
     ConflictsAsk,
     DisableAndPlay,
     PlayAnyway,
-    RecommendedTitle,
-    RecommendedGet,
-    RecSkyGfx,
-    RecTrafficFix,
-    RecProjectProps,
-    RecBaxotic,
     Count
 };
 

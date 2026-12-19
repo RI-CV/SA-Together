@@ -261,36 +261,6 @@ constexpr Text kTexts[] = {
         L"Эти моды конфликтуют с SA:Together:\n\n%ls\nВыключить их перед игрой? Они переименовываются в .disabled, и их можно снова включить на вкладке «Моды»."},
     {S::DisableAndPlay, L"Desactivar y jugar", L"Disable and play", L"Выключить и играть"},
     {S::PlayAnyway, L"Jugar igual", L"Play anyway", L"Всё равно играть"},
-    {S::RecommendedTitle, L"Mods recomendados", L"Recommended mods", L"Рекомендуемые моды"},
-    {S::RecommendedGet, L"Descargar", L"Download", L"Скачать"},
-    {S::RecSkyGfx,
-     L"Devuelve la luz cálida, los reflejos de los coches, las sombras y la vegetación de PS2/Xbox. Instálalo con "
-     L"«Añadir mod…» (con su .ini al lado).",
-     L"Brings back the PS2/Xbox warm lighting, car reflections, shadows and vegetation. Install it with "
-     L"\"Add mod…\" (its .ini next to it).",
-     L"Возвращает тёплый свет, отражения машин, тени и растительность PS2/Xbox. Установите через "
-     L"«Добавить мод…» (рядом с его .ini)."},
-    {S::RecTrafficFix,
-     L"Tráfico más realista: frena en las curvas, esquiva obstáculos y los vehículos grandes van por la derecha. "
-     L"Instálalo con «Añadir mod…» (con su .ini).",
-     L"More realistic traffic: cars slow down on turns, avoid obstacles, and big vehicles keep right. Install it with "
-     L"\"Add mod…\" (its .ini next to it).",
-     L"Реалистичный трафик: торможение в поворотах, объезд препятствий, грузовики правее. Установите через "
-     L"«Добавить мод…» (рядом с его .ini)."},
-    {S::RecProjectProps,
-     L"Objetos del propio juego en las zonas vacías del mapa, como basura junto a las carreteras. Copia su carpeta en "
-     L"modloader\\ (clave del .zip: libertycity).",
-     L"The game's own objects in the map's empty places, like litter by the roads. Copy its folder into modloader\\ "
-     L"(.zip password: libertycity).",
-     L"Объекты самой игры в пустых местах карты, например мусор у дорог. Скопируйте папку в modloader\\ (пароль "
-     L"архива: libertycity)."},
-    {S::RecBaxotic,
-     L"Límites del motor, memoria, distancia de LOD y densidad del tráfico, con menú en el juego (F10, se cambia). Copia "
-     L"su carpeta en modloader\\.",
-     L"Engine limits, memory, LOD distance and traffic density, with an in-game menu (F10, can be changed). Copy its "
-     L"folder into modloader\\.",
-     L"Лимиты движка, память, дальность LOD и плотность трафика, с меню в игре (F10, меняется). Скопируйте его папку "
-     L"в modloader\\."},
 };
 // clang-format on
 static_assert(sizeof kTexts / sizeof kTexts[0] == (size_t)S::Count, "every text needs its three forms");

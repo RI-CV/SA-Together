@@ -30,6 +30,11 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 6. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 
+## Sin publicar
+
+### Novedades y cambios
+- Lanzador, pestaña Mods: se quita la sub-sección "Mods recomendados" y la lista de mods recupera ese espacio. "Añadir mod…" sigue copiando el `.ini` de cada `.asi`, y SkyGfx sigue sin marcarse como conflicto.
+
 ## 1.5.2 — 2026-12-14 (PATCH; etiqueta `v1.5.2`)
 
 ### Novedades y cambios
