@@ -58,7 +58,7 @@ public:
         if (ui.Focus() < kRows) m_shown = ui.Focus();
         Details(ui, std::max(740.0f, x + w + 40), 404);
         if (!m_message.empty()) ui.g.Text(style::kBody, 90, ui.H - 64, m_message, colour::kSelected);
-        if (ui.Item(TR(L"Назад", L"Back"), 30, ui.H - 120)) ui.Back();
+        if (ui.Item(TR(L"Назад", L"Back"), 30, ui.H - 110)) ui.Back();
     }
 
 private:

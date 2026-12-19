@@ -25,13 +25,19 @@ float ValueRoom(ui::Ui& ui, float x, std::wstring_view label);
 std::wstring Fit(ui::Ui& ui, const gfx::Style& s, std::wstring text, float maxW, bool front = false);
 constexpr float kStatusHeight = 41;
 
-// What is new in a version: a title, the items as a list and the link to all updates; true when the link is chosen.
-// All of it stays above bottom: an item keeps three lines at most, the last ones are left out when there is no room.
-bool News(ui::Ui& ui, float x, float y, float w, float bottom, std::wstring_view title, const std::vector<std::wstring>& items);
+// What is new in a version: a title and the items as a list. All of it stays above bottom: an item keeps two lines at
+// most, the last ones are left out when there is no room.
+void News(ui::Ui& ui, float x, float y, float w, float bottom, std::wstring_view title, const std::vector<std::wstring>& items);
 
 // The rows of a list are one width: the longest label and value with a gap, never under the kit's 640.
 float RowsWidth(ui::Ui& ui, std::initializer_list<std::pair<std::wstring_view, std::wstring_view>> rows);
 float RowsWidth(ui::Ui& ui, const std::vector<std::pair<std::wstring, std::wstring>>& rows);
+
+// A row of a file, cut where its value begins and without the signs the menu face has not; unseen: it only keeps its place
+// on the keyboard's way
+int FileRow(ui::Ui& ui, const std::wstring& name, std::wstring_view value, float x, float y, float w, gfx::Colour valueColour, bool seen);
+// An item beside the one before: x goes on to the next one's place
+bool Next(ui::Ui& ui, std::wstring_view label, float& x, float y, bool enabled = true);
 
 // A titled note in the corner, as the game's help box; returns its height.
 float Note(ui::Ui& ui, float x, float y, float w, std::wstring_view title, std::wstring_view text);

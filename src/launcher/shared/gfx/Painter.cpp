@@ -395,6 +395,18 @@ float Painter::Wrapped(const Style& s, float x, float y, float w, std::wstring_v
     return y - top;
 }
 
+float Painter::Scale() const { return s_.k; }
+
+void Painter::Pixels(const uint32_t* px, int w, int h, float x, float y) {
+    if (w < 1 || h < 1) return;
+    G::Bitmap bitmap(w, h, w * 4, PixelFormat32bppPARGB, (BYTE*)px);
+    G::Matrix was;
+    s_.g->GetTransform(&was);
+    s_.g->ResetTransform();
+    s_.g->DrawImage(&bitmap, (INT)(x * s_.k + 0.5f), (INT)(y * s_.k + 0.5f), w, h);
+    s_.g->SetTransform(&was);
+}
+
 void Painter::Clip(float x, float y, float w, float h) { s_.g->SetClip(G::RectF(x, y, w, h)); }
 void Painter::Unclip() { s_.g->ResetClip(); }
 

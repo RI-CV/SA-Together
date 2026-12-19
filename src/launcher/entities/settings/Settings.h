@@ -9,6 +9,8 @@ enum class After { Minimize, Close, Stay };  // what the launcher does once the 
 struct Folder {
     std::wstring name;  // the player's name for this copy of the game («С модами»)
     std::wstring path;  // with a trailing backslash
+    bool keep = false;       // the player chose an older version of the mod here: no update by itself
+    bool noDisplay = false;  // «not now» to the display setting (entities/game, Display): not asked again
 };
 
 // launcher.ini in %LOCALAPPDATA%\SA-Together: the launcher's own settings. The mod's live in coop\coop.ini of each game.
@@ -25,7 +27,7 @@ struct Settings {
 Settings& Get();
 void Load();
 void Save();
-const Folder* Current();
+Folder* Current();
 // a folder of the game: added once (by its path), made the current one
 void Use(const std::wstring& path, const std::wstring& name = L"");
 void Remove(int index);

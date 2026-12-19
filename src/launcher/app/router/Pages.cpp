@@ -5,9 +5,11 @@
 #include "pages/install/InstallPage.h"
 #include "pages/join/JoinPage.h"
 #include "pages/main/MainPage.h"
+#include "pages/mods/ModsPage.h"
 #include "pages/network/NetworkPage.h"
 #include "pages/saves/SavesPage.h"
 #include "pages/settings/SettingsPage.h"
+#include "pages/skins/SkinsPage.h"
 #include "pages/start/StartPage.h"
 #include "pages/updates/UpdatesPage.h"
 
@@ -25,6 +27,8 @@ std::unique_ptr<ui::Page> MakePage(ui::PageId id) {
     case ui::PageId::Install: return pages::MakeInstall();
     case ui::PageId::Network: return pages::MakeNetwork();
     case ui::PageId::Folders: return pages::MakeFolders();
+    case ui::PageId::Skins: return pages::MakeSkins();
+    case ui::PageId::Mods: return pages::MakeMods();
     case ui::PageId::Main:
     default: return pages::MakeMain();
     }

@@ -22,7 +22,10 @@ struct Status {
 void Tick();
 // Installs, updates or repairs the mod in the current game folder from the newest release's archive: only the files
 // that differ are downloaded (verify: every file is checked by its checksum, not by its size and time).
-void Run(bool verify);
+// Another version is the player's choice, also an older one: the launcher then does not update that folder by itself. The
+// player's coop.ini and server.ini stay, given the keys they lack; a mod turned off stays off.
+void Run(bool verify, const std::string& version = "");
+void Retry();  // the last run once more
 void Cancel();
 // Pictures of the pages (--shot): no update by itself, whatever the settings say (they stay as the player set them)
 void HoldAuto();

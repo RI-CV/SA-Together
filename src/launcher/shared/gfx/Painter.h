@@ -78,6 +78,9 @@ public:
     // Two pictures t of the way from a to b (0..1), a dissolve: they are mixed with each other first and laid over the
     // frame as one, so that where both are opaque nothing behind them shows through half-way. Not clipped.
     void Mix(Pic a, float ax, float ay, float aw, float ah, Pic b, float bx, float by, float bw, float bh, float t);
+    // Pixels of the caller's (0xAARRGGBB, premultiplied, rows top to bottom), w x h device pixels, at x, y of the canvas
+    void Pixels(const uint32_t* px, int w, int h, float x, float y);
+    float Scale() const;  // device pixels in one of the canvas
     float Aspect(Pic pic) const;  // width / height
 
     float Width(const Style& s, std::wstring_view text);

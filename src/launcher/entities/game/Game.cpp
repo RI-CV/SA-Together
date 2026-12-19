@@ -1,7 +1,5 @@
 #include "entities/game/Game.h"
 
-#include <windows.h>
-
 #include <algorithm>
 #include <filesystem>
 
@@ -24,6 +22,12 @@ uint64_t SizeOf(const std::wstring& file) {
 
 bool Contains(const std::vector<uint8_t>& data, std::string_view what) {
     return std::search(data.begin(), data.end(), what.begin(), what.end()) != data.end();
+}
+
+// SA:Together's loader and SA:COOP's (src/loader), by the description in the version resource (UTF-16)
+bool OurLoader(const std::vector<uint8_t>& data) {
+    static const wchar_t kName[] = L"ASI plugin loader";
+    return Contains(data, {(const char*)kName, sizeof kName - sizeof(wchar_t)}) && Contains(data, "vorbisHooked");
 }
 
 std::wstring WithSlash(std::wstring p) {
@@ -90,13 +94,16 @@ Check Inspect(const std::wstring& dir) {
     std::vector<uint8_t> vorbis;
     if (ReadFileBytes(dir + L"vorbisFile.dll", vorbis)) {
         bool original = Contains(vorbis, "vorbisfile.dll");
+        c.ourLoader = !original && OurLoader(vorbis);
         c.loader = original && !FileExists(dir + L"dinput8.dll") ? Loader::Original : Loader::Present;
         std::vector<uint8_t> hooked;
         if (!original && Contains(vorbis, "vorbisHooked") && ReadFileBytes(dir + L"vorbisHooked.dll", hooked))
             c.oldOursOverOther = !Contains(hooked, "vorbisfile.dll");
     }
-    if (FileExists(dir + L"coop.asi")) {
-        if (!FileExists(dir + kUnfinished)) c.mod = WideToUtf8(ExeVersion(dir + L"coop.asi"));
+    c.scaled = !c.exe.empty() && ScreenScale() > 100 && !DisplayFixed(dir + c.exe);
+    c.disabled = !FileExists(dir + L"coop.asi") && FileExists(dir + L"coop.asi.disabled");
+    if (c.disabled || FileExists(dir + L"coop.asi")) {
+        if (!FileExists(dir + kUnfinished)) c.mod = WideToUtf8(ExeVersion(dir + (c.disabled ? L"coop.asi.disabled" : L"coop.asi")));
         if (c.mod.empty()) c.mod = "?";
         c.foreign = c.mod.rfind("0.", 0) == 0;
     }
@@ -114,6 +121,28 @@ Check Inspect(const std::wstring& dir) {
     if (GetDiskFreeSpaceExW(dir.c_str(), &free, nullptr, nullptr)) c.freeBytes = free.QuadPart;
     c.writable = CanWrite(dir);
     return c;
+}
+
+bool LoaderStale(const std::wstring& dir) {
+    std::vector<uint8_t> now, fresh;
+    return ReadFileBytes(dir + L"vorbisFile.dll", now) && ReadFileBytes(CoopDir(dir) + L"loader\\vorbisFile.dll", fresh) && OurLoader(now) &&
+           now != fresh;
+}
+
+bool PutLoader(const std::wstring& dir, DWORD& error) {
+    error = 0;
+    std::wstring vorbis = dir + L"vorbisFile.dll", hooked = dir + L"vorbisHooked.dll", ours = CoopDir(dir) + L"loader\\vorbisFile.dll";
+    if (!FileExists(ours)) return error = ERROR_FILE_NOT_FOUND, false;
+    if (LoaderStale(dir) || (!FileExists(vorbis) && FileExists(hooked)))
+        return CopyFileW(ours.c_str(), vorbis.c_str(), FALSE) ? true : (error = GetLastError(), false);
+    std::vector<uint8_t> now;
+    if (!ReadFileBytes(vorbis, now)) return error = ERROR_FILE_NOT_FOUND, false;
+    if (!Contains(now, "vorbisfile.dll")) return true;  // another loader: it loads the mod as well
+    if (!MoveFileExW(vorbis.c_str(), hooked.c_str(), MOVEFILE_REPLACE_EXISTING)) return error = GetLastError(), false;
+    if (CopyFileW(ours.c_str(), vorbis.c_str(), FALSE)) return true;
+    error = GetLastError();
+    MoveFileW(hooked.c_str(), vorbis.c_str());
+    return false;
 }
 
 std::vector<std::wstring> Find() {

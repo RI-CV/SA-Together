@@ -61,15 +61,16 @@ std::wstring Start(Mode mode, const std::string& address, const std::string& pas
     const game::Check& c = game::Current();
     if (dir.empty() || c.exe.empty()) return TR(L"Игра не найдена.", L"The game is not found.");
     if (c.mod.empty()) return TR(L"Мод не установлен.", L"The mod is not installed.");
+    if (c.disabled && mode != Mode::Solo) return TR(L"SA:Together выключен.", L"SA:Together is turned off.");
     if (game::Running(dir)) return TR(L"Игра уже запущена.", L"The game is already running.");
     if (g_watching) return TR(L"Игра ещё запускается.", L"The game is still starting.");
 
     std::wstring path = game::CoopDir(dir) + L"coop.ini";
     EnsureDirectory(game::CoopDir(dir));
-    if (!FileExists(path)) coopini::WriteDefault(path);  // the game has not run with the mod yet
+    if (!FileExists(path) && !c.disabled) coopini::WriteDefault(path);  // the game has not run with the mod yet
     Ini ini;
     ini.Load(path);
-    bool own = ini.GetBool("connect", "auto_connect", false);
+    bool own = !c.disabled && ini.GetBool("connect", "auto_connect", false);  // without the mod nothing reads it
     bool want = mode != Mode::Solo;
     if (mode != Mode::Solo) {
         ini.Set("connect", "mode", mode == Mode::Host ? "host" : "join");

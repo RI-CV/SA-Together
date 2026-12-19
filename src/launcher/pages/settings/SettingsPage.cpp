@@ -92,6 +92,7 @@ public:
                                                      : TR(L"Стрелки влево и вправо - изменить", L"Left and right arrows - change"));
         bool consumed = Capturing() && ui.In().key;  // the key just set must not start another capture (Enter)
         if (Capturing()) Capture(ui);
+        Tabs(ui);
         std::vector<Line> lines = Build(ui);
         std::vector<std::pair<std::wstring, std::wstring>> sizes;
         float barsW = 0;  // a bars row: its label, the bars and the gaps (a stand-in text was wider and pushed the note down)
@@ -100,8 +101,8 @@ public:
             if (l.kind == Kind::Bars) barsW = std::max(barsW, ui.g.Width(style::kItem, l.label) + ui.BarsWidth() + 168);
             else sizes.push_back({l.label, m_capture == (int)i ? PressKey() : l.value});  // the row is as wide as what it shows
         }
-        const float x = 30, top = 136, w = std::max(widgets::RowsWidth(ui, sizes), std::ceil(barsW)), h = ui.ItemHeight();
-        for (size_t i = 0; i < lines.size(); ++i) {
+        const float x = 30, top = 184 - ui.ItemHeight(), w = std::max(widgets::RowsWidth(ui, sizes), std::ceil(barsW)), h = ui.ItemHeight();
+        for (size_t i = 1; i < lines.size(); ++i) {
             Line& l = lines[i];
             float y = top + i * h;
             switch (l.kind) {
@@ -129,7 +130,7 @@ public:
         }
         float bottom = top + lines.size() * h;
         if (!m_keyError.empty()) ui.g.Text(style::kBody, 90, bottom + 10, m_keyError, colour::kError);
-        Notes(ui, x, w, bottom, std::min(ui.Focus(), (int)lines.size()), lines);
+        Notes(ui, x, w, bottom, std::clamp(ui.Focus() - kTabs + 1, 0, (int)lines.size()), lines);
         if (ui.Item(TR(L"Назад", L"Back"), 30, ui.H - 110)) ui.Back();
     }
 
@@ -139,10 +140,43 @@ private:
         m_name = m_nameWritten = Utf8ToWide(coopcfg::Get("player", "name", "Player"));
     }
 
+    static constexpr int kTabs = (int)Section::Count;
+
+    // The sections side by side over their rows: the arrows walk them and open each at once, the mouse by a click
+    void Tabs(ui::Ui& ui) {
+        auto& g = ui.g;
+        float x = 30;
+        const float y = 126;
+        int open = -1;
+        for (int i = 0; i < kTabs; ++i) {
+            float at = x + 60;
+            std::wstring_view label = Name((Section)i);
+            if (widgets::Next(ui, label, x, y)) open = i;
+            if (i != (int)m_section) continue;
+            if (ui.Focus() != i) g.Text(style::kItem, at, y + 9, label, colour::kGray, Edge::Bold);
+            g.Fill(at, y + 40, g.Width(style::kItem, label), 3, colour::kSelected);
+        }
+        if (int focus = ui.Focus(); focus != m_focus) {
+            if (focus < kTabs && m_focus >= 0 && !ui.In().moved) open = focus;
+            m_focus = focus;
+        }
+        if (open < 0 || open == (int)m_section || Capturing()) return;
+        m_section = (Section)open;
+        m_keyError.clear();
+        ui.Again();
+    }
+
+    static const wchar_t* Name(Section s) {
+        return s == Section::Game    ? TR(L"Игра", L"Game")
+               : s == Section::Voice ? TR(L"Голос", L"Voice")
+               : s == Section::Keys  ? TR(L"Клавиши", L"Keys")
+                                     : TR(L"Лаунчер", L"Launcher");
+    }
+
+    // [0] is the open section itself, so a row's number is its place on the screen
     std::vector<Line> Build(ui::Ui& ui) {
-        const wchar_t* const sections[] = {TR(L"Игра", L"Game"), TR(L"Голос", L"Voice"), TR(L"Клавиши", L"Keys"), TR(L"Лаунчер", L"Launcher")};
         std::vector<Line> out;
-        out.push_back({TR(L"Раздел", L"Section"), sections[(int)m_section]});
+        out.push_back({Name(m_section), L""});
         auto row = [&](std::wstring label, std::wstring value) { out.push_back({std::move(label), std::move(value)}); };
         switch (m_section) {
         case Section::Game: {
@@ -205,13 +239,6 @@ private:
     // a row changed: +1 / -1 with the keys, 2 with Enter or a click
     void Change(int row, int c, ui::Ui& ui) {
         int step = c == -1 ? -1 : 1;
-        if (row == 0) {
-            int n = (int)Section::Count;
-            m_section = (Section)(((int)m_section + step + n) % n);
-            m_capture = -1, m_keyError.clear();
-            ui.Again();
-            return;
-        }
         auto toggle = [](const char* section, const char* key, bool def) { coopcfg::SetBool(section, key, !coopcfg::GetBool(section, key, def)); };
         switch (m_section) {
         case Section::Game:
@@ -326,8 +353,7 @@ private:
 
     void Notes(ui::Ui& ui, float x, float w, float bottom, int focus, const std::vector<Line>& lines) {
         const wchar_t* text = nullptr;
-        if (focus == 0) text = TR(L"Стрелки влево и вправо открывают другие разделы: голос, клавиши, лаунчер.", L"The left and right arrows open the other sections: voice, keys, launcher.");
-        else if (m_section == Section::Game && focus == 3) text = TR(L"Без рамки: игра в окне на весь экран. Из неё быстро переключаться на другие программы.", L"Borderless: the game in a window as big as the screen. Switching to other programs is quick.");
+        if (m_section == Section::Game && focus == 3) text = TR(L"Без рамки: игра в окне на весь экран. Из неё быстро переключаться на другие программы.", L"Borderless: the game in a window as big as the screen. Switching to other programs is quick.");
         else if (m_section == Section::Game && focus == 4) text = TR(L"«Как в игре»: разрешение берётся из настроек самой игры.", L"«The game's»: the resolution comes from the game's own settings.");
         else if (m_section == Section::Voice && focus == 4) text = TR(L"Чем дальше напарник, тем тише его голос. При «До 60 м» дальше 60 метров и в другом помещении его не слышно.", L"The farther a partner, the quieter the voice. With «Up to 60 m» nothing is heard farther away or in another interior.");
         else if (m_section == Section::Voice && focus == 2) text = TR(L"«Держать клавишу»: микрофон включён, пока клавиша нажата. «Нажать клавишу»: первое нажатие включает его, второе выключает.", L"«Hold the key»: the microphone is on while the key is down. «Press the key»: the first press turns it on, the next one off.");
@@ -344,7 +370,7 @@ private:
     std::vector<std::pair<int, int>> m_sizes;
     std::vector<std::wstring> m_mics;
     std::wstring m_name, m_nameWritten, m_nameDir, m_keyError;
-    int m_capture = -1;
+    int m_capture = -1, m_focus = -1;  // the key being set; the focus of the last pass
 };
 
 }  // namespace

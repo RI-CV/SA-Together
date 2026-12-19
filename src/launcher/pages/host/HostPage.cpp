@@ -10,6 +10,7 @@
 #include "features/launch/Launch.h"
 #include "shared/lib/i18n/Lang.h"
 #include "widgets/chrome/Chrome.h"
+#include "widgets/question/Preflight.h"
 
 namespace coop::launcher::pages {
 
@@ -30,7 +31,17 @@ public:
     int FirstFocus() const override { return games::kOpenGames ? 8 : 7; }  // «Создать сервер»: the options stay from the last game
     void Shown() override { m_slots = saves::List(game::UserFiles(game::CurrentDir())); }
 
+    bool Modal() const override { return m_preflight.Box().Open(); }
     void Frame(ui::Ui& ui) override {
+        widgets::Question& ask = m_preflight.Box();
+        ui.Mute(ask.Open(), ask.Under());
+        Content(ui);
+        ui.Mute(false);
+        ask.Frame(ui);
+    }
+
+private:
+    void Content(ui::Ui& ui) {
         widgets::Screen(ui, TR(L"Создать игру", L"Host a game"), Pic::Back2, TR(L"Стрелки влево и вправо - изменить", L"Left and right arrows - change"));
         int slot = coopcfg::GetInt("connect", "load_slot", 0);
         int players = std::clamp(coopcfg::GetInt("connect", "max_players", 2), 2, 4);
@@ -76,8 +87,10 @@ public:
         row(7, "connect", "partner_cheats", cheats);
 
         if (ui.Item(TR(L"Создать сервер", L"Create the server"), 30, ui.H - 180)) {
-            m_error = launch::Start(launch::Mode::Host);
-            if (m_error.empty()) launch::AfterStart(ui);
+            m_preflight.Go([this, &ui] {
+                m_error = launch::Start(launch::Mode::Host);
+                if (m_error.empty()) launch::AfterStart(ui);
+            });
         }
         if (ui.Item(TR(L"Назад", L"Back"), 30, ui.H - 110)) ui.Back();
         if (!m_error.empty()) ui.g.Text(style::kBody, 90, ui.H - 226, m_error, colour::kError);
@@ -100,7 +113,6 @@ public:
             widgets::NoteBeside(ui, x, w, top + 8 * h, labels[focus], notes[focus]);
     }
 
-private:
     // the saves there are, a new game and the choice in the game's menu, in turn
     int NextSlot(int slot, int step) const {
         std::vector<int> order;
@@ -115,6 +127,7 @@ private:
     }
 
     std::vector<saves::Slot> m_slots;
+    widgets::Preflight m_preflight;
     std::wstring m_password, m_written, m_error;
 };
 

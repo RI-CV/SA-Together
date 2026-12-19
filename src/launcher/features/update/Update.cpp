@@ -8,6 +8,7 @@
 #include <mutex>
 #include <set>
 
+#include "common/lib/ini/Ini.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
 #include "entities/game/Game.h"
@@ -155,17 +156,47 @@ bool WriteEntry(const zip::Entry& e, std::string_view packed, const std::wstring
     return true;
 }
 
+// The player's own settings: never written over, never taken for obsolete (the packages of SA:Together carry both)
+bool IsSettings(const std::string& name) {
+    std::string n = ToLower(name);
+    return n == "coop/coop.ini" || n == "coop/server.ini";
+}
+
+// The keys of the package's file that the player's lacks (an option of a new version) are added to it
+bool MergeSettings(const std::wstring& path, std::string text, bool& changed) {
+    changed = false;
+    Ini user;
+    if (!user.Load(path)) return false;
+    if (text.rfind("\xEF\xBB\xBF", 0) == 0) text.erase(0, 3);
+    std::string section;
+    for (const std::string& raw : Split(text, '\n')) {
+        std::string line = Trim(raw);
+        if (line.empty() || line[0] == ';' || line[0] == '#') continue;
+        if (line[0] == '[' && line.back() == ']') {
+            section = Trim(line.substr(1, line.size() - 2));
+            continue;
+        }
+        size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        std::string key = Trim(line.substr(0, eq)), value = Trim(line.substr(eq + 1));
+        if (value.size() >= 2 && value.front() == '"' && value.back() == '"') value = value.substr(1, value.size() - 2);
+        if (user.Get(section, key, "\x01") != "\x01") continue;
+        user.Set(section, key, value);
+        changed = true;
+    }
+    return !changed || user.Save(path);
+}
+
 // install.bat's work: the ASI loader goes in when the game has none, and a loader the old install.bat hid comes back
 void FixLoader(const std::wstring& dir) {
     game::Check c = game::Inspect(dir);
     if (c.oldOursOverOther) {
         if (DeleteFileW((dir + L"vorbisFile.dll").c_str())) MoveFileW((dir + L"vorbisHooked.dll").c_str(), (dir + L"vorbisFile.dll").c_str());
         LOGI("Update: the player's own ASI loader is back in place");
-    } else if (c.loader == game::Loader::Original && FileExists(dir + L"coop\\loader\\vorbisFile.dll")) {
-        if (MoveFileW((dir + L"vorbisFile.dll").c_str(), (dir + L"vorbisHooked.dll").c_str()) &&
-            !CopyFileW((dir + L"coop\\loader\\vorbisFile.dll").c_str(), (dir + L"vorbisFile.dll").c_str(), FALSE))
-            MoveFileW((dir + L"vorbisHooked.dll").c_str(), (dir + L"vorbisFile.dll").c_str());
-        LOGI("Update: the ASI loader is installed");
+    } else if (c.loader != game::Loader::Present || game::LoaderStale(dir)) {
+        DWORD error = 0;
+        bool done = game::PutLoader(dir, error);
+        LOGI("Update: the ASI loader is %s (%lu)", done ? "installed" : "not installed", error);
     }
 }
 
@@ -187,7 +218,12 @@ void Fail(const std::wstring& error, bool admin = false) {
     task::Post([] {});
 }
 
-void Work(std::wstring dir, release::Release rel, bool verify) {
+void Work(std::wstring dir, release::Release rel, bool verify, bool newest) {
+    if (!rel.zipUrl.empty() && !rel.zipSize) {  // the feed names no sizes: an older version's comes with its download
+        http::Result whole = http::Get(rel.zipUrl, 0, 0, [](const char*, size_t) { return false; });
+        if (!whole.status) return Fail(TR(L"Нет связи с GitHub.", L"No connection to GitHub."));
+        if (whole.status == 200) rel.zipSize = whole.length;
+    }
     if (rel.zipUrl.empty() || rel.zipSize < 22) return Fail(TR(L"В релизе нет архива мода.", L"The release has no archive of the mod."));
     uint64_t tailLen = std::min<uint64_t>(rel.zipSize, 1 << 16), tailStart = rel.zipSize - tailLen;
     http::Result tail = http::Get(rel.zipUrl, tailStart, tailLen);
@@ -208,15 +244,20 @@ void Work(std::wstring dir, release::Release rel, bool verify) {
     std::vector<size_t> need;
     std::vector<uint64_t> spanEnd(entries.size());
     std::set<std::wstring> names;
+    const bool aside = !FileExists(dir + L"coop.asi") && FileExists(dir + L"coop.asi.disabled");  // turned off: it stays so
     uint64_t total = 0;
     for (size_t i = 0; i < entries.size(); ++i) {
         spanEnd[i] = i + 1 < entries.size() ? entries[i + 1].offset : cdOffset;
+        if (!entries[i].name.empty() && entries[i].name.back() == '/') continue;  // a folder
         std::wstring target = Target(dir, entries[i].name);
         if (target.empty()) {
             LOGW("Update: %s is skipped (its path leads out of the game folder)", entries[i].name.c_str());
             continue;
         }
         names.insert(target);
+        if (aside && entries[i].name == "coop.asi") target += L".disabled";
+        // an older package never puts its launcher over this one: it could not come back by itself
+        if (!newest && entries[i].name == "sa_together.exe" && FileExists(target)) continue;
         if (Same(target, entries[i], verify)) continue;
         need.push_back(i);
         total += spanEnd[i] - entries[i].offset;
@@ -248,7 +289,23 @@ void Work(std::wstring dir, release::Release rel, bool verify) {
             size_t head = zip::LocalHeaderSize(at.substr(0, 30));
             if (!head || head + e.packed > at.size()) return Fail(TR(L"Архив релиза повреждён.", L"The release archive is broken."));
             DWORD error = 0;
-            if (!WriteEntry(e, at.substr(head, (size_t)e.packed), Target(dir, e.name), error)) {
+            std::wstring target = Target(dir, e.name);
+            if (aside && e.name == "coop.asi") target += L".disabled";
+            if (IsSettings(e.name) && FileExists(target)) {
+                std::string text;
+                bool changed = false;
+                auto sink = [&](const uint8_t* p, size_t n) {
+                    if (n > e.size - text.size()) return false;
+                    text.append((const char*)p, n);
+                    return true;
+                };
+                std::string_view packed = at.substr(head, (size_t)e.packed);
+                bool read = e.method == 8 ? zip::Inflate(packed, sink) : e.method == 0 && sink((const uint8_t*)packed.data(), packed.size());
+                if (!read || !MergeSettings(target, text, changed)) LOGW("Update: %s stays as it is", e.name.c_str());
+                if (changed) Change([&](Status& s) { s.files++; });
+                continue;
+            }
+            if (!WriteEntry(e, at.substr(head, (size_t)e.packed), target, error)) {
                 if (error == ERROR_ACCESS_DENIED)
                     return Fail(TR(L"Нет прав на запись в папку игры.", L"No rights to write into the game folder."), true);
                 if (error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION)
@@ -266,15 +323,24 @@ void Work(std::wstring dir, release::Release rel, bool verify) {
     if (ReadFileBytes(dir + kManifest, old))
         for (const std::string& line : Split(std::string(old.begin(), old.end()), '\n')) {
             std::wstring path = Target(dir, Trim(line));
+            // a package without a launcher or with other settings takes neither away
+            if (IsSettings(Trim(line)) || ToLower(Trim(line)) == "sa_together.exe") continue;
             if (!path.empty() && !names.count(path) && DeleteFileW(path.c_str())) LOGI("Update: %s is gone from the release, removed", line.c_str());
         }
     std::string list;
-    for (const auto& e : entries) list += e.name + "\n";
+    for (const auto& e : entries)
+        if (!e.name.empty() && e.name.back() != '/') list += e.name + "\n";
     WriteFileBytes(dir + kManifest, list.data(), list.size(), false);
     DeleteFileW((dir + game::kUnfinished).c_str());
 
     g_working = false;
-    task::Post([] {
+    task::Post([dir, verify, newest] {
+        // an older version chosen by the player stays; only once it is there, a failed try holds nothing
+        for (settings::Folder& f : settings::Get().folders)
+            if (!verify && f.path == dir && f.keep == newest) {
+                f.keep = !newest;
+                settings::Save();
+            }
         game::Recheck();
         Change([](Status& s) {
             s.phase = Phase::Done;
@@ -294,6 +360,8 @@ bool Working() { return g_working; }
 
 namespace {
 bool g_autoHeld = false;  // HoldAuto
+std::string g_lastVersion;  // of the last Run, for Retry
+bool g_lastVerify = false;
 }  // namespace
 
 void Tick() {
@@ -312,23 +380,29 @@ void Tick() {
     });
     // an update by itself, never a first install (that is the player's choice on the install page) or with the game on
     // and never SA:COOP into SA:Together: another mod, the player's choice on the main screen
-    if (older && !have.empty() && !game::Current().foreign && settings::Get().autoUpdate && !g_autoHeld && !dir.empty() && !game::Running(dir)) Run(false);
+    if (older && !have.empty() && !game::Current().foreign && settings::Get().autoUpdate && !settings::Current()->keep && !g_autoHeld && !dir.empty() && !game::Running(dir)) Run(false);
 }
 
-void Run(bool verify) {
+void Run(bool verify, const std::string& version) {
     const std::wstring& dir = game::CurrentDir();
     const release::Release* latest = release::Latest();
     if (g_working || dir.empty()) return;
     if (!latest) return Fail(TR(L"Нет связи с GitHub.", L"No connection to GitHub."));
+    const release::Release* chosen = latest;
+    // a check mends the version that is there, not the newest one
+    const std::string want = !version.empty() ? version : verify ? game::Current().mod : "";
+    for (const release::Release& r : release::All())
+        if (r.version == want) chosen = &r;
     if (game::Running(dir)) return Fail(TR(L"Закройте игру и сервер, потом обновите мод.", L"Close the game and its server, then update the mod."));
     // a test build newer than the release is the player's choice: its files would go back to the release's
-    if (const std::string& have = game::Current().mod; !have.empty() && have != "?" && release::Compare(have, latest->version) > 0) {
+    if (const std::string& have = game::Current().mod; version.empty() && !have.empty() && have != "?" && release::Compare(have, latest->version) > 0) {
         LOGI("Update: the mod %s is newer than the release %s: left alone", have.c_str(), latest->version.c_str());
         return;
     }
     g_cancel = false;
     g_working = true;
-    bool install = game::Current().mod.empty();
+    bool install = game::Current().mod.empty(), newest = chosen->version == latest->version;
+    g_lastVersion = version, g_lastVerify = verify;
     Change([&](Status& s) {
         s.phase = Phase::Working;
         s.done = s.total = 0;
@@ -336,10 +410,12 @@ void Run(bool verify) {
         s.error.clear();
         s.needsAdmin = false;
         s.install = install;
-        s.latest = latest->version;
+        s.latest = chosen->version;
     });
-    task::Async([dir, rel = *latest, verify] { Work(dir, rel, verify); });
+    task::Async([dir, rel = *chosen, verify, newest] { Work(dir, rel, verify, newest); });
 }
+
+void Retry() { Run(g_lastVerify, g_lastVersion); }
 
 void Cancel() { g_cancel = true; }
 

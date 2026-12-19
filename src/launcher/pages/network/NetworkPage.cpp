@@ -50,7 +50,7 @@ public:
         } else {
             ui.g.Wrapped(style::kBody, nx, ny, nw, TR(L"Проверяем. Это займёт до 20 секунд.", L"Checking. It takes up to 20 seconds."), colour::kDim);
         }
-        if (ui.Item(TR(L"Проверить снова", L"Check again"), 30, ui.H - 160, !netcheck::Running())) {
+        if (ui.Item(TR(L"Проверить снова", L"Check again"), 30, ui.H - 180, !netcheck::Running())) {
             m_asked = false;
             netcheck::Run();
         }

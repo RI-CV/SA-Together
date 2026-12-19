@@ -44,7 +44,7 @@ std::wstring Listed(gfx::Painter& g, const std::vector<std::wstring>& items, flo
     std::wstring list;
     for (size_t i = 0; i < items.size() && i < 6; ++i) {
         std::wstring item = L"• " + items[i];
-        for (std::wstring text = item; g.Wrapped(style::kBody, 0, 0, w, item, 0, false) > line * 3.5f;) {
+        for (std::wstring text = item; g.Wrapped(style::kBody, 0, 0, w, item, 0, false) > line * 2.5f;) {
             size_t space = text.rfind(L' ');
             if (space == std::wstring::npos || space < 3) break;
             text.resize(space);
@@ -58,7 +58,7 @@ std::wstring Listed(gfx::Painter& g, const std::vector<std::wstring>& items, flo
 }
 }  // namespace
 
-bool News(ui::Ui& ui, float x, float y, float w, float bottom, std::wstring_view title, const std::vector<std::wstring>& items) {
+void News(ui::Ui& ui, float x, float y, float w, float bottom, std::wstring_view title, const std::vector<std::wstring>& items) {
     auto& g = ui.g;
     g.Text(style::kCard, x, y, title, colour::kGray);
     y += g.LineHeight(style::kCard) + 9.5f;
@@ -66,11 +66,10 @@ bool News(ui::Ui& ui, float x, float y, float w, float bottom, std::wstring_view
     static std::vector<std::wstring> of;
     static std::wstring list;
     static float room = -1;
-    if (float now = bottom - y - 10 - g.LineHeight(style::kLabel); now != room || items != of)
+    if (float now = bottom - y; now != room || items != of)
         list = Listed(g, items, w - 5, now), of = items, room = now;
     // the list stands a little right of its title, as in the design of the main screen (10.12)
-    if (!list.empty()) y += g.Wrapped(style::kBody, x + 5, y, w - 5, list, colour::kGray) + 10;
-    return ui.Link(TR(L"Все обновления", L"All updates"), x, y);
+    g.Wrapped(style::kBody, x + 5, y, w - 5, list, colour::kGray);
 }
 
 float Note(ui::Ui& ui, float x, float y, float w, std::wstring_view title, std::wstring_view text) {
@@ -104,6 +103,19 @@ float RowsWidth(ui::Ui& ui, const std::vector<std::pair<std::wstring, std::wstri
     float w = 640;
     for (auto& [label, value] : rows) w = std::max(w, RowWidth(ui, label, value));
     return Capped(ui, w);
+}
+
+int FileRow(ui::Ui& ui, const std::wstring& name, std::wstring_view value, float x, float y, float w, Colour valueColour, bool seen) {
+    if (!seen) return ui.Area({x, y, w, ui.ItemHeight()}) ? 2 : 0;
+    std::wstring shown = name;
+    for (wchar_t& c : shown) c = c == L'[' || c == L'{' ? L'(' : c == L']' || c == L'}' ? L')' : wcschr(L"#*@^`|~", c) ? L'-' : c;
+    return ui.Row(ui.g.Fit(style::kItem, shown, w - 120 - kRowGap - ui.g.Width(style::kItem, value)), value, x, y, w, valueColour);
+}
+
+bool Next(ui::Ui& ui, std::wstring_view label, float& x, float y, bool enabled) {
+    float at = x;
+    x += ui.ItemWidth(label) + 8;
+    return ui.Item(label, at, y, enabled);
 }
 
 void NoteBeside(ui::Ui& ui, float listX, float listW, float listBottom, std::wstring_view title, std::wstring_view text) {

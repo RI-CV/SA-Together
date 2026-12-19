@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cmath>
 #include <tuple>
 
 namespace coop::launcher::ui {
@@ -27,8 +28,10 @@ void Ui::Begin(const Input& in, int focus, bool hoverPicked, bool frozen) {
     m_count = 0;
     m_typing = false;
     m_hot.clear();
+    m_way.clear();
     m_hotIndex.clear();
-    m_within = {};
+    m_within = {}, m_drag = {};
+    m_muted = false, m_setFocus = -1;
     m_goSet = m_back = m_again = m_open = false;
     m_request = Window::None;
     hint.clear();
@@ -44,7 +47,25 @@ void Ui::Within(const Rect& r) {
     else g.Unclip();
 }
 
-int Ui::Take(const Rect& r) {
+const Input& Ui::In() const {
+    static const Input none;
+    return m_muted ? none : m_in;
+}
+
+float Ui::Drag(const Rect& r) {
+    if (m_muted) return m_dragging = false, 0.0f;
+    m_drag = r;
+    if (!m_in.down) return m_dragging = false, 0.0f;
+    float moved = 0;
+    if (m_dragging) moved = m_in.mx - m_dragX;
+    else m_dragging = Hover(r);
+    m_dragX = m_in.mx;
+    return moved;
+}
+
+int Ui::Take(const Rect& r, bool sideways) {
+    if (m_muted) return -1;
+    m_way.push_back({r, sideways});
     int idx = m_count++;
     Rect shown = r;
     if (m_within.w > 0) {
@@ -59,6 +80,25 @@ int Ui::Take(const Rect& r) {
     // stay lit with the old focus (09.12: two crosses at once).
     if (m_in.moved && !m_hoverPicked && !m_frozen && Hover(r) && idx != m_focus) m_focus = idx, m_again = true;
     return idx;
+}
+
+int Ui::Step(int from, int key) const {
+    const int count = (int)m_way.size();
+    if (from < 0 || from >= count) return 0;
+    auto line = [&](int a, int b) { return std::abs(m_way[a].first.y - m_way[b].first.y) < 6; };
+    if (key == VK_LEFT || key == VK_RIGHT) {
+        int to = from + (key == VK_LEFT ? -1 : 1);
+        return m_way[from].second || to < 0 || to >= count || !line(from, to) ? from : to;
+    }
+    const int step = key == VK_UP ? -1 : 1;
+    int to = from;
+    do to = (to + step + count) % count;
+    while (to != from && line(from, to));
+    for (int i = to; line(i, to); i = (i + step + count) % count) {
+        if (std::abs(m_way[i].first.x - m_way[from].first.x) < std::abs(m_way[to].first.x - m_way[from].first.x)) to = i;
+        if ((i + step + count) % count == from || count < 2) break;
+    }
+    return to;
 }
 
 int Ui::HotIndexAt(float x, float y) const {
@@ -89,7 +129,7 @@ bool Ui::Item(std::wstring_view label, float x, float y, bool enabled, bool sele
 
 int Ui::Row(std::wstring_view label, std::wstring_view value, float x, float y, float width, Colour valueColour) {
     Rect r{x, y, width, kItemH};
-    int idx = Take(r);
+    int idx = Take(r, true);
     bool focused = idx == m_focus;
     if (focused) g.Picture(Pic::Cross, x, y, 48, 78);
     Colour c = focused ? colour::kSelected : colour::kNormal;
@@ -197,7 +237,7 @@ bool Ui::RowField(std::wstring_view label, std::wstring& value, float x, float y
 
 bool Ui::Bars(std::wstring_view label, float& level, float x, float y, float width) {
     Rect r{x, y, width, kItemH};
-    int idx = Take(r);
+    int idx = Take(r, true);
     bool focused = idx == m_focus;
     if (focused) g.Picture(Pic::Cross, x, y, 48, 78);
     Colour c = focused ? colour::kSelected : colour::kNormal;
@@ -238,6 +278,7 @@ bool Ui::Option(std::wstring_view label, std::wstring_view desc, float x, float 
 
 bool Ui::Area(const Rect& r, bool focusable) {
     bool chosen = m_in.click && Hover(r);
+    if (m_muted) return false;
     if (focusable) {
         int idx = Take(r);
         chosen |= idx == m_focus && m_in.key == VK_RETURN;

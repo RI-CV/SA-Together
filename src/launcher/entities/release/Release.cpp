@@ -181,7 +181,10 @@ bool ParseFeed(const std::string& xml, const std::vector<Release>& known, std::v
     const size_t fresh = out.size();
     for (const Release& k : known) {
         auto it = std::find_if(out.begin(), out.begin() + fresh, [&](const Release& r) { return r.version == k.version; });
-        if (it != out.begin() + fresh) it->date = k.date;
+        if (it != out.begin() + fresh) {
+            it->date = k.date;
+            if (!k.zipUrl.empty()) it->zipUrl = k.zipUrl;  // the first release names its archive in its own way
+        }
         else if (fresh && Compare(k.version, out[fresh - 1].version) < 0) out.push_back(k);
     }
     return !out.empty();

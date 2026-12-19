@@ -62,6 +62,7 @@ ui::Input AtCursor() {
     GetClientRect(g_hwnd, &rc);
     if (PtInRect(&rc, p)) in.mx = p.x / g_k, in.my = p.y / g_k;
     in.ctrl = GetKeyState(VK_CONTROL) < 0;
+    in.down = g_ui.Dragging() && GetKeyState(VK_LBUTTON) < 0;
     return in;
 }
 
@@ -227,6 +228,12 @@ LRESULT CALLBACK Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             g_tracking = true;
         }
         float x = GET_X_LPARAM(lp) / g_k, y = GET_Y_LPARAM(lp) / g_k;
+        if (g_ui.Dragging()) {
+            ui::Input in;
+            in.mx = x, in.my = y, in.down = (wp & MK_LBUTTON) != 0;
+            Pass(in);
+            return 0;
+        }
         int hot = g_ui.HotIndexAt(x, y);
         ui::Window control = g_ui.ControlAt(x, y);
         if (hot != g_hover || control != g_hoverControl) {  // a pass only when what is under the mouse changes
@@ -244,12 +251,36 @@ LRESULT CALLBACK Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             Pass(ui::Input{});
         }
         return 0;
+    case WM_LBUTTONDOWN: {
+        ui::Input in;
+        in.mx = GET_X_LPARAM(lp) / g_k, in.my = GET_Y_LPARAM(lp) / g_k;
+        if (!g_ui.DragAt(in.mx, in.my)) return 0;
+        SetCapture(hwnd);
+        in.down = true;
+        Pass(in);
+        return 0;
+    }
+    case WM_CAPTURECHANGED:
+        g_ui.StopDrag();
+        return 0;
     case WM_LBUTTONUP: {
         ui::Input in;
         in.mx = GET_X_LPARAM(lp) / g_k, in.my = GET_Y_LPARAM(lp) / g_k;
+        if (g_ui.Dragging()) {  // the end of a drag is no click
+            ReleaseCapture();
+            Pass(in);
+            return 0;
+        }
         in.moved = in.click = true;
         Pass(in);
         return 0;
+    }
+    case WM_XBUTTONUP: {  // the mouse's «back»
+        if (GET_XBUTTON_WPARAM(wp) != XBUTTON1) return 0;
+        ui::Input in = AtCursor();
+        in.key = VK_ESCAPE;
+        Pass(in);
+        return TRUE;
     }
     case WM_MOUSEWHEEL: {
         ui::Input in = AtCursor();

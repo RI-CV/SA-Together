@@ -56,6 +56,15 @@ void Recheck() {
     SetLanguage(language);
 }
 
+bool SetModEnabled(bool on, DWORD& error) {
+    error = 0;
+    std::wstring live = g_dir + L"coop.asi", aside = live + L".disabled";
+    bool done = !g_dir.empty() && MoveFileExW((on ? aside : live).c_str(), (on ? live : aside).c_str(), MOVEFILE_REPLACE_EXISTING);
+    if (!done) error = GetLastError();
+    Recheck();
+    return done;
+}
+
 void ChooseLanguage(Language language) {
     SetLanguage(language);
     settings::Get().language = LanguageCode(language);

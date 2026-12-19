@@ -33,12 +33,18 @@ bool Router::Frame(ui::Ui& ui, const ui::Input& given) {
     }
     // the keyboard walks the items of the last pass; in a text field up and down still leave it
     if (!capturing && (in.key == VK_UP || in.key == VK_DOWN || in.key == VK_TAB) && m_lastCount > 0) {
-        bool up = in.key == VK_UP || (in.key == VK_TAB && in.ctrl);
-        focus = (focus + (up ? -1 : 1) + m_lastCount) % m_lastCount;
+        if (in.key == VK_TAB) focus = (focus + (in.ctrl ? -1 : 1) + m_lastCount) % m_lastCount;  // one by one
+        else focus = ui.Step(focus, in.key);
         ui::Play(ui::Sound::Highlight);
         in.key = 0;
+    } else if (!capturing && (in.key == VK_LEFT || in.key == VK_RIGHT) && m_lastCount > 0) {
+        if (int to = ui.Step(focus, in.key); to != focus) {
+            focus = to;
+            ui::Play(ui::Sound::Highlight);
+            in.key = 0;
+        }
     }
-    bool escape = !capturing && in.key == VK_ESCAPE;
+    bool escape = !capturing && !m_stack.back().page->Modal() && in.key == VK_ESCAPE;
     if (escape) in.key = 0;
 
     ui.Begin(in, focus, picked, capturing);  // a key being set: the cross stays on its row (09.12 it went with the mouse)
@@ -52,6 +58,7 @@ bool Router::Frame(ui::Ui& ui, const ui::Input& given) {
     int count = ui.Count();
     m_stack.back().focus = count > 0 && ui.Focus() >= count ? count - 1 : ui.Focus();
     m_lastCount = count;
+    if (int at; ui.WantsFocus(at)) m_stack.back().focus = at, m_lastCount = 0;
 
     ui::PageId next;
     if (ui.WantsGo(next)) {

@@ -37,6 +37,45 @@ std::wstring PickFolder(const std::wstring& start) {
     return out;
 }
 
+std::vector<std::wstring> PickFiles(const wchar_t* name, const wchar_t* types) {
+    std::vector<std::wstring> out;
+    IFileOpenDialog* dlg = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return out;
+    DWORD options = 0;
+    dlg->GetOptions(&options);
+    dlg->SetOptions(options | FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST);
+    COMDLG_FILTERSPEC filter{name, types};
+    dlg->SetFileTypes(1, &filter);
+    IShellItemArray* items = nullptr;
+    if (SUCCEEDED(dlg->Show(GetActiveWindow())) && SUCCEEDED(dlg->GetResults(&items))) {
+        DWORD count = 0;
+        items->GetCount(&count);
+        for (DWORD i = 0; i < count; ++i) {
+            IShellItem* item = nullptr;
+            if (FAILED(items->GetItemAt(i, &item))) continue;
+            PWSTR path = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) out.push_back(path);
+            CoTaskMemFree(path);
+            item->Release();
+        }
+        items->Release();
+    }
+    dlg->Release();
+    return out;
+}
+
+bool Recycle(const std::vector<std::wstring>& files) {
+    if (files.empty()) return true;
+    std::wstring list;
+    for (const std::wstring& f : files) list += f + L'\0';
+    list += L'\0';
+    SHFILEOPSTRUCTW op{};
+    op.wFunc = FO_DELETE;
+    op.pFrom = list.c_str();
+    op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT;
+    return SHFileOperationW(&op) == 0 && !op.fAnyOperationsAborted;
+}
+
 void Open(const std::wstring& urlOrPath) { ShellExecuteW(nullptr, L"open", urlOrPath.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
 
 void ShowInExplorer(const std::wstring& file) {

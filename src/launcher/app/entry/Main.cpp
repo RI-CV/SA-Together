@@ -32,6 +32,7 @@ const std::map<std::wstring, ui::PageId> kPages = {
     {L"saves", ui::PageId::Saves},     {L"join", ui::PageId::Join},       {L"settings", ui::PageId::Settings},
     {L"updates", ui::PageId::Updates}, {L"help", ui::PageId::Help},       {L"install", ui::PageId::Install},
     {L"network", ui::PageId::Network}, {L"folders", ui::PageId::Folders},
+    {L"skins", ui::PageId::Skins},     {L"mods", ui::PageId::Mods},
 };
 
 // Tests: sa_together.exe --shot <page> <out.png> [--size W H] [--wait ms] [--lang es|en|ru] [--hero N] [--link L] draws a page into a PNG
@@ -63,7 +64,7 @@ int Shot(int argc, wchar_t** argv) {
             task::RunPosted();
         }
     }
-    // --input "move X Y; click X Y; key VK; type TEXT; wheel N; wait MS": what a player does before the picture (canvas
+    // --input "move X Y; click X Y; drag X Y; key VK; type TEXT; wheel N; wait MS": what a player does before the picture (canvas
     // units at 1280x720; the wheel's notches, down is negative)
     std::vector<ui::Input> events;
     for (int i = 1; i + 1 < argc; ++i) {
@@ -74,6 +75,9 @@ int Shot(int argc, wchar_t** argv) {
             if (f.size() == 3 && (f[0] == "move" || f[0] == "click")) {
                 in.mx = (float)atof(f[1].c_str()), in.my = (float)atof(f[2].c_str());
                 in.moved = true, in.click = f[0] == "click";
+            } else if (f.size() == 3 && f[0] == "drag") {
+                in.mx = (float)atof(f[1].c_str()), in.my = (float)atof(f[2].c_str());
+                in.moved = in.down = true;
             } else if (f.size() == 2 && f[0] == "key") {
                 in.key = atoi(f[1].c_str());
             } else if (f.size() == 2 && f[0] == "wheel") {

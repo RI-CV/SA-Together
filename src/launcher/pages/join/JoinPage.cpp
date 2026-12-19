@@ -15,6 +15,7 @@
 #include "shared/lib/i18n/Lang.h"
 #include "shared/lib/shell/Shell.h"
 #include "widgets/chrome/Chrome.h"
+#include "widgets/question/Preflight.h"
 
 namespace coop::launcher::pages {
 
@@ -63,7 +64,17 @@ public:
     int FirstFocus() const override { return m_address.empty() ? 0 : 2; }  // a pasted code: Enter joins at once
     bool Busy() const override { return games::Status() == games::State::Loading || games::Asked() == games::Answer::Waiting; }
 
+    bool Modal() const override { return m_preflight.Box().Open(); }
     void Frame(ui::Ui& ui) override {
+        widgets::Question& ask = m_preflight.Box();
+        ui.Mute(ask.Open(), ask.Under());
+        Content(ui);
+        ui.Mute(false);
+        ask.Frame(ui);
+    }
+
+private:
+    void Content(ui::Ui& ui) {
         auto& g = ui.g;
         widgets::Screen(ui, TR(L"Подключиться", L"Join a game"), Pic::Back6, TR(L"Enter или щелчок - выбрать", L"Return or click - select"));
         if (m_byLink) return ByLink(ui);
@@ -80,11 +91,10 @@ public:
         if (!m_error.empty()) g.Wrapped(style::kBody, 90, 300, std::min(820.0f, ui.W - 130), m_error, colour::kError);
 
         if (games::kOpenGames) List(ui, 30, 392, ui.W - 130);
-        Request(ui, ui.H - 122);
-        if (ui.Item(TR(L"Назад", L"Back"), 30, ui.H - 80)) ui.Back();
+        Request(ui, ui.H - 152);
+        if (ui.Item(TR(L"Назад", L"Back"), 30, ui.H - 110)) ui.Back();
     }
 
-private:
     // an invite link's page: no form and no list, only how its request goes
     void ByLink(ui::Ui& ui) {
         if (std::exchange(m_askNow, false)) Ask(m_link);
@@ -96,7 +106,7 @@ private:
             m_askNow = true;
             ui.Again();
         }
-        if (ui.Item(TR(L"Назад", L"Back"), 30, ui.H - 80)) ui.Back();
+        if (ui.Item(TR(L"Назад", L"Back"), 30, ui.H - 110)) ui.Back();
     }
 
     void Connect(ui::Ui& ui) {
@@ -109,7 +119,7 @@ private:
         }
         if (nat::IsOldInviteCode(address))
             return void(m_error = TR(L"Это код прошлой версии мода. Попросите хоста обновить мод.", L"This is a code of an older version of the mod. Ask the host to update it."));
-        Start(ui, address, WideToUtf8(m_password));
+        m_preflight.Go([this, &ui, address, password = WideToUtf8(m_password)] { Start(ui, address, password); });
     }
 
     void Ask(const games::Game& game) {
@@ -154,7 +164,7 @@ private:
             g.Text(style::kBody, x + 60, y + 8, empty, colour::kDim);
             return;
         }
-        int rows = std::max(1, (int)((ui.H - 150 - y) / kRowH));
+        int rows = std::max(1, (int)((ui.H - 190 - y) / kRowH));
         m_top = std::clamp(m_top - (int)ui.In().wheel, 0, std::max(0, (int)list.size() - rows));
         for (int i = m_top; i < (int)list.size() && i < m_top + rows; ++i) {
             const games::Game& game = list[i];
@@ -219,6 +229,7 @@ private:
     lobby::Listed m_link;  // an invite link's game
     bool m_byLink = false, m_askNow = false;
     std::wstring m_address, m_password, m_error;
+    widgets::Preflight m_preflight;
     const wchar_t* m_from = nullptr;  // where the field's text came from, when not from coop.ini
     ULONGLONG m_refreshed = 0;
     int m_top = 0;

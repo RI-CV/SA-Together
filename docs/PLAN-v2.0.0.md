@@ -1,6 +1,6 @@
 # Plan de la v2.0.0: SA:Together sobre SA:COOP 0.3.6
 
-Redactado el 19-12-2026. Estado: **planificado, sin empezar**. No se escribe código hasta la orden explícita del autor de SA:Together.
+Redactado el 19-12-2026. Estado: **en curso, solo el lanzador (paso 2)**. Los demás pasos no se escriben hasta la orden explícita del autor de SA:Together.
 
 ## 1. Objetivo
 
@@ -73,7 +73,7 @@ Nada pendiente por ahora.
 
 ## Paso 2. Lanzador nuevo
 
-**Estado (19-12-2026):** hecha la parte 1 (nombre, logotipo, español y letras que faltaban en las fuentes: 2.1 salvo lo que depende del paquete, y 2.2). Faltan las funciones del fork y el arte propio.
+**Estado (19-12-2026):** hechas la parte 1 (nombre, logotipo, español y letras que faltaban en las fuentes: 2.1 salvo lo que depende del paquete, y 2.2) y la parte 2 (funciones del fork, 2.3 salvo lo descartado, y ajuste de pantalla, 2.5), con la revisión de la navegación y del lugar de cada botón. Falta el arte propio (2.4).
 
 Es lo primero que se programa. La base es el lanzador de SA:COOP 0.3.6, que imita el menú del juego: sus fuentes, colores, sonidos, fondos y personajes de las pantallas de carga. Encima se ponen las funciones del lanzador de SA:Together. Al final del paso se puede abrir y usar, aunque el mod todavía no esté fusionado.
 

@@ -42,6 +42,8 @@ void Load() {
         f.name = Utf8ToWide(ini.Get("folders", "name" + std::to_string(i)));
         if (f.path.size() > 1) {
             if (f.name.empty()) f.name = DefaultName(f.path);
+            f.keep = ini.GetBool("folders", "keep" + std::to_string(i), false);
+            f.noDisplay = ini.GetBool("folders", "no_display" + std::to_string(i), false);
             s.folders.push_back(f);
         }
     }
@@ -75,6 +77,8 @@ void Save() {
     for (size_t i = 0; i < s.folders.size(); ++i) {
         ini.Set("folders", "path" + std::to_string(i + 1), WideToUtf8(s.folders[i].path));
         ini.Set("folders", "name" + std::to_string(i + 1), WideToUtf8(s.folders[i].name));
+        ini.SetInt("folders", "keep" + std::to_string(i + 1), s.folders[i].keep);
+        ini.SetInt("folders", "no_display" + std::to_string(i + 1), s.folders[i].noDisplay);
     }
     ini.Set("launcher", "after_launch", s.after == After::Close ? "close" : s.after == After::Stay ? "stay" : "minimize");
     if (!s.language.empty()) ini.Set("launcher", "language", s.language);
@@ -84,8 +88,8 @@ void Save() {
     ini.Save(IniPath());
 }
 
-const Folder* Current() {
-    const Settings& s = g_settings;
+Folder* Current() {
+    Settings& s = g_settings;
     return s.current >= 0 && s.current < (int)s.folders.size() ? &s.folders[s.current] : nullptr;
 }
 

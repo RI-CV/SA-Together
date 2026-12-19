@@ -54,7 +54,8 @@ public:
                            : c.exeKind == game::Exe::Us10Compact ? TR(L"1.0 US, сжатый exe", L"1.0 US, compact exe")
                            : c.exeKind == game::Exe::Other       ? TR(L"Нужна 1.0 US", L"1.0 US is needed")
                                                                  : TR(L"Нет", L"None");
-        std::wstring loader = c.loader == game::Loader::Present ? TR(L"Есть", L"Present") : TR(L"Поставим", L"Will put in");
+        std::wstring loader = c.loader == game::Loader::Present ? (game::LoaderStale(dir) ? TR(L"Обновим", L"Will renew") : TR(L"Есть", L"Present"))
+                                                                : TR(L"Поставим", L"Will put in");
         std::wstring samp = c.samp ? TR(L"Есть: мод в нём выключится", L"Present: the mod is off under it") : TR(L"Нет", L"No");
         std::wstring space = dir.empty() ? L"-" : Gb(c.freeBytes);
         const std::wstring labels[] = {TR(L"Версия игры", L"Game version"), TR(L"Загрузчик ASI", L"ASI loader"), L"SA-MP",

@@ -9,9 +9,11 @@
 #include "common/lib/util/Util.h"
 #include "entities/game/Game.h"
 #include "entities/release/Releases.h"
+#include "features/update/Update.h"
 #include "shared/lib/i18n/Lang.h"
 #include "shared/lib/shell/Shell.h"
 #include "widgets/chrome/Chrome.h"
+#include "widgets/question/Question.h"
 
 namespace coop::launcher::pages {
 
@@ -24,14 +26,13 @@ constexpr float kRowX = 30, kRowW = kText + 120;  // a version's row: its date e
 constexpr float kIndent = 20;                    // an item's text stands right of its dot
 constexpr float kCodePad = 5;                    // the grey box of `code` around its text
 
-std::wstring Day(const std::string& iso) {  // 2026-12-04 -> 04/12/2026, Dec 4, 2026, 04.12.2026
+std::wstring Day(const std::string& iso) {  // 2026-12-04 -> 04/12/2026, 2026-12-04, 04.12.2026
     int month = iso.size() == 10 ? atoi(iso.c_str() + 5) : 0;
     if (month < 1 || month > 12) return Utf8ToWide(iso);
     std::string year = iso.substr(0, 4), day = iso.substr(8);
     if (Russian()) return Utf8ToWide(day + "." + iso.substr(5, 2) + "." + year);
     if (CurrentLanguage() == Language::Spanish) return Utf8ToWide(day + "/" + iso.substr(5, 2) + "/" + year);
-    return Utf8ToWide(std::string("JanFebMarAprMayJunJulAugSepOctNovDec").substr((month - 1) * 3, 3) + " " + std::to_string(atoi(day.c_str())) +
-                      ", " + year);
+    return Utf8ToWide(iso);  // "Dec 13, 2026" did not fit beside the chosen version
 }
 
 // The text of one version as the site shows it, set in lines once: its lists under their headings, the **title** of an
@@ -160,10 +161,19 @@ private:
 class Updates : public ui::Page {
 public:
     Updates() { release::Fetch(); }
-    bool Busy() const override { return release::Status() == release::State::Loading; }
+    bool Busy() const override { return update::Working() || release::Status() == release::State::Loading; }
     uint64_t FrameAt() const override { return m_at == m_to ? 0 : GetTickCount64() + 15; }
 
+    bool Modal() const override { return m_ask.Open(); }
     void Frame(ui::Ui& ui) override {
+        ui.Mute(m_ask.Open(), m_ask.Under());
+        Content(ui);
+        ui.Mute(false);
+        m_ask.Frame(ui);
+    }
+
+private:
+    void Content(ui::Ui& ui) {
         auto& g = ui.g;
         widgets::Screen(ui, TR(L"Обновления", L"Updates"), Pic::Back2, L"");
         const auto& all = release::All();
@@ -177,18 +187,54 @@ public:
             List(ui, all);
         }
         if (ui.Item(TR(L"Назад", L"Back"), 30, ui.H - 110)) ui.Back();
+        if (m_run) Progress(ui, 480, ui.H - 106);
     }
 
-private:
+    // how the installation goes, beside «Назад»
+    void Progress(ui::Ui& ui, float x, float y) {
+        update::Status up = update::Get();
+        if (up.phase == update::Phase::Working)
+            widgets::Status(ui, x, y, 400, TR(L"Установка ", L"Installing ") + Utf8ToWide(up.latest), colour::kSelected,
+                            up.total ? std::to_wstring(up.done >> 20) + TR(L" из ", L" of ") + std::to_wstring(up.total >> 20) + TR(L" МБ", L" MB") : L"",
+                            up.total ? (float)up.done / (float)up.total : 0.02f);
+        else if (up.phase == update::Phase::Failed)
+            ui.g.Wrapped(style::kBody, x, y, 420, up.error, colour::kError);
+        else if (up.phase == update::Phase::Done)
+            ui.g.Text(style::kBody, x, y, TR(L"Готово: стоит версия ", L"Done: the version is ") + Utf8ToWide(game::Current().mod), colour::kSelected);
+    }
+
+    // than: newer than the mod there is (1), the same (0), older (-1)
+    void Put(const release::Release& r, int than) {
+        auto run = [this, version = r.version, than] {
+            m_run = true;
+            if (than == 0) update::Run(true);
+            else update::Run(false, version);
+        };
+        const game::Check& c = game::Current();
+        std::wstring name = L"SA:Together " + Utf8ToWide(r.version), text;
+        if (c.foreign) text = TR(L"В этой папке стоит SA:COOP. SA:Together заменит его, настройки и сохранения останутся.",
+                                 L"This folder has SA:COOP. SA:Together takes its place, your settings and saves stay.");
+        else if (than < 0) text = TR(L"Старая версия может работать хуже и не понимать новые файлы. Лаунчер больше не будет сам обновлять эту папку.",
+                                     L"An older version may be less stable and not understand newer files. The launcher stops updating this folder by itself.");
+        if (!c.foreign && !c.mod.empty() && c.mod != "?" && c.mod.substr(0, c.mod.find('.')) != r.version.substr(0, r.version.find('.')))
+            text += (text.empty() ? L"" : L"\n") + std::wstring(TR(L"Играть вместе можно только с той же версией у всех.", L"To play together everybody needs the same version."));
+        if (text.empty()) return run();
+        m_ask.Ask(name, text, {TR(L"Установить", L"Install"), TR(L"Отмена", L"Cancel")},
+                  [run](int answer) {
+                      if (answer == 0) run();
+                  }, than < 0 ? 1 : 0);
+    }
+
     void List(ui::Ui& ui, const std::vector<release::Release>& all) {
         auto& g = ui.g;
         const float top = 128, bottom = ui.H - 124, view = bottom - top, row = ui.ItemHeight();
         const int count = (int)all.size();
         if (m_open >= count) m_open = -1;
-        float body = 0;  // the open version's text with its link
+        const float links = g.LineHeight(style::kSmall) + 14;  // what can be done with the open version, right under its row
+        float body = 0;  // its links and its text
         if (m_open >= 0) {
             m_notes.Set(g, all[m_open], all[m_open].version == game::Current().mod);
-            body = m_notes.height + 6 + g.LineHeight(style::kSmall) + 24;
+            body = links + m_notes.height + 18;
         }
         auto rowY = [&](int i) { return i * row + (m_open >= 0 && i > m_open ? body : 0); };
         const float most = std::max(0.0f, rowY(count - 1) + row + (m_open == count - 1 ? body : 0) - view);
@@ -200,10 +246,13 @@ private:
         if (in.key == VK_PRIOR) to -= view - row;
         if (in.key == VK_HOME) to = 0;
         if (in.key == VK_END) to = most;
-        const float linkY = m_open >= 0 ? rowY(m_open) + row + m_notes.height + 6 : 0;
+        const float linkY = m_open >= 0 ? rowY(m_open) + row + 4 : 0;
         int focus = ui.Focus();
-        if (focus != m_focus && !in.moved && (focus < count || (focus == count && m_open >= 0))) {
-            float y = focus < count ? rowY(focus) : linkY;
+        // the keyboard's way: the rows down to the open one, its two links, the other rows
+        const bool onLink = m_open >= 0 && (focus == m_open + 1 || focus == m_open + 2);
+        const int at = m_open >= 0 && focus > m_open ? focus - 2 : focus;
+        if (focus != m_focus && !in.moved && (onLink || at < count)) {
+            float y = onLink ? linkY : rowY(at);
             to = std::clamp(to, y + 2 * row - view, y - row);  // clear of the fades
         }
         m_focus = focus;
@@ -219,10 +268,14 @@ private:
             const release::Release& r = all[i];
             float y = top + rowY(i) - m_at;
             if (ui.Row(L"SA:Together " + Utf8ToWide(r.version), Day(r.date), kRowX, y, kRowW)) chosen = i;
-            if (i == m_open) m_notes.Draw(g, y + row, top, bottom);
+            if (i != m_open) continue;
+            const std::string& have = game::Current().mod;
+            int than = have.empty() || have == "?" ? 1 : release::Compare(r.version, have);
+            std::wstring put = than > 0 ? TR(L"Установить", L"Install") : than < 0 ? TR(L"Вернуть эту версию", L"Go back to this version") : TR(L"Переустановить", L"Install again");
+            if (ui.Link(put, kLeft, top + linkY - m_at) && !update::Working()) Put(r, than);
+            if (ui.Link(TR(L"Подробно на GitHub", L"Details on GitHub"), kLeft + g.Width(style::kSmall, put) + 40, top + linkY - m_at)) shell::Open(Utf8ToWide(r.url));
+            m_notes.Draw(g, y + row + links, top, bottom);
         }
-        // after the rows on the keyboard's way: the cross stays on its row when another version opens
-        if (m_open >= 0 && ui.Link(TR(L"Подробно на GitHub", L"Details on GitHub"), kLeft, top + linkY - m_at)) shell::Open(Utf8ToWide(all[m_open].url));
         for (int i = 0; i < 12; ++i) {  // the text fades where it goes on, above and below
             const Colour shade = (Colour)(230 - i * 19) << 24;
             if (m_at < most) g.Fill(0, bottom - 3 * (i + 1), kRowX + kRowW, 3, shade);
@@ -238,10 +291,14 @@ private:
         if (chosen >= 0) {  // opened: its row comes up, the text under it
             m_open = chosen == m_open ? -1 : chosen;
             m_at = m_to = std::max(0, chosen - 1) * row;
+            m_focus = chosen;
+            ui.SetFocus(chosen);  // the links are elsewhere now: the cross stays on its row
         }
     }
 
     Notes m_notes;
+    widgets::Question m_ask;
+    bool m_run = false;  // an installation was started here: how it goes stays on the page
     int m_open = 0, m_focus = 0;   // the open version, -1: none; the focus of the last pass
     float m_at = 0, m_to = 0;      // the list's top: shown, and where it glides to
     int64_t m_since = 0;           // GetTickCount64() of the last pass
