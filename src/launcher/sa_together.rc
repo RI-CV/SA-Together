@@ -1,7 +1,0 @@
-#define COOP_FILE_DESCRIPTION "SA:Together launcher"
-#define COOP_ORIGINAL_NAME "sa_together.exe"
-#define COOP_FILE_TYPE VFT_APP
-#include "common/config/version/VersionInfo.rc"
-
-1 ICON "sa_together.ico"
-1 24 "sa_together.manifest"  // RT_MANIFEST: an ordinary program (no administrator rights), DPI aware, common controls 6

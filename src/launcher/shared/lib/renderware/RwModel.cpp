@@ -9,7 +9,7 @@
 #include <cstring>
 #include <unordered_map>
 
-namespace launcher::rw {
+namespace coop::launcher::rw {
 
 namespace {
 
@@ -608,4 +608,4 @@ bool Load(const std::wstring& dffPath, const std::wstring& txdPath, Model& m) {
     return true;
 }
 
-}  // namespace launcher::rw
+}  // namespace coop::launcher::rw

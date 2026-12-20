@@ -1,42 +1,19 @@
 #pragma once
-#include <windows.h>
-#include <commctrl.h>
+#include "shared/ui/Ui.h"
 
-#include <vector>
+namespace coop::launcher::ui {
 
-namespace launcher::ui {
-
-// The window's layout, in logical pixels (96 DPI)
-constexpr int kWidth = 860, kHeight = 580;
-constexpr int kMargin = 24;
-constexpr int kContentTop = 184;
-
-// One tab of the window: its controls are children of the main window, shown while the tab is chosen.
+// A screen of the launcher. Frame draws it and reacts to the pass's input (Ui is immediate-mode).
 class Page {
 public:
     virtual ~Page() = default;
-    virtual void Create(HWND parent) = 0;
-    virtual void Retext() = 0;   // the language changed
-    virtual void Refresh() {}    // read the disk again (the window came back to the front)
-    virtual bool OnCommand(int id) { return false; }
-    virtual bool OnNotify(const NMHDR* nm) { return false; }
-
-    void Show(bool on) {
-        m_shown = on;
-        for (HWND h : m_controls) ShowWindow(h, on && Visible(h) ? SW_SHOW : SW_HIDE);
-    }
-    bool Shown() const { return m_shown; }
-
-protected:
-    // A control shown with the page only while it says so (a page's second view, a note)
-    virtual bool Visible(HWND) const { return true; }
-    HWND Add(HWND h) {
-        m_controls.push_back(h);
-        return h;
-    }
-    std::vector<HWND> m_controls;
-    HWND m_parent = nullptr;
-    bool m_shown = false;
+    virtual void Frame(Ui& ui) = 0;
+    virtual int FirstFocus() const { return 0; }  // the item under the cursor when the page opens
+    virtual bool Busy() const { return false; }   // something moves on it (progress, a wait): frames on a timer
+    virtual uint64_t FrameAt() const { return 0; }  // a pass is wanted at this GetTickCount64() (an animation), 0: none
+    virtual bool Capturing() const { return false; }  // a key is being set: every key goes to the page, Esc too
+    virtual bool Modal() const { return false; }  // a question is open: Esc answers it instead of leaving the page
+    virtual void Shown() {}  // on top again: the page over it closed (it may have changed what this one shows)
 };
 
-}  // namespace launcher::ui
+}  // namespace coop::launcher::ui

@@ -1,5 +1,5 @@
 #pragma once
-// SA:COOP network protocol. See docs/PROTOCOL.md.
+// SA:Together network protocol. See docs/PROTOCOL.md.
 //
 // Every ENet packet starts with a one-byte message id.
 //  * ids < 64  — service messages, handled by the server itself;
@@ -15,10 +15,11 @@ namespace coop::proto {
 
 constexpr int kMaxPlayers = 4;  // the host chooses 2 to 4 creating the game (the copies take turns in CWorld::Players[1])
 constexpr uint8_t kServerId = 255;
-// ENet's disconnect data of a server that stops because its host left: the players do not try to get back in
-constexpr uint32_t kServerStops = 1;
 constexpr size_t kMaxChatLen = 160;
 constexpr size_t kWorldChunk = 16 * 1024;
+// ENet's disconnect data: 1 from a client that leaves (not a timeout), 2 from a server that stops (since 0.3.6: its
+// partners do not try to come back). Older ends send 0 and 1 and read nothing more into it.
+constexpr uint32_t kByeLeaving = 1, kByeServerStops = 2;
 constexpr size_t kFilePiece = 16 * 1024;   // G_SKIN_FILES
 constexpr size_t kMaxModList = 200 * 1024;  // C_MODS
 
@@ -32,7 +33,7 @@ enum Channel : uint8_t {
 
 enum MsgId : uint8_t {
     // ---- client -> server ----
-    C_HELLO = 1,
+    C_HELLO = 1,             // plain first: the key exchange's (api/net/Kex.h); sealed after S_KEX: the Hello
     C_CHAT = 2,              // str text (may be a /command)
     C_PROFILE_SAVE = 3,      // bytes profile (opaque for the server), u32 game (from the S_PROFILE it started from)
     C_WORLD_BEGIN = 4,       // host uploads its save: u32 size, u32 crc, str label
@@ -44,8 +45,8 @@ enum MsgId : uint8_t {
     C_WORLD_NEWGAME = 10,    // host: it plays a new game's prologue (no save of it can exist yet)
     C_WORLD_FOLLOW = 11,     // host: the prologue is over but cannot be saved yet: partners follow in a new game
     C_GAME_ID = 12,          // host: u32 game it plays (0 = unknown save): the partners' profiles are per game
-    C_MODS = 13,             // host: bytes its modloader mods (features/mod-check; opaque for the server). Servers of SA:COOP
-                             // 0.3.5 and older drop it, their partners join with no check
+    C_MODS = 13,             // host: bytes its modloader mods (features/mod-check; opaque for the server). Older servers
+                             // drop it, their partners join with no check
     C_VEHICLE_SPAWNER = 14,  // host: u8 any vehicle may be called now (F9, in the game). Servers before 1.1.0 drop it
 
     // ---- server -> client ----
@@ -66,9 +67,10 @@ enum MsgId : uint8_t {
     S_INVITE = 34,           // str invite code for internet play (when the server learned its public address)
     S_WORLD_NEWGAME = 35,    // to a partner: start a new game and join the host where the prologue left it
     S_WORLD_WAIT = 36,       // to a partner: the host plays a new game's prologue, keep waiting
-    S_MODS = 37,             // bytes the host's C_MODS: to a partner right after its S_WELCOME, to all when it changes
+    S_KEX = 37,              // the server's half of the connection's key exchange (api/net/Kex.h, protocol 68), plain
     S_VEHICLE_SPAWNER = 38,  // u8 the host's C_VEHICLE_SPAWNER, to everyone, the host too (one joining later has it in
                              // S_WELCOME). Clients before 1.1.0 drop it and keep what their S_WELCOME said
+    S_MODS = 39,             // bytes the host's C_MODS: to a partner right after its S_WELCOME, to all when it changes (37 up to 1.5.2)
 
     // ---- relayed game messages (client <-> client) ----
     G_FIRST = 64,
@@ -265,7 +267,8 @@ enum MsgId : uint8_t {
                               // u8 to, i32; 3 the gift came, u8 to (its giver), i32; 4 host -> partner: its share of what
                               // Big Smoke's courier paid the host (Courier.cpp), u8 to, i32
     G_WEAPON_GIFT = 178,      // reliable: a weapon as a gift (F2, WeaponGift.cpp): u8 op (1 give, 2 it came, 3 back: its slot
-                              // holds another weapon there), u8 to, u8 weapon, i32 rounds
+                              // holds another weapon there, or a mod's weapon that game has not), u8 to, u8 weapon, i32
+                              // rounds, u16 weapon (0.3.6, #180: a mod's weapon past the parachute; the byte holds 0 past 255)
     G_RADIO = 181,            // reliable, from a driver with players in its car (Radio.cpp): u16 vehicle, i8 station, u8 n,
                               // n x {i32 track, i8 type, i8 index} queued, u8 track flags, i32 ms into the first, i32 its
                               // length (no tracks: the radio off or the User Track Player)

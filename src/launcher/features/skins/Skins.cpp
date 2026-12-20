@@ -4,13 +4,14 @@
 #include <set>
 
 #include "common/lib/util/Util.h"
-#include "shared/config/Settings.h"
+#include "entities/game/Game.h"
+#include "shared/lib/shell/Shell.h"
 
-namespace launcher::skins {
+namespace coop::launcher::skins {
 
 namespace {
 
-std::wstring DisabledFolder() { return CoopDir() + L"skins-disabled\\"; }
+std::wstring DisabledFolder() { return game::CoopDir(game::CurrentDir()) + L"skins-disabled\\"; }
 
 std::wstring Lower(std::wstring s) {
     for (auto& c : s) c = (wchar_t)towlower(c);
@@ -25,14 +26,14 @@ void Scan(const std::wstring& dir, bool enabled, std::vector<Item>& out) {
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
         std::wstring name = fd.cFileName;
         name.resize(name.size() - 4);
-        out.push_back({name, enabled, coop::FileExists(dir + name + L".txd")});
+        out.push_back({name, enabled, FileExists(dir + name + L".txd")});
     } while (FindNextFileW(h, &fd));
     FindClose(h);
 }
 
 bool CopyPair(const std::wstring& srcDir, const std::wstring& name, AddResult& r) {
     std::wstring dst = Folder();
-    coop::EnsureDirectory(dst);
+    EnsureDirectory(dst);
     for (const wchar_t* ext : {L".dff", L".txd"}) {
         if (!CopyFileW((srcDir + name + ext).c_str(), (dst + name + ext).c_str(), FALSE)) {
             r.error = GetLastError();
@@ -41,13 +42,15 @@ bool CopyPair(const std::wstring& srcDir, const std::wstring& name, AddResult& r
         }
         DeleteFileW((DisabledFolder() + name + ext).c_str());  // the new one replaces a set aside one
     }
+    // the mod keeps what it knows of a skin in an .ini beside it: one that came with the files goes along
+    if (FileExists(srcDir + name + L".ini")) CopyFileW((srcDir + name + L".ini").c_str(), (dst + name + L".ini").c_str(), FALSE);
     ++r.added;
     return true;
 }
 
 }  // namespace
 
-std::wstring Folder() { return CoopDir() + L"skins\\"; }
+std::wstring Folder() { return game::CoopDir(game::CurrentDir()) + L"skins\\"; }
 
 std::wstring PathOf(const Item& item, const wchar_t* ext) {
     return (item.enabled ? Folder() : DisabledFolder()) + item.name + ext;
@@ -72,8 +75,8 @@ AddResult AddFiles(const std::vector<std::wstring>& files) {
         pairs.insert({f.substr(0, slash + 1), f.substr(slash + 1, dot - slash - 1)});
     }
     for (auto& [dir, name] : pairs) {
-        if (!coop::FileExists(dir + name + L".dff")) continue;  // a lone .txd: no skin
-        if (!coop::FileExists(dir + name + L".txd")) {
+        if (!FileExists(dir + name + L".dff")) continue;  // a lone .txd: no skin
+        if (!FileExists(dir + name + L".txd")) {
             r.missingTxd.push_back(name);
             continue;
         }
@@ -101,10 +104,10 @@ bool SetEnabled(const Item& item, bool on, DWORD& error) {
     error = 0;
     if (item.enabled == on) return true;
     std::wstring from = on ? DisabledFolder() : Folder(), to = on ? Folder() : DisabledFolder();
-    coop::EnsureDirectory(to);
-    for (const wchar_t* ext : {L".dff", L".txd"}) {
+    EnsureDirectory(to);
+    for (const wchar_t* ext : {L".dff", L".txd", L".ini"}) {
         std::wstring src = from + item.name + ext;
-        if (!coop::FileExists(src)) continue;
+        if (!FileExists(src)) continue;
         if (!MoveFileExW(src.c_str(), (to + item.name + ext).c_str(), MOVEFILE_REPLACE_EXISTING))
             return error = GetLastError(), false;
     }
@@ -113,12 +116,11 @@ bool SetEnabled(const Item& item, bool on, DWORD& error) {
 
 bool Remove(const Item& item, DWORD& error) {
     error = 0;
-    std::wstring dir = item.enabled ? Folder() : DisabledFolder();
-    for (const wchar_t* ext : {L".dff", L".txd"}) {
-        std::wstring path = dir + item.name + ext;
-        if (coop::FileExists(path) && !DeleteFileW(path.c_str())) return error = GetLastError(), false;
-    }
+    std::vector<std::wstring> files;
+    for (const wchar_t* ext : {L".dff", L".txd", L".ini"})
+        if (FileExists(PathOf(item, ext))) files.push_back(PathOf(item, ext));
+    if (!shell::Recycle(files)) return error = ERROR_ACCESS_DENIED, false;
     return true;
 }
 
-}  // namespace launcher::skins
+}  // namespace coop::launcher::skins

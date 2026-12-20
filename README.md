@@ -1,4 +1,4 @@
-# SA:Together v1.5
+# SA:Together v2.0.0
 
 <p align="center">
   <a href="https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/latest/download/sa_together.exe"><b>⬇ Descargar SA:Together (sa_together.exe)</b></a>
@@ -18,7 +18,7 @@
 jugador es el host: el juego corre sobre su partida guardada y es quien inicia las misiones. Los demás se conectan a él
 y juegan en el mismo mundo con personajes propios, con su propio dinero, habilidades y aspecto.
 
-Este repositorio es un fork de [SA:COOP 0.3.5](https://github.com/Karimov-Akbar/sa-coop), publicado bajo licencia MIT.
+Este repositorio es un fork de [SA:COOP 0.3.6](https://github.com/Karimov-Akbar/sa-coop), publicado bajo licencia MIT.
 Conserva el juego cooperativo de la historia y suma mejoras de jugabilidad, conexión y sincronización. El resumen de
 las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
 
@@ -30,16 +30,16 @@ las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
 
 - Modo cooperativo para hasta cuatro jugadores, con sincronización del mundo y las misiones, y nivel de búsqueda
   compartido (`SharedWanted`) entre compañeros cercanos.
-- Interfaz propia en español (F9) con paleta ámbar; teletransportes `/tpm` y `/tpq`, autos personales y aeronaves con
+- Interfaz propia en español: la ventana F9 sigue el estilo de los menús del juego, y las demás usan una paleta ámbar; teletransportes `/tpm` y `/tpq`, autos personales y aeronaves con
   helipuertos y hangares (`PersonalCars`).
 - Desafíos multijugador de 2 a 4 jugadores (`Contest`), además de actividades, carreras, skins propias y rueda de gestos.
 - Sistema ambiental 100 % local `living-world`: peatones con accesorios y rutinas, fauna urbana y vida en los bares
   (`BarLife`), incluidos vehículos que los jugadores pueden robar.
 - Personalización: personajes de la historia en F4 (pestaña "Historia"), voz del personaje a elegir, vehículos en F5
   con filtro por tipo y búsqueda por teclado, y botones laterales del mouse asignables a cualquier acción.
-- Lanzador e instalador `sa_together.exe` en español, inglés y ruso: instala el mod desde cero, lo activa o desactiva
-  sin perder la configuración, muestra las skins en 3D, gestiona los mods y avisa de los que chocan con el mod, y
-  cambia a cualquier versión publicada en GitHub.
+- Lanzador e instalador `sa_together.exe` en español, inglés y ruso, con el estilo de los menús del juego: instala el
+  mod desde cero, crea partidas o se une a ellas, muestra las skins en 3D, gestiona los mods y avisa de los que chocan,
+  y cambia a cualquier versión publicada en GitHub.
 - Project2DFX integrado: luces lejanas de noche y mayor distancia de visión, ajustables en F9 y sin plugins externos.
 
 ### Tecnología
@@ -50,8 +50,9 @@ las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
   juego entre clientes; el host coordina la historia.
 - Canales separados para eventos confiables, estados frecuentes, voz y transferencias. La propiedad de entidades
   permite distribuir la sincronización de peatones y vehículos entre jugadores.
-- Conexión por Internet con descubrimiento de dirección y apertura de puertos cuando la red lo permite, además de un
-  relé TURN opcional.
+- Conexión por Internet que prueba varios caminos a la vez: directo, TCP y ZeroTier integrado, o por Steam con una
+  invitación. Hay además un relé TURN opcional.
+- Todo lo que viaja entre el juego y el servidor va cifrado, con claves nuevas en cada conexión.
 - Compilación automatizada con Python y LLVM-MinGW, más comprobaciones del diseño por capas y de las traducciones.
 - El mod declara el juego "DPI aware" al cargarse (sin tocar la compatibilidad de Windows) y amplía los límites de
   tareas y eventos de los personajes del juego, que el cooperativo agotaba. Los registros (`coop.log` y el del
@@ -224,8 +225,8 @@ cargar el mundo del host. Cuando el host carga una partida, las armas del compa�
 
 ### Fuego amigo
 
-Antes de crear la partida, el host puede permitir el fuego amigo con la casilla "Fuego amigo" de la ventana F9.
-Entonces los jugadores pueden herirse y matarse con balas, puños, explosiones, fuego y autos. Sin la casilla no pueden
+Antes de crear la partida, el host puede permitir el fuego amigo con la opción "Fuego amigo" de la ventana F9.
+Entonces los jugadores pueden herirse y matarse con balas, puños, explosiones, fuego y autos. Sin ella no pueden
 dañarse, y tampoco funciona el asesinato sigiloso con cuchillo por la espalda. Un jugador derribado cae y se levanta en
 todas las pantallas. Al lado está la casilla "Vida compartida": con ella, la muerte de cualquier jugador hace fallar la
 misión de la historia del host. Sin ella, un host que muere se levanta junto al compañero más cercano un par de
@@ -233,7 +234,7 @@ segundos después y la misión sigue. Solo falla cuando mueren todos.
 
 ### Idiomas
 
-La ventana de SA:COOP, el chat, los avisos, las animaciones, las armas y los mensajes del servidor están en español,
+La ventana de SA:Together, el chat, los avisos, las animaciones, las armas y los mensajes del servidor están en español,
 inglés y ruso. El idioma se elige arriba a la derecha de la ventana F9 (ES, EN, RU), y cada jugador elige el suyo: el
 host puede jugar en español y el compañero en inglés.
 
@@ -272,8 +273,8 @@ se agrupa en una categoría. La skin elegida se ve al instante en la ventana, y 
 Se mantiene después de cargar una partida y en las cinemáticas, donde el host interpreta a CJ con su skin para todos y
 mueve los labios cuando CJ habla, y los compañeros acompañan con las suyas. "Volver a CJ" devuelve a CJ con su ropa.
 Tus propias skins van en la carpeta `coop/skins` como un archivo .dff y uno .txd con el mismo nombre. Una skin habla
-con la voz de su persona y camina a su manera; para una skin propia, una línea del `peds.ide` del juego en
-`coop/skins/peds.ide` define ambas cosas. En las cinemáticas y diálogos de la historia, el protagonista con una skin
+con la voz de su persona; para una skin propia, la define una línea del `peds.ide` del juego en
+`coop/skins/peds.ide`. Con cualquier skin se camina y corre como CJ, a su misma velocidad. En las cinemáticas y diálogos de la historia, el protagonista con una skin
 tiene voz propia, femenina o masculina según la skin, y el nombre de CJ no se oye ni en las voces ni en los
 subtítulos. Los barberos, vendedores, novias y pandilleros tampoco llaman al protagonista por su nombre. Estas voces
 están en la carpeta `coop/voices` del paquete; sin ella suena la voz de CJ.
@@ -361,7 +362,7 @@ ven a lo lejos las farolas, las ventanas, los puentes y las pistas de la ciudad,
 Los objetos también se ven desde más lejos: hasta ×1,5, el máximo seguro sin ampliar las listas del motor. El
 horizonte y la niebla quedan los del juego: alargarlos hacía parpadear los modelos lejanos vistos desde el aire. Para
 que los modelos lejanos quepan, la memoria de streaming del juego sube de 50 a 256 MB (si otro mod ya puso más, se
-respeta), y en las vistas más cargadas la distancia se frena sola. En F9, Ajustes, Juego, hay un interruptor y dos deslizadores, "Distancia de visión" y
+respeta), y en las vistas más cargadas la distancia se frena sola. En F9, Ajustes, Gráficos, hay un interruptor y dos deslizadores, "Distancia de visión" y
 "Alcance de las luces" (de 1,0 a 4,0). Se guardan en `coop.ini` [game] como `project2dfx_enabled`,
 `project2dfx_draw_distance` y `project2dfx_corona_distance`. Si ya tienes instalado Project2DFX o SALodLights, el
 módulo propio se apaga solo para no duplicar el efecto, y el lanzador te propone desactivar el externo.
@@ -374,6 +375,15 @@ distancia y quién habla de cada compañero. Al entrar se revisan los mods de mo
 deja entrar y dice cuáles son (la lista completa queda en `coop\missing-mods.txt`). Al crear la partida, con la casilla
 "Exigir mis mods" desmarcada solo avisa y deja entrar.
 
+La pestaña "Unirse" recuerda la última partida: "Volver con <host>" vuelve a ella sin pedir el código, mientras el host no
+la haya creado de nuevo. "Partidas abiertas", a su lado, muestra las partidas abiertas de SA:Together: eliges una y el host te
+acepta con Y. Una partida solo aparece ahí si su host marca "En la lista de partidas" al crearla. La lista publica el apodo del
+host, la misión, la cantidad de jugadores y el idioma, nunca su dirección.
+
+Con Steam abierto en los dos PC no hace falta código: el host pulsa "Invitar por Steam" en F9, el amigo acepta la
+invitación y su juego entra solo. Steam reconoce el mod como "Spacewar", una aplicación de prueba de Valve, y muestra ese
+nombre en el perfil. Se apaga en F9, Ajustes, Juego, o en las opciones del lanzador.
+
 <p align="center">
   <img src="docs/images/fork/reconexion.jpg" width="49%" alt="Aviso de conexión perdida y reintento automático">
   <img src="docs/images/fork/mods-faltantes.jpg" width="49%" alt="La ventana de conexión indica qué mods del host faltan">
@@ -383,7 +393,7 @@ deja entrar y dice cuáles son (la lista completa queda en `coop\missing-mods.tx
 
 Hay chat de texto y chat de voz, y cuanto más lejos está el compañero, más bajo suena (con `proximity = 2` en la
 sección `[voice]` de `coop.ini`, un compañero a más de 60 m o en otro interior no se oye). El volumen y el silencio de
-cada jugador se ajustan en F2 (botón del altavoz) y se recuerdan por su nombre; en F9, Ajustes, Voz, están el modo, la
+cada jugador se ajustan en F2 (botón del altavoz; también con la rueda del ratón o las flechas) y se recuerdan por su nombre; en F9, Ajustes, Voz, están el modo, la
 distancia, el volumen general, los altavoces, el micrófono y su ganancia. Un punto de ruta que un jugador marca en el
 mapa aparece en el radar de los demás (con más de un compañero, el de cada uno en el color de su flecha), y una casa
 que compra un jugador aparece comprada para todos. Cada uno elige el color de su flecha en la ventana F9 o con
@@ -393,7 +403,7 @@ estrellas de búsqueda, o sobre su juguete a control remoto mientras lo maneja. 
 son del host, y las muertes de pandilleros rivales a manos de cualquier jugador las provocan. Un compañero a más de
 100 m del host puede empezar su propia guerra, y el host ve en el chat de qué barrio es y cómo terminó. Los trucos de
 clima, tráfico, peatones y velocidad del juego funcionan para todos, mientras que los de armas, dinero y salud solo
-para el jugador que los escribió. El host puede prohibir los trucos a los compañeros con una casilla en la ventana F9.
+para el jugador que los escribió. El host puede prohibir los trucos a todos, incluido él, con la opción "Trucos" al crear la partida en F9.
 Los trucos temáticos, como la fiesta en la playa, cambian los peatones para todos, pero solo el jugador que escribió
 el código recibe la ropa y la katana.
 
@@ -419,14 +429,12 @@ primero bájalo a la 1.0 US, por ejemplo con GTA SA Downgrader.
 1. Descarga [`sa_together.exe`](https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/latest/download/sa_together.exe). El enlace siempre da el lanzador de la última
    versión. Ábrelo desde cualquier carpeta (por ejemplo, Descargas) o ponlo antes en la carpeta de GTA San Andreas
    1.0 US.
-2. Pulsa **Instalar última versión**. Si no está junto a `gta_sa.exe`, primero pulsa "Seleccionar carpeta de GTA San
-   Andreas".
+2. Si no está junto a `gta_sa.exe`, pulsa **Elegir carpeta** e indica la de GTA San Andreas. Después pulsa **Instalar**.
 
 El lanzador descarga el paquete `SA-Together-vX.Y.Z.zip` de esa versión y lo instala. También copia `sa_together.exe`
 a la carpeta del juego. Si el juego no tiene cargador ASI, ofrece instalar el de SA:Together (el `vorbisFile.dll`
 original queda como `vorbisHooked.dll`). Ese cargador deja escribible el código del juego, como Ultimate ASI
-Loader, para que funcionen los plugins antiguos, y cada actualización lo renueva. Después pasa a la pantalla principal, lista para "Jugar SA:Together". En
-"Elegir otra versión…" se instala otra versión; una anterior pide confirmación.
+Loader, para que funcionen los plugins antiguos, y cada actualización lo renueva. Después pasa a la pantalla principal, lista para "Jugar".
 
 **A mano (alternativa):** descarga `SA-Together-vX.Y.Z.zip` desde [la última versión](https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/latest).
 
@@ -434,60 +442,33 @@ Loader, para que funcionen los plugins antiguos, y cada actualización lo renuev
    `sa_together.exe`, `install.bat` y la carpeta `coop`.
 2. Si el juego todavía no tiene cargador ASI, ejecuta `install.bat` desde esa carpeta. Si ya tiene uno (por ejemplo, el
    que trae Widescreen Fix), no hace falta instalar otro.
-3. Abre `sa_together.exe` y pulsa "Jugar SA:Together". En el juego, abre la interfaz con F9 y escribe tu apodo.
+3. Abre `sa_together.exe` y pulsa "Jugar". En el juego, abre la interfaz con F9 y escribe tu apodo.
 
 ### El lanzador (`sa_together.exe`)
 
-El lanzador está en español, inglés y ruso: el idioma se elige arriba a la derecha (ES, EN, RU) y es el mismo que usa
-el mod en el juego. Su aspecto sigue los menús de San Andreas:
-- el logo y "Jugar" en letra de título con contorno negro;
-- pestañas y botones en mayúsculas condensadas, con el marcador dorado del juego;
-- la barra de descarga como las barras de estadísticas del juego.
+El lanzador imita los menús de San Andreas, con las fuentes y el arte del propio juego. Está en español, inglés y ruso,
+y se maneja con el ratón o con el teclado. Su menú:
 
-Usa fuentes de Windows con tildes, ñ y cirílico: Impact, Bahnschrift Condensed y Segoe UI. Si falta alguna, usa otra
-de reserva.
+- **Jugar:** crear una partida, unirse a un amigo con el código o su dirección, jugar solo o jugar sin el mod.
+- **Skins:** muestra las skins en 3D, y permite agregarlas, activarlas, desactivarlas o borrarlas.
+- **Mods:** lista los otros mods del juego (`.asi`, CLEO y `modloader`), y permite agregarlos, activarlos,
+  desactivarlos o borrarlos. Marca los que chocan con SA:Together y explica por qué: Project2DFX y SALodLights (ya
+  vienen integrados), SA-MP, los limit adjusters y otra copia de `coop.asi`. "Apagar conflictos" los desactiva juntos,
+  sin borrar archivos.
+- **Versiones:** las versiones publicadas en GitHub con sus novedades. Se puede instalar una más nueva o volver a una
+  anterior.
+- **Opciones:** juego, voz, teclas y lanzador. "Arte del menú" permite usar imágenes propias: cada tipo tiene su carpeta
+  (`personajes`, `fondos` y `skins`, en `%LOCALAPPDATA%\SA-Together\arte`), con el formato y las medidas indicados en
+  pantalla. "Descargar arte original" copia ahí el del juego como ejemplo.
+- **Estado en Discord** (en Opciones, Lanzador): con Discord abierto en el mismo PC, tus amigos ven que juegas a
+  SA:Together, la misión o dónde estás, cuántos juegan y, si te uniste a una partida, el nick del host. Viene encendido.
+- **Ayuda:** prueba de conexión, revisión de archivos y "Reunir los registros", que deja en el escritorio un archivo para
+  adjuntar a un reporte.
 
-Si el juego o el mod faltan, muestra primero la instalación inicial (ver arriba); la carpeta elegida se recuerda. Con
-el mod instalado tiene cuatro pestañas:
-
-- **Inicio:** inicia el juego, activa o desactiva SA:Together sin borrar `coop.ini` ni las partidas (cambia `coop.asi`
-  por `coop.asi.disabled`) y decide si el lanzador se cierra o se minimiza al jugar. Si falta el cargador ASI, lo avisa
-  y lo instala con un botón.
-- **Skins:** añade skins propias (un `.dff` y un `.txd` con el mismo nombre, sueltos o en una carpeta) a `coop\skins`,
-  donde las ve la ventana de skins del juego (F4). También las activa, desactiva o borra. Al lado de la lista se ve en
-  3D, con sus texturas, la skin elegida: se gira arrastrando con el ratón y se acerca con la rueda.
-- **Mods:** lista los otros mods del juego (`.asi`, `.cs` y `.cleo` de la carpeta del juego, `scripts`, `cleo` y
-  `modloader` con sus subcarpetas), y permite añadirlos, activarlos, desactivarlos o borrarlos. `coop.asi` no
-  aparece: se maneja desde Inicio. La columna "Aviso" marca los que chocan con SA:Together, con el motivo debajo de
-  la lista:
-  - "Reemplazado por SA:Together": Project2DFX y SALodLights;
-  - "Conflicto": SA-MP, otra copia de `coop.asi`, Open Limit Adjuster y fastman92 Limit Adjuster;
-  - "Riesgo al cerrar": FramerateVigilante.
-
-  "Desactivar conflictos" los apaga todos de una vez. Inicio también avisa de ellos, y "Jugar" ofrece desactivarlos
-  antes de abrir el juego.
-
-  Debajo, "Mods recomendados" muestra mods que van bien con SA:Together, con su nombre, qué mejoran y un botón
-  "Descargar" que abre su página oficial:
-  - SA - SkyGfx Extended: la luz, los reflejos, las sombras y la vegetación de PS2/Xbox;
-  - Real Traffic Fix v2.2 Beta: tráfico más realista (frena en las curvas, esquiva obstáculos, los vehículos grandes
-    van por la derecha);
-  - Project Props - Map Revival v2.2: objetos del propio juego en las zonas vacías del mapa. No es un `.asi`: su
-    carpeta se copia en `modloader` (la contraseña del `.zip` es `libertycity`);
-  - Baxotic Limit Adjuster: límites del motor, memoria, distancia de LOD y densidad del tráfico, con un menú en el
-    juego (F10 por defecto, se puede cambiar). Su carpeta se copia en `modloader`.
-
-  Los `.asi` se instalan con "Añadir mod…": al elegir uno, también se copia su `.ini` si está al lado. Mientras está
-  elegido un mod con aviso, su motivo ocupa el lugar de los recomendados. SkyGfx (`skygfx.asi`, `skygfx1.asi`, `skygfx2.asi`) nunca se marca como conflicto y convive con el
-  Project2DFX integrado.- **Versiones:** muestra las versiones publicadas en GitHub con sus notas, y permite instalar una más nueva o volver a
-  una anterior. Antes de instalar una versión anterior pide confirmación. De cada versión instala solo el paquete
-  `.zip` adjunto, nunca el `sa_together.exe` que lo acompaña ni el código fuente. Una versión sin `.zip` se marca "Sin
-  paquete .zip" y no se puede instalar. Si la versión principal cambia, avisa que
-  todos los jugadores deben usar la misma. La instalación descarga el paquete, conserva tu `coop.ini` (solo le añade
-  las opciones nuevas) y, si el paquete trae otro `sa_together.exe`, el lanzador se reinicia solo para actualizarse.
-
-Al abrirse, el lanzador consulta GitHub en segundo plano y muestra "¡Nueva versión disponible!" cuando hay una más
-reciente. Sin internet funciona igual.
+Antes de cada partida que creas, el lanzador guarda una copia de tus guardados. También avisa si falta el cargador ASI o
+si la pantalla ampliada de Windows impide abrir el juego ("Cannot find … video mode"), y lo corrige con un clic. Al
+actualizar conserva `coop.ini` y `server.ini`: solo agrega las opciones que falten. Si la carpeta tiene otro mod cooperativo, pregunta
+antes de reemplazarlo. Sin internet funciona igual.
 
 No hace falta marcar nada en las propiedades de compatibilidad de `gta_sa.exe`: el mod declara el juego "DPI aware",
 así funciona con escalas de Windows por encima del 100 % y con Widescreen Fix. `coop.ini` se puede copiar de un PC a
@@ -497,16 +478,16 @@ las partidas van a `Documentos\GTA San Andreas User Files`.
 El historial de cada versión está en [HISTORIAL.md](HISTORIAL.md).
 
 Para actualizar, usa la pestaña Versiones del lanzador o descomprime el nuevo paquete sobre los archivos anteriores. Tu configuración y el progreso de los
-compañeros se conservan, y no hace falta volver a ejecutar `install.bat`. Todos los jugadores deben actualizar: las
-distintas versiones del mod no se conectan entre sí, y este fork no se conecta con el SA:COOP original.
+compañeros se conservan, y no hace falta volver a ejecutar `install.bat`. Todos los jugadores deben actualizar: la 2.0.0
+cambió el protocolo de red y **no se conecta con las versiones 1.x** ni con otros mods cooperativos.
 
 ## Cómo jugar
 
-El host presiona F9, abre la pestaña "Crear partida", elige una partida guardada y hace clic en "Iniciar servidor". Si
-el host ya está en el juego, el servidor se crea a partir de la partida actual. Junto a la contraseña, el host elige
-cuántos van a jugar: 2, 3 o 4. La casilla "Fuego amigo" sobre el botón permite que los jugadores se hieran entre sí, y
-"Permitir sacar cualquier vehículo" activa el spawner libre; durante la partida se cambia con la misma casilla de F9,
-junto a la lista de jugadores, y todos lo ven en el chat. Un par de segundos después la ventana muestra un código
+El host presiona F9, abre "Crear partida", elige una partida guardada y hace clic en "Iniciar servidor". Si
+el host ya está en el juego, el servidor se crea a partir de la partida actual. Debajo de ella, el host elige
+cuántos van a jugar: 2, 3 o 4. En "Reglas", "Fuego amigo" permite que los jugadores se hieran entre sí, y
+"Permitir sacar cualquier vehículo" activa el spawner libre; durante la partida se cambia con la misma opción de F9,
+bajo la lista de jugadores, y todos lo ven en el chat. Un par de segundos después la ventana muestra un código
 como `XXXXX-XXXXX-XXXXX-XXXXX`, que el host envía a sus amigos. El código contiene la dirección IP externa del host,
 así que envíalo solo a las personas con las que juegas.
 
@@ -514,19 +495,17 @@ El amigo abre la pestaña "Unirse", pega el código y hace clic en "Conectar". D
 lado del amigo. Un amigo en la misma red puede escribir la dirección de la línea "En la misma red" que aparece bajo el
 código del host.
 
-<p align="center"><img src="docs/images/menu.jpg" alt="La ventana de SA:COOP en ruso: la pestaña Crear partida con 4 jugadores elegidos" width="600"></p>
-
-La imagen muestra la ventana en ruso. ES arriba a la derecha la cambia a español.
-
 También se puede empezar la historia desde el principio: el último elemento de la lista de partidas es "Partida
 nueva". El host juega el prólogo solo, mientras el amigo se conecta de inmediato y espera. Cuando CJ sube a la
 bicicleta, el amigo aparece junto a él, y hay una bicicleta para el amigo también. El dinero, las armas, las
 habilidades y el aspecto del amigo también empiezan de cero en una partida nueva. Cuando el host vuelve a una partida
 anterior, el amigo tiene todo lo que tenía en esa partida.
 
-No hace falta Hamachi ni Radmin. El servidor abre su puerto con UPnP o atraviesa el NAT. Si ninguna de las dos cosas
-funciona con sus proveedores de internet, el host puede activar un relé con la línea `turn` de `coop\server.ini`, como
-explica la guía.
+No hace falta Hamachi ni Radmin. El código prueba a la vez todos los caminos hasta el host (la red local, la del
+proveedor, internet por UDP o TCP, y Radmin o ZeroTier si ya los usan) y se queda con el más rápido. Si no hay un camino
+directo, la partida pasa por los servidores de ZeroTier: viene integrado y no hay que instalar nada, aunque el ping sube.
+Si ni así funciona, el host puede activar un relé con la línea `turn` de `coop\server.ini`, como explica `Guide.txt` (en
+inglés).
 
 Cuando el host crea una partida, el mod revisa el Firewall de Windows. Si impediría que los amigos entren al servidor,
 Windows pide permiso para hacer cambios, y tras "Sí" el mod permite `coop-server.exe` en todas las redes. Sin eso el
@@ -537,7 +516,7 @@ amigo ve que el servidor no responde, incluso en una red doméstica. Si un antiv
 
 | Tecla | Qué hace |
 |---|---|
-| F9 | la ventana de SA:COOP |
+| F9 | la ventana de SA:Together |
 | T | chat: Enter envía un mensaje, Esc cierra el chat |
 | B | chat de voz mientras se mantiene la tecla (el modo se elige en la ventana F9) |
 | G | subir como pasajero al auto más cercano, por la puerta más cercana |
@@ -555,7 +534,7 @@ amigo ve que el servidor no responde, incluso en una red doméstica. Si un antiv
 | Enter / Esc | en una cinemática: proponer saltarla, aceptar / rechazar |
 
 El chat admite los comandos `/help`, `/players`, `/goto x y [z]` (ir a un lugar del mapa: sin z busca el suelo o el
-agua, y sin números muestra la posición actual), `/tp` (ir con tu compañero, también dentro de un edificio) y
+agua, y sin números muestra la posición actual), `/tp` (ir con tu compañero: con tu auto en la calle, a pie dentro de un edificio, y a la superficie si está nadando) y
 `/tphere` (traer a tu compañero). Con más de dos jugadores el comando lleva el número del jugador: `/tp 2`,
 `/tphere 3`. La ventana F2 muestra los números. `/tpm` lleva a la marca del mapa y `/tpq <número o palabra>` a un
 lugar conocido (grove, ls, sf, lv, vm, tfls, loco, tfsf, waa, tflv); `/tpq` solo muestra la lista. Tu compañero responde a `/tp` y `/tphere` con Y o N. El host puede
@@ -563,7 +542,7 @@ expulsar a un jugador con `/kick <apodo> [motivo]` y, al crear la partida, desac
 para los compañeros. El comando `/anims` abre la ventana de animaciones, y `/anims` con un número reproduce esa
 animación de inmediato.
 
-Las teclas de chat, pasajero, lista de jugadores, voz y animaciones se cambian en la ventana F9, botón "Ajustes",
+Las teclas de chat, pasajero, lista de jugadores, voz y animaciones se cambian en la ventana F9, página "Teclas",
 donde también se asignan los botones laterales del mouse. Allí también se
 eligen el modo del micrófono (mientras se mantiene la tecla, una pulsación lo enciende y apaga, siempre encendido o
 apagado) y la opacidad del menú (25–100 %). La sección `[game]` de `coop\coop.ini` puede ocultar la marca del
@@ -573,7 +552,8 @@ muestra en un vehículo. Cambia las teclas si, por ejemplo, la T estorba al escr
 
 Tres líneas más ayudan a grabar video en modo ventana (`windowed = 1`). `borderless = 1` quita el marco de la ventana,
 así una ventana del tamaño de la pantalla parece el juego en pantalla completa. `window_title = ...` le da a la ventana
-un título propio, para que el programa de grabación distinga una copia del juego de otra. `clean_screen = 1` en la
+un título propio, para que el programa de grabación distinga una copia del juego de otra. Si ya tienes el mod `III.VC.SA.WindowedMode.asi`,
+se usa su ventana y estas opciones no tienen efecto. `clean_screen = 1` en la
 sección `[debug]` quita todo lo que dibuja el mod: el chat, los nombres sobre los jugadores y las ventanas.
 
 ## Limitaciones
@@ -595,8 +575,8 @@ sección `[debug]` quita todo lo que dibuja el mod: el chat, los nombres sobre l
   diferentes.
 - Lo que se derriba o rompe en las calles queda así unos minutos, y luego el mapa lo repone, como en el juego normal.
 - Si el host y el compañero están los dos detrás de un NAT "simétrico" (común en internet móvil), el código de
-  invitación no puede conectarlos sin un relé. Entonces hace falta `turn` o redirigir el puerto 7788/UDP al computador
-  del host.
+  invitación no puede conectarlos directamente y la partida pasa por ZeroTier, con más ping. Para evitarlo se puede
+  usar `turn` o redirigir el puerto 7788 (UDP y TCP) al computador del host.
 - Cada jugador oye su propio User Track Player. Cuando el conductor pone su música, el pasajero oye la suya, o la radio
   se apaga para él si no tiene.
 - Solo se admite `gta_sa.exe` versión 1.0 US. Las instalaciones de los jugadores pueden ser distintas, pero los mods
@@ -608,6 +588,10 @@ sección `[debug]` quita todo lo que dibuja el mod: el chat, los nombres sobre l
   mod agrega con un ID nuevo solo lo ve el jugador que tiene ese mod.
 - CLEO, SilentPatch, el limit adjuster de fastman92 y el mod de primera persona (First Person Mod 3.0 de BoPoH) con
   skins propias funcionan. Cuando SA-MP inicia el juego, el mod se desactiva y no estorba.
+- Las partidas con más de 560 artículos de tienda (pasa con algunos mods) no se cargan en cooperativo.
+- Con GInput y `ControlsSet=2`, los demás jugadores no ven ni oyen tus disparos a pie.
+- La barra de vida de un compañero se ve llena a partir de 100, aunque su vida máxima sea mayor.
+
 ## Errores e ideas
 
 Los errores, crashes e ideas se reportan en los [Issues](../../issues) de este repositorio: qué pasó, cómo repetirlo,
@@ -626,7 +610,7 @@ Se necesita Windows, Python 3.10 o superior y PowerShell. Un script descarga el 
 ```
 powershell -ExecutionPolicy Bypass -File tools/get-toolchain.ps1
 python tools/build.py          # coop.dll, coop-server.exe, vorbisFile.dll y sa_together.exe en build/release/bin
-python tools/build.py dist     # lo mismo más el paquete listo dist/SA-COOP.zip
+python tools/build.py dist     # lo mismo más el paquete listo dist/SA-Together.zip
 python tools/fsd_check.py      # revisa las dependencias entre capas
 python tools/i18n_check.py     # revisa que cada texto del juego tenga su versión en inglés
 python tools/spanish_check.py  # revisa que cada texto tenga su versión en español
@@ -662,6 +646,10 @@ protocolo se describen en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 - [ENet](http://enet.bespin.org) (licencia MIT): transporte de red, `third_party/enet`.
 - [MinHook](https://github.com/TsudaKageyu/minhook) (licencia BSD 2-Clause): intercepción de funciones, `third_party/minhook`.
+- [ZeroTier One](https://github.com/zerotier/ZeroTierOne) 1.16.2 (su núcleo, licencia MPL 2.0): el camino de reserva entre los
+  jugadores, `third_party/zerotier`.
+- `steam_api.dll` de Valve (Steamworks SDK), tal como Valve la firma: las invitaciones por Steam. No forma parte del mod
+  ni de su licencia.
 - [Font Awesome Free](https://fontawesome.com) (licencia CC BY 4.0): el icono de micrófono del chat de voz,
   `src/client/features/voice/ui/microphone.svg`.
 - [llvm-mingw](https://github.com/mstorsjo/llvm-mingw): el compilador, que se descarga al compilar.

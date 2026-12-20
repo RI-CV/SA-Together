@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-namespace launcher::rw {
+namespace coop::launcher::rw {
 
 // A skin's .dff (RenderWare clump) with its .txd's textures, read for a preview: the geometries in the pose the file keeps
 // them (a ped's own), Z up.
@@ -41,4 +41,4 @@ struct Model {
 // triangles (unreadable, a console's native geometry).
 bool Load(const std::wstring& dff, const std::wstring& txd, Model& out);
 
-}  // namespace launcher::rw
+}  // namespace coop::launcher::rw

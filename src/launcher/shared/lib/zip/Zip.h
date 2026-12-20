@@ -1,43 +1,46 @@
 #pragma once
-#include <windows.h>
-
 #include <cstdint>
+#include <cstdio>
+#include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
-namespace launcher::zip {
+namespace coop::launcher::zip {
 
-// One file or folder of an archive, as its central directory lists it.
 struct Entry {
-    std::string name;  // UTF-8, '/' between folders, as stored
-    uint16_t method = 0;  // 0 stored, 8 deflated
-    uint32_t crc = 0, packedSize = 0, size = 0, localOffset = 0;
-    bool IsDir() const { return !name.empty() && name.back() == '/'; }
+    std::string name;        // UTF-8, '/' between folders
+    uint32_t crc = 0;
+    uint64_t packed = 0, size = 0;
+    uint64_t offset = 0;     // of its local header
+    uint16_t method = 0;     // 0 stored, 8 deflated
+    uint16_t dosTime = 0, dosDate = 0;
 };
 
-// Reads a .zip from the disk one entry at a time: the release package is over 500 MB, too much for one buffer of a
-// 32-bit process.
-class Reader {
-public:
-    Reader() = default;
-    Reader(const Reader&) = delete;
-    Reader& operator=(const Reader&) = delete;
-    ~Reader();
+// Where the central directory is, from the archive's last bytes (`tail` ends where the archive of `total` bytes ends).
+// The launcher reads a release's archive by parts (HTTP ranges): its directory first, then only the files it needs.
+bool Locate(std::string_view tail, uint64_t total, uint64_t& cdOffset, uint64_t& cdSize);
+bool Directory(std::string_view cd, std::vector<Entry>& out);
+// The size of a local header (30 bytes, its name and extra field) from its first 30 bytes; 0 when they are not one.
+size_t LocalHeaderSize(std::string_view first30);
 
+// Raw DEFLATE (RFC 1951) of a ZIP entry; the bytes go to `out` in pieces as they come. False on broken data or when
+// out returns false.
+bool Inflate(std::string_view packed, const std::function<bool(const uint8_t*, size_t)>& out);
+
+// A ZIP of stored files (the logs a player sends: they are small, and any program opens them).
+class Writer {
+public:
+    ~Writer();
     bool Open(const std::wstring& path);
-    void Close();
-    const std::vector<Entry>& Entries() const { return m_entries; }
-    // the entry's bytes, checked against its CRC
-    bool Extract(const Entry& e, std::vector<uint8_t>& out);
+    bool Add(const std::string& name, std::string_view data);  // name in UTF-8
+    bool Close();
 
 private:
-    bool ReadAt(uint64_t offset, void* buf, size_t size);
-    HANDLE m_file = INVALID_HANDLE_VALUE;
-    uint64_t m_size = 0;
-    std::vector<Entry> m_entries;
+    FILE* m_file = nullptr;
+    std::string m_central;
+    uint32_t m_count = 0;
+    uint64_t m_offset = 0;
 };
 
-// Raw deflate (RFC 1951) into a buffer of the known unpacked size.
-bool Inflate(const uint8_t* in, size_t inSize, uint8_t* out, size_t outSize);
-
-}  // namespace launcher::zip
+}  // namespace coop::launcher::zip

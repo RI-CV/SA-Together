@@ -49,7 +49,7 @@ public:
     bool PartnerTeleport() const { return m_partnerTeleport; }  // the host let its partners use /tp and /tphere
     bool SharedLife() const { return Online() && m_sharedLife; }  // a partner's death fails the host's story mission
     bool VehicleSpawner() const { return m_vehicleSpawner; }  // any vehicle may be called (the F5 window)
-    bool PartnerCheats() const { return m_partnerCheats; }  // the host let its partners use cheat codes
+    bool PartnerCheats() const { return m_partnerCheats; }  // the host let the players use cheat codes (0.3.6: off is off for the host too)
     // the host plays on a phone (its server says so): its world comes as no PC save (entities/session Flow, host-vars)
     bool PhoneHost() const { return Online() && m_phoneHost; }
     bool FileRelay() const { return Online() && m_fileRelay; }  // its server takes G_SKIN_FILES at full speed

@@ -4,6 +4,7 @@
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
 #include "shared/config/Config.h"
+#include "common/lib/firewall/Firewall.h"
 #include "shared/ui/chat/Chat.h"
 #include "shared/ui/renderer/Renderer.h"
 
@@ -122,26 +123,71 @@ void Session::Update() {
         if (m_state == State::Connecting) {
             m_state = State::Failed;
             if (m_failReason.empty() && m_net.SignalFailed())
-                // the code's channel is how the host opens its NAT to us: unreachable (blocked in some networks), only an
-                // open port gets us in
-                m_failReason = TR("Не удалось подключиться: нет связи с ntfy.sh, через который код приглашения открывает "
-                                  "путь к хосту. Возможно, этот сайт недоступен в вашей сети. Попробуйте VPN или попросите "
-                                  "хоста открыть порт на роутере (UPnP или проброс порта).",
-                                  "Could not connect: ntfy.sh, through which the invite code opens the way to the host, cannot "
-                                  "be reached. It may be blocked in your network. Try a VPN, or ask the host to open the port "
-                                  "on the router (UPnP or port forwarding).");
+                // the code's channels are how the host opens its NAT to us: none reachable (blocked in some networks), only
+                // Steam or an open port gets us in
+                m_failReason = TR("Не удалось подключиться: нет связи ни с одним сервером ntfy, через которые код "
+                                  "приглашения открывает путь к хосту. Возможно, они недоступны в вашей сети. Попробуйте через "
+                                  "Steam: запустите его оба, и пусть хост нажмёт в F9 «Пригласить через Steam». Или пусть хост "
+                                  "откроет порт на роутере (UPnP или проброс порта).",
+                                  "Could not connect: none of the ntfy servers through which the invite code opens the way to "
+                                  "the host can be reached. They may be blocked in your network. Try Steam: both of you start "
+                                  "it, and the host presses «Invite through Steam» in F9. Or let the host open the port on the "
+                                  "router (UPnP or port forwarding).");
+            if (m_failReason.empty() && m_net.ViaSteam())
+                m_failReason = TR("Хост не ответил через Steam. Его игра должна быть открыта, а он сам в сети Steam. Попросите "
+                                  "приглашение ещё раз или войдите по коду из окна F9 хоста.",
+                                  "The host did not answer through Steam. Its game must be open and the host online in Steam. "
+                                  "Ask for the invite again, or join by the code in the host's F9 window.");
             if (m_failReason.empty() && m_net.ViaCode()) {
                 // the code was read and the host told: the way it opens through the routers did not (a provider's NAT,
-                // mobile internet), which no firewall setting fixes (#13: Radmin VPN on, the firewall off)
+                // mobile internet), which no firewall setting fixes (#13: Radmin VPN on, the firewall off). With a VPN of
+                // the same network on both, the code finds the host through it by itself (the host's list, JoinWay.h).
                 LOGW("Invite code: host notified, but neither the direct path nor the relay answered");
-                m_failReason = TR("Сервер не отвечает. Код приглашения сработал, но путь к хосту не открылся: обычно мешает роутер "
-                                  "или мобильный интернет у одного из игроков. Помогут Radmin VPN или ZeroTier у обоих (тогда "
-                                  "входите по их адресу) или проброс порта на роутере хоста (UDP, по умолчанию 7788). Брандмауэр и "
-                                  "антивирус хоста тоже стоит проверить.",
-                                  "The server does not answer. The invite code worked, but the way to the host did not open: "
-                                  "usually a router or mobile internet on one side is in the way. Radmin VPN or ZeroTier on both "
-                                  "sides (then join by their address) or a port forwarded on the host's router (UDP, 7788 by "
-                                  "default) will help. The host's firewall and antivirus are worth a check too.");
+                // The host got our probes and nothing of its came here, UDP or TCP: the network between us keeps the
+                // host's packets out (a provider, a router's VPN), which no port of the host opens (07.12.2026, zapret off).
+                // The way through ZeroTier's servers failed as well: its own program would go no further. Steam's relays are
+                // another network: the next way to try, before ports and VPNs (15.12).
+                bool zt = m_net.ZtTried();
+                if (zt)
+                    m_failReason = m_net.HeardByHost()
+                                       ? TR("Сервер не отвечает. Хост получает ваши пакеты, а его пакеты до вас не доходят ни по "
+                                            "UDP, ни по TCP, ни через серверы ZeroTier. Их не пропускает сеть между вами: провайдер "
+                                            "или VPN на роутере. Проброс порта тут не поможет. Попробуйте через Steam: запустите "
+                                            "его оба, и пусть хост нажмёт в F9 «Пригласить через Steam».",
+                                            "The server does not answer. The host gets your packets, but its packets do not reach "
+                                            "you, by UDP, by TCP or through ZeroTier's servers. The network between you keeps them "
+                                            "out: a provider or a VPN on a router. Forwarding a port will not help here. Try Steam: "
+                                            "both of you start it, and the host presses «Invite through Steam» in F9.")
+                                       : TR("Сервер не отвечает. Код сработал, но путь к хосту не открылся ни напрямую, ни через "
+                                            "серверы ZeroTier. Попробуйте через Steam: запустите его оба, и пусть хост нажмёт в F9 "
+                                            "«Пригласить через Steam». Ещё помогает проброс порта на роутере хоста (UDP и TCP, по "
+                                            "умолчанию 7788). Брандмауэр, антивирус и zapret у хоста тоже стоит проверить.",
+                                            "The server does not answer. The code worked, but the way to the host opened neither "
+                                            "directly nor through ZeroTier's servers. Try Steam: both of you start it, and the host "
+                                            "presses «Invite through Steam» in F9. A port forwarded on the host's router (UDP and "
+                                            "TCP, 7788 by default) helps too. The host's firewall, antivirus and zapret are worth a "
+                                            "check.");
+                else m_failReason = m_net.HeardByHost()
+                                   ? TR("Сервер не отвечает. Хост получает ваши пакеты, а его пакеты до вас не доходят ни по UDP, "
+                                        "ни по TCP. Их не пропускает сеть между вами: провайдер или VPN на роутере. Проброс порта "
+                                        "тут не поможет. Попробуйте через Steam: запустите его оба, и пусть хост нажмёт в F9 "
+                                        "«Пригласить через Steam». Ещё помогают Radmin VPN или ZeroTier у обоих.",
+                                        "The server does not answer. The host gets your packets, but its packets do not reach you, "
+                                        "by UDP or TCP. The network between you keeps them out: a provider or a VPN on a router. "
+                                        "Forwarding a port will not help here. Try Steam: both of you start it, and the host presses "
+                                        "«Invite through Steam» in F9. Radmin VPN or ZeroTier on both sides helps too.")
+                                   : TR("Сервер не отвечает. Код сработал, но путь к хосту не открылся. Попробуйте через Steam: "
+                                        "запустите его оба, и пусть хост нажмёт в F9 «Пригласить через Steam». Ещё помогают Radmin "
+                                        "VPN или ZeroTier у обоих и проброс порта на роутере хоста (UDP и TCP, по умолчанию 7788). "
+                                        "Брандмауэр, антивирус и zapret у хоста тоже стоит проверить.",
+                                        "The server does not answer. The code worked, but the way to the host did not open. Try "
+                                        "Steam: both of you start it, and the host presses «Invite through Steam» in F9. Radmin VPN "
+                                        "or ZeroTier on both sides, or a port forwarded on the host's router (UDP and TCP, 7788 by "
+                                        "default), helps too. The host's firewall, antivirus and zapret are worth a check.");
+                // zapret sends the packets of the ports it is set to its own way, on our side too
+                if (!firewall::PacketChangers().empty())
+                    m_failReason += TR(" У вас тоже запущен zapret: выключите его на время игры и попробуйте снова.",
+                                       " zapret runs on your PC too: turn it off while you play and try again.");
             }
             if (m_failReason.empty())
                 // the host's own game is in through 127.0.0.1: what keeps a friend out is mostly its firewall or antivirus
@@ -151,9 +197,10 @@ void Session::Update() {
                                   "host create the game again and confirm the Windows prompt. Also check the address and the port.");
         } else if (m_state == State::Online) {
             m_state = State::Failed;
-            if (m_failReason.empty() && m_net.CloseData() == kServerStops) {
+            // a kick set its reason before; a server that stops says so in its disconnect; the rest is the network's
+            if (m_failReason.empty() && m_net.ByeData() == kByeServerStops) {
                 m_end = End::Closed;
-                m_failReason = TR("Хост закончил игру.", "The host ended the game.");
+                m_failReason = TR("Хост закрыл игру.", "The host closed the game.");
             }
             if (m_failReason.empty()) m_failReason = TR("Соединение с сервером потеряно.", "Lost connection to the server.");
         }
@@ -196,8 +243,9 @@ void Session::HandleService(uint8_t id, Reader& r) {
             if (m_sharedLife)
                 chat.AddSystem(TR("Общая жизнь включена: если напарник погибнет, миссия хоста провалится.",
                                   "Shared life is on: if a partner dies, the host's mission fails."));
-            if (!m_partnerCheats && !IsHost())
-                chat.AddSystem(TR("Хост запретил напарникам чит-коды.", "The host turned cheat codes off for partners."));
+            if (!m_partnerCheats)
+                chat.AddSystem(IsHost() ? TR("Чит-коды запрещены всем, и вам тоже.", "Cheat codes are off for everyone, you too.")
+                                        : TR("Хост запретил чит-коды.", "The host turned cheat codes off."));
             if (m_vehicleSpawner)
                 chat.AddSystem(TR("Здесь можно вызвать любой транспорт: окно F5, вкладка «Весь транспорт».",
                                   "Any vehicle can be called here: the vehicles window, the \"Every vehicle\" tab."));
@@ -208,8 +256,9 @@ void Session::HandleService(uint8_t id, Reader& r) {
         case S_REJECT:
         case S_KICKED: {
             std::string reason = r.Str(), en = r.Str();
-            m_end = id == S_REJECT && (en == "a player with this nickname is already here" || en == "the server is full") ? End::Busy
-                                                                                                                        : End::Refused;
+            bool passes = en == "a player with this nickname is already here" || en == "the server is full" ||
+                          en == "the server did not answer the secure handshake";
+            m_end = id == S_REJECT && passes ? End::Busy : End::Refused;
             reason = ServerText(reason, en);
             if (id == S_REJECT) m_failReason = Format(TR("Не удалось войти: %s.", "Could not join: %s."), reason.c_str());
             else if (reason.empty()) m_failReason = TR("Вас выгнали с сервера.", "You were kicked from the server.");

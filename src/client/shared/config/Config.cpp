@@ -17,21 +17,14 @@ ClientConfig& Cfg() {
     return cfg;
 }
 
-std::string ClientConfig::VoicePlayersText() const {
-    std::string out;
-    for (auto& [name, v] : voicePlayers)
-        out += (out.empty() ? "" : "|") + Format("%s:%d%s", name.c_str(), (int)(v.volume * 100.0f + 0.5f), v.muted ? "m" : "");
-    return out;
-}
-
 bool ClientConfig::Load(const std::wstring& coopDirectory) {
     coopDir = coopDirectory;
     gameDir = ModuleDir(nullptr);
     iniPath = coopDir + L"coop.ini";
-    // SACOOP_CONFIG=<file> (environment) selects another config: several game copies on one PC,
+    // SATOGETHER_CONFIG=<file> (environment) selects another config: several game copies on one PC,
     // test setups. The command line is avoided because modloader chokes on unknown arguments.
     wchar_t env[MAX_PATH];
-    DWORD envLen = GetEnvironmentVariableW(L"SACOOP_CONFIG", env, MAX_PATH);
+    DWORD envLen = GetEnvironmentVariableW(L"SATOGETHER_CONFIG", env, MAX_PATH);
     bool absolute = envLen > 1 && (env[1] == L':' || (env[0] == L'\\' && env[1] == L'\\'));  // tests keep theirs aside
     if (envLen > 0 && envLen < MAX_PATH) iniPath = absolute ? std::wstring(env) : coopDir + env;
     int argc = 0;
@@ -66,6 +59,11 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     reconnect = ini.GetBool("connect", "reconnect", reconnect);
     modCheck = std::clamp(ini.GetInt("connect", "mod_check", modCheck), 0, 2);
     maxPlayers = std::clamp(ini.GetInt("connect", "max_players", maxPlayers), 2, proto::kMaxPlayers);
+    lastHost = ini.Get("connect", "last_host", "");
+    lastJoin = ini.Get("connect", "last_join", "");
+    lastPassword = ini.Get("connect", "last_password", "");
+    lastPort = ini.GetInt("connect", "last_port", kDefaultPort);
+    lobbyPublic = ini.GetBool("lobby", "public", lobbyPublic);
 
     windowed = ini.GetBool("game", "windowed", windowed);
     windowedStrict = ini.GetBool("game", "windowed_strict", windowedStrict);
@@ -109,15 +107,12 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     if (!ini.Get("voice", "proximity", "").empty())
         voiceProximity = ini.GetBool("voice", "proximity", false) ? 1 : std::clamp(ini.GetInt("voice", "proximity", 0), 0, 2);
     micDevice = ini.GetInt("voice", "mic_device", micDevice);
+    discordStatus = ini.GetBool("discord", "enabled", discordStatus);
+    steamWay = ini.GetBool("steam", "enabled", steamWay);
+    steamOverlay = ini.GetBool("steam", "overlay", steamOverlay);
     speakerDevice = ini.GetInt("voice", "speaker_device", speakerDevice);
     micName = ini.Get("voice", "microphone", "");
     speakerName = ini.Get("voice", "speakers", "");
-    voicePlayers.clear();
-    for (const std::string& one : Split(ini.Get("voice", "players", ""), '|')) {
-        size_t colon = one.rfind(':');
-        if (colon == std::string::npos || colon == 0) continue;
-        voicePlayers[one.substr(0, colon)] = {std::clamp(atoi(one.c_str() + colon + 1) / 100.0f, 0.0f, 2.0f), one.back() == 'm'};
-    }
 
     chatKey = ini.GetInt("keys", "chat", chatKey);
     passengerKey = ini.GetInt("keys", "enter_as_passenger", passengerKey);

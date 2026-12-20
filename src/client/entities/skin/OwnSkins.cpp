@@ -29,6 +29,7 @@
 #include "common/lib/ini/Ini.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
+#include "entities/skin/SkinWeights.h"
 #include "shared/config/Config.h"
 #include "shared/game/Game.h"
 
@@ -212,13 +213,14 @@ bool TxdRoom() {
 // (CCollisionPlugin::ms_currentModel), none here: a car's file crashed the stand writing to address 0x14 (10.11). A
 // person's file has none. Empty: the first clump is fine to read.
 
-// A "locked" model: the size of its clump's first chunk, always 12 bytes, has a wrong high byte (0x0100000C), against
-// editors. The game's streaming takes such a file. Put right in the bytes read, the rest is checked as any file's.
+// A "locked" model: the size of its clump's struct is wrong (0x0100000C), against editors. The game reads its 12 bytes
+// whatever the size says (RpClumpStreamRead, 0x74B493). Put right in the bytes read, once for all who walk them after
+// (ChunkTrouble, MendWeights).
 void UnlockClump(std::vector<uint8_t>& b) {
     uint32_t h[6];  // the clump's header, then its struct's
     if (b.size() < sizeof h + 12) return;
     memcpy(h, b.data(), sizeof h);
-    if (h[0] != 0x10 || h[3] != 1 || h[4] == 12 || (h[4] & 0xFFFFFF) != 12) return;
+    if (h[0] != 0x10 || h[3] != 1 || h[4] == 12) return;
     uint32_t next = 0, size = 12;
     memcpy(&next, b.data() + sizeof h + 12, 4);
     if (next == 0x0E) memcpy(b.data() + 16, &size, 4);  // rwID_FRAMELIST follows those 12 bytes
@@ -340,6 +342,8 @@ bool Load(const std::string& name, Own& o, std::string& why) {
         LOGW("Own skin %s: not a person's (%s)", name.c_str(), trouble.c_str());
         return why = TR("Это не скин персонажа.", "This is not a person's skin."), false;
     }
+    if (int mended = MendWeights(dff))  // spikes out of an arm otherwise (11.12)
+        LOGI("Own skin %s: %d vertices whose weights did not add up to 1 mended", name.c_str(), mended);
     if (o.model < 0 && (o.model = FreeModel()) < 0) return why = TR("В игре нет свободных номеров моделей.", "The game has no free model numbers."), false;
     if (o.txd < 0) {
         if (!TxdRoom()) return why = TR("В игре нет места для текстур.", "The game has no room for textures."), false;
@@ -544,7 +548,13 @@ void LetUnusedGo(const std::string& keep, const std::string& shown) {
 // RwEngineStop destroyed it after the skin plugin had closed (the closing game's crash at 0x801D58, 13.11)
 void LetAllGo() {
     for (auto& [name, o] : g_own)
-        if (o.loaded && InfoSlot(o.model) == o.info) Unload(name, o);
+        if (o.loaded && InfoSlot(o.model) == o.info) {
+            // CGame::Shutdown has freed the pools by now (CPools::ShutDown), the CColModel pool among them: deleting the
+            // hit model there read freed memory (~CColModel at gta_sa.exe+F703, a crash statistic of 30.11: about 60
+            // players a week closing a game with an own skin loaded, since 0.3.4). The process ends: it is left as it is.
+            Field<void*>(o.info, 0x34) = nullptr;  // CPedModelInfo::m_pHitColModel
+            Unload(name, o);
+        }
 }
 
 }  // namespace coop::skin

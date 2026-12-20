@@ -3,9 +3,11 @@
 #include <algorithm>
 
 #include "common/lib/util/Util.h"
-#include "shared/config/Settings.h"
+#include "entities/game/Game.h"
+#include "shared/lib/i18n/Lang.h"
+#include "shared/lib/shell/Shell.h"
 
-namespace launcher::mods {
+namespace coop::launcher::mods {
 
 namespace {
 
@@ -27,13 +29,13 @@ bool ModFile(const std::wstring& lower) {
 
 bool StartsWith(const std::wstring& s, const std::wstring& head) { return !s.compare(0, head.size(), head); }
 
-// Never listed, never touched: the mod itself (its switch is on the home page)
+// Never listed, never touched: the mod itself (its switch is on the start page)
 bool Protected(const std::wstring& folder, const std::wstring& lower) { return folder.empty() && lower == L"coop.asi"; }
 
-std::wstring Dir(const std::wstring& folder) { return folder.empty() ? GameDir() : GameDir() + folder + L"\\"; }
+std::wstring Dir(const std::wstring& folder) { return folder.empty() ? game::CurrentDir() : game::CurrentDir() + folder + L"\\"; }
 
 Conflict Classify(const std::wstring& lower) {
-    // SkyGfx (skygfx.asi, skygfx1.asi, skygfx2.asi): recommended, it lives with SA:Together and its Project2DFX
+    // SkyGfx (skygfx.asi, skygfx1.asi, skygfx2.asi): it lives with SA:Together and its Project2DFX
     if (StartsWith(lower, L"skygfx") && EndsWith(lower, L".asi")) return Conflict::None;
     if (lower == L"sa.project2dfx.asi" || lower == L"salodlights.asi" || lower == L"2dfx.asi" || lower == L"project2dfx.asi")
         return Conflict::Project2dfx;
@@ -82,6 +84,15 @@ std::vector<Item> List() {
     return out;
 }
 
+// The mod's own window gives way to it (client, app/patches: YieldToWindowMod)
+std::wstring WindowMod() {
+    for (const Item& m : List()) {
+        std::wstring lower = Lower(m.file);
+        if (m.enabled && (lower == L"iii.vc.sa.windowedmode.asi" || lower == L"windowedmode.asi")) return m.file;
+    }
+    return L"";
+}
+
 std::vector<Item> Conflicts() {
     std::vector<Item> out;
     for (Item& m : List())
@@ -100,17 +111,31 @@ int DisableConflicts(DWORD& error, std::wstring& failed) {
     return done;
 }
 
-S ConflictLabel(Conflict c) {
-    return c == Conflict::Project2dfx ? S::ConflictReplaced : c == Conflict::CloseCrash ? S::ConflictRisk : S::ConflictClash;
+const wchar_t* Label(Conflict c) {
+    return c == Conflict::Project2dfx  ? TR(L"Уже в SA:Together", L"Built in already")
+           : c == Conflict::CloseCrash ? TR(L"Вылет при выходе", L"Crash on exit")
+                                       : TR(L"Конфликт", L"Conflict");
 }
 
-S ConflictReason(Conflict c) {
+const wchar_t* Reason(Conflict c) {
     switch (c) {
-        case Conflict::Project2dfx: return S::ReasonProject2dfx;
-        case Conflict::Samp: return S::ReasonSamp;
-        case Conflict::Duplicate: return S::ReasonDuplicate;
-        case Conflict::Limits: return S::ReasonLimits;
-        default: return S::ReasonCloseCrash;
+    case Conflict::Project2dfx:
+        return TR(L"Project2DFX уже встроен в SA:Together. С этим модом огни и дальность обзора применялись бы дважды, поэтому встроенный "
+                  L"выключен, пока этот включён.",
+                  L"SA:Together has Project2DFX built in. With this one the distant lights and the view distance would be applied twice, so "
+                  L"its own stays off while this one is on.");
+    case Conflict::Samp:
+        return TR(L"SA-MP - другой мультиплеер. Он меняет те же части игры, что и SA:Together, и игра может вылететь при запуске.",
+                  L"SA-MP is another multiplayer. It changes the same parts of the game as SA:Together, and the game may crash on start.");
+    case Conflict::Duplicate:
+        return TR(L"Ещё одна копия coop.asi: игра загрузила бы SA:Together дважды. Нужна только та, что в папке игры.",
+                  L"Another copy of coop.asi: the game would load SA:Together twice. Only the one in the game folder belongs.");
+    case Conflict::Limits:
+        return TR(L"Этот мод расширяет те же пределы игры, что и SA:Together. Они мешают друг другу, и игра может вылететь.",
+                  L"This mod raises the same limits of the game as SA:Together. They clash, and the game may crash.");
+    default:
+        return TR(L"С этим модом игра может вылетать при закрытии. Выключите его, если видите ошибку при выходе.",
+                  L"With this mod the game may crash while closing. Turn it off if you see an error on exit.");
     }
 }
 
@@ -127,8 +152,7 @@ bool SetEnabled(const Item& item, bool on, DWORD& error) {
 bool Remove(const Item& item, DWORD& error) {
     error = 0;
     if (Protected(item.folder, Lower(item.file))) return error = ERROR_ACCESS_DENIED, false;
-    if (!DeleteFileW(item.Path().c_str())) return error = GetLastError(), false;
-    return true;
+    return shell::Recycle({item.Path()}) || (error = ERROR_ACCESS_DENIED, false);
 }
 
 int Add(const std::vector<std::wstring>& files, DWORD& error, std::wstring& failed) {
@@ -141,7 +165,7 @@ int Add(const std::vector<std::wstring>& files, DWORD& error, std::wstring& fail
         std::wstring folder = EndsWith(lower, L".asi") ? L"" : L"cleo";
         if (Protected(folder, lower)) continue;
         std::wstring dir = Dir(folder);
-        coop::EnsureDirectory(dir);
+        EnsureDirectory(dir);
         if (!CopyFileW(f.c_str(), (dir + name).c_str(), FALSE)) {
             error = GetLastError();
             failed = name;
@@ -158,17 +182,4 @@ int Add(const std::vector<std::wstring>& files, DWORD& error, std::wstring& fail
     return added;
 }
 
-const std::vector<Recommended>& RecommendedMods() {
-    static const std::vector<Recommended> list = {
-        {L"SA - SkyGfx Extended", S::RecSkyGfx, L"https://www.mixmods.com.br/2024/03/sa-skygfx/"},
-        {L"Real Traffic Fix v2.2 Beta", S::RecTrafficFix,
-         L"https://libertycity.net/files/gta-san-andreas/135698-real-traffic-fix-v2.2-beta.html"},
-        {L"Project Props - Map Revival v2.2", S::RecProjectProps,
-         L"https://libertycity.net/files/gta-san-andreas/165205-project-props-map-revival-v2.2.html"},
-        {L"Baxotic Limit Adjuster", S::RecBaxotic,
-         L"https://libertycity.net/files/gta-san-andreas/246566-baxotic-limit-adjuster.html"},
-    };
-    return list;
-}
-
-}  // namespace launcher::mods
+}  // namespace coop::launcher::mods

@@ -8,7 +8,7 @@ app > pages > widgets > features > entities > shared. A file may include:
   * its own slice (pages, widgets, features, entities are divided into slices: the first folder under the layer);
   * any segment of its own layer when the layer has no slices (app, shared);
   * another entity: the C++ counterpart of FSD's @x cross-imports between entities;
-  * src/common, the code of all three binaries. src/common includes only itself.
+  * src/common, the code of all four binaries. src/common includes only itself.
 """
 import re
 import sys

@@ -1,6 +1,6 @@
 # Historial de SA:Together
 
-Registro de versiones del mod y reglas para publicarlas. SA:Together es un fork de SA:COOP 0.3.5 para GTA San Andreas 1.0 US, con un máximo de 4 jugadores.
+Registro de versiones del mod y reglas para publicarlas. SA:Together es un fork de SA:COOP (0.3.6 desde la 2.0.0, 0.3.5 antes) para GTA San Andreas 1.0 US, con un máximo de 4 jugadores.
 
 ## Reglamento de Versionado y Releases (Merge a main)
 
@@ -29,6 +29,43 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 4. **Actualizar `README.md`:** antes de etiquetar `vX.Y.Z`, actualizar `README.md` para reflejar las nuevas características, controles, archivos del paquete de distribución o requisitos cambiados en esa versión (también el número del título). Es obligatorio: sin este paso no se crea la etiqueta.
 5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 6. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
+
+## 2.0.0 — 2026-12-20 (MAJOR; etiqueta `v2.0.0`)
+
+La base pasa de SA:COOP 0.3.5 a la 0.3.6, con todo lo propio de SA:Together encima. El protocolo sube de 67 a 68: **las versiones 1.x no se conectan con la 2.0.0**, así que todos los jugadores deben actualizar.
+
+### Novedades y cambios
+- Conexión cifrada: cada conexión acuerda sus claves, y la contraseña, los mods del host y las skins compartidas viajan cifrados.
+- Más caminos hasta el host: directo, TCP y, si nada más funciona, ZeroTier integrado, sin instalar nada.
+- Invitaciones por Steam desde F9. Steam muestra "Spacewar" mientras se juega. Se apaga en F9, Ajustes, Juego.
+- F9: "Volver con <host>" vuelve a la última partida sin el código, y "Partidas abiertas" muestra las partidas abiertas. La lista es propia de SA:Together, y aparecer en ella es opcional.
+- F9 y el panel que se abre en el menú principal tienen un diseño nuevo, con los colores y la disposición de los menús de San Andreas:
+  - todo está en una columna a la izquierda (Unirse, Crear partida, Partidas abiertas y los ajustes), sin pasar por un botón "Ajustes" ni uno "Volver";
+  - cada opción es una fila que se ilumina entera y se cambia con un clic en cualquier parte, sin recuadros;
+  - "Crear partida" separa las reglas de quién puede entrar, y los trucos y los teletransportes se leen como permitidos o prohibidos;
+  - página nueva "Gráficos" con Project2DFX, la distancia de visión, el alcance de las luces y la opacidad de las ventanas;
+  - el color de tu marca en el mapa pasó a "Juego", junto a lo demás de los compañeros.
+- F2: el volumen de cada jugador se mueve también con la rueda y las flechas, tiene una marca en el 100 % y se ve junto al altavoz cuando no es 100 %.
+- Lanzador nuevo, con el estilo de los menús de San Andreas: crear partidas o unirse, skins en 3D, mods, versiones, opciones, prueba de conexión y arte propio para el menú.
+- `/tp` combinado: con el auto en la calle, a pie hacia un interior y a la superficie si el compañero está nadando.
+- "Prohibir trucos" afecta también al host.
+- El lanzador ya no tiene la sección "Mods recomendados".
+- Estado en Discord: con Discord abierto en el mismo PC, tus amigos ven que juegas a SA:Together, la misión o dónde estás, y cuántos juegan. A quien se une se le ve también el nick del host. Se apaga en el lanzador, Opciones, Lanzador, "Estado en Discord".
+- La conexión usa etiquetas propias: SA:Together se conecta solo con SA:Together, no con el mod original.
+- El nombre del mod original queda solo donde se lo cita como origen: menús, archivos, registros y propiedades de los binarios dicen SA:Together.
+- Con el juego en una carpeta sin permiso de escritura (Archivos de programa), los datos del servidor pasan a `%LOCALAPPDATA%\SA-Together\server-data`; lo que había en la carpeta anterior se copia solo la primera vez.
+
+### Problemas conocidos resueltos
+- Los volúmenes por jugador guardados con la 1.x (`[voice] players`) se convierten solos al formato nuevo.
+- Con el volumen de un jugador por encima del 100 %, la voz ya no se distorsiona.
+- Los registros del servidor están completos en inglés.
+- El juego ya no se cierra al arrancar si se elige "En ventana" o "Sin bordes" junto con el mod `III.VC.SA.WindowedMode.asi`: se usa la ventana de ese mod. Queda anotado en `coop.log`, y el lanzador lo avisa en Opciones.
+- F9: "Volver con <host>" ya no se monta sobre "Partidas abiertas" con un nombre largo, y la lista de partidas muestra enteros los nombres y las misiones.
+
+### Problemas conocidos
+- Las partidas con más de 560 artículos de tienda (pasa con algunos mods) no se cargan en cooperativo.
+- Con GInput y `ControlsSet=2`, los demás jugadores no ven ni oyen los disparos a pie.
+- La barra de vida de un compañero se ve llena a partir de 100, aunque su vida máxima sea mayor.
 
 ## 1.5.2 — 2026-12-14 (PATCH; etiqueta `v1.5.2`)
 

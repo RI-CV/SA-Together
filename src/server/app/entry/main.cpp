@@ -1,4 +1,4 @@
-// coop-server.exe — SA:COOP relay server.
+// coop-server.exe — SA:Together relay server.
 //
 //   coop-server.exe [--port N] [--name "..."] [--password X] [--world <save file> | --new-game] [--host <nick>]
 //                   [--host-token <the starting game's own word: who shows it in its hello is the host>]
@@ -16,6 +16,7 @@
 #include <thread>
 
 #include "app/server/Server.h"
+#include "features/internet/BuiltInRelay.h"
 #include "common/config/version/Version.h"
 #include "common/lib/ini/Ini.h"
 #include "common/lib/log/Log.h"
@@ -53,13 +54,14 @@ static void WriteDefaultConfig(const std::wstring& path) {
         "partner_teleport = 1\r\n"
         "; Поставьте 1, чтобы гибель напарника проваливала сюжетную миссию хоста.\r\n"
         "shared_life = 0\r\n"
-        "; Поставьте 0, чтобы у напарников не работали чит-коды.\r\n"
+        "; Поставьте 0, чтобы чит-коды не работали ни у кого, и у хоста тоже.\r\n"
         "partner_cheats = 1\r\n"
         "; Поставьте 1, чтобы игроки могли вызвать любой транспорт (окно F5, вкладка «Весь транспорт»).\r\n"
         "vehicle_spawner = 0\r\n"
         "; Игра через интернет (UPnP, код приглашения, пробивка NAT). Если поставить 0, останется только локальная сеть.\r\n"
         "internet = 1\r\n"
-        "; Ретранслятор на случай, если друг не может подключиться по коду.\r\n"
+        "; Ретранслятор на случай, если друг не может подключиться по коду. Если пусто, берётся встроенный (если он есть в сборке).\r\n"
+        "; Поставьте off, чтобы обойтись без ретранслятора.\r\n"
         "; С бесплатным аккаунтом metered.ca:   turn = metered:<имя приложения>:<API-ключ>\r\n"
         "; С любым TURN-сервером:               turn = turn:<адрес>:<порт>:<логин>:<пароль>\r\n"
         "turn =\r\n";
@@ -78,18 +80,20 @@ static bool Writable(const std::wstring& dir) {
 
 // The server runs as its invoker with no file virtualization (its manifest, since 0.3.0): in a game under Program Files
 // it wrote nothing, and the partners lost their progress every session. Then its data goes to the user's own folder,
-// and what 0.2.x wrote to the VirtualStore (UAC's redirection of those writes) comes along once.
+// and what 0.2.x wrote to the VirtualStore (UAC's redirection of those writes) comes along once, as does the folder the 1.x used: the one place that still needs its old name.
 static std::wstring UserDataDir(const std::wstring& wanted) {
     wchar_t buf[MAX_PATH];
     DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", buf, MAX_PATH);
     if (!n || n >= MAX_PATH) return L"";
-    std::wstring dir = std::wstring(buf) + L"\\SA-COOP\\server-data\\";
+    std::wstring dir = std::wstring(buf) + L"\\SA-Together\\server-data\\";
     std::error_code ec;
-    if (!std::filesystem::exists(dir, ec) && wanted.size() > 3 && wanted[1] == L':') {
-        std::wstring virtualStore = std::wstring(buf) + L"\\VirtualStore\\" + wanted.substr(3);
-        if (std::filesystem::exists(virtualStore, ec)) {
+    if (!std::filesystem::exists(dir, ec)) {
+        std::wstring from = std::wstring(buf) + L"\\SA-COOP\\server-data\\";  // up to 1.5.2; copied, not moved
+        if (!std::filesystem::exists(from, ec) && wanted.size() > 3 && wanted[1] == L':')
+            from = std::wstring(buf) + L"\\VirtualStore\\" + wanted.substr(3);
+        if (std::filesystem::exists(from, ec)) {
             std::filesystem::create_directories(dir, ec);
-            std::filesystem::copy(virtualStore, dir, std::filesystem::copy_options::recursive, ec);
+            std::filesystem::copy(from, dir, std::filesystem::copy_options::recursive, ec);
         }
     }
     return Writable(dir) ? dir : L"";
@@ -158,6 +162,8 @@ int wmain(int argc, wchar_t** argv) {
     cfg.vehicleSpawner = ini.GetBool("server", "vehicle_spawner", false);
     cfg.internet = ini.GetBool("server", "internet", true);
     cfg.turn = Trim(ini.Get("server", "turn", ""));
+    if (cfg.turn.empty()) cfg.turn = server::kBuiltInTurn;  // the build's own relay, when it has one
+    else if (cfg.turn == "off") cfg.turn.clear();
     cfg.dataDir = dataDir;
 
     for (int i = 1; i < argc; ++i) {
@@ -189,7 +195,7 @@ int wmain(int argc, wchar_t** argv) {
     // The game that started this server asks it to stop by this event (its StopServerProcess): killed outright, the
     // server never took its port forward off the router.
     wchar_t stopName[64];
-    swprintf(stopName, 64, L"Local\\SA-COOP-stop-%lu", GetCurrentProcessId());
+    swprintf(stopName, 64, L"Local\\SA-Together-stop-%lu", GetCurrentProcessId());
     if (HANDLE stop = CreateEventW(nullptr, TRUE, FALSE, stopName))
         std::thread([stop] {
             WaitForSingleObject(stop, INFINITE);

@@ -1,143 +1,192 @@
 #include "entities/game/Game.h"
 
-#include <tlhelp32.h>
-
 #include <algorithm>
-#include <vector>
+#include <filesystem>
 
+#include "common/config/version/Version.h"
+#include "common/lib/ini/Ini.h"
 #include "common/lib/util/Util.h"
-#include "shared/config/Settings.h"
+#include "shared/lib/paths/Paths.h"
 
-namespace launcher::game {
+namespace coop::launcher::game {
 
 namespace {
-std::wstring ExePath() { return GameDir() + L"gta_sa.exe"; }
-}  // namespace
 
-bool ExeFound() { return coop::FileExists(ExePath()); }
+constexpr uint64_t kCompactExeSize = 5189632;  // the compact 1.0 US exe some builds carry (#177)
 
-std::wstring AsiPath() { return GameDir() + L"coop.asi"; }
-std::wstring DisabledAsiPath() { return GameDir() + L"coop.asi.disabled"; }
-
-ModState State() {
-    if (coop::FileExists(AsiPath())) return ModState::Enabled;
-    if (coop::FileExists(DisabledAsiPath())) return ModState::Disabled;
-    return ModState::Missing;
+uint64_t SizeOf(const std::wstring& file) {
+    WIN32_FILE_ATTRIBUTE_DATA a{};
+    if (!GetFileAttributesExW(file.c_str(), GetFileExInfoStandard, &a) || (a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) return 0;
+    return ((uint64_t)a.nFileSizeHigh << 32) | a.nFileSizeLow;
 }
 
-bool SetModEnabled(bool on, DWORD& error) {
-    error = 0;
-    ModState s = State();
-    if (s == ModState::Missing) return error = ERROR_FILE_NOT_FOUND, false;
-    if ((s == ModState::Enabled) == on) return true;
-    const std::wstring& from = on ? DisabledAsiPath() : AsiPath();
-    const std::wstring& to = on ? AsiPath() : DisabledAsiPath();
-    if (!MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING)) return error = GetLastError(), false;
+bool Contains(const std::vector<uint8_t>& data, std::string_view what) {
+    return std::search(data.begin(), data.end(), what.begin(), what.end()) != data.end();
+}
+
+// The mod's loader (src/loader), by the description in the version resource (UTF-16)
+bool OurLoader(const std::vector<uint8_t>& data) {
+    static const wchar_t kName[] = L"ASI plugin loader";
+    return Contains(data, {(const char*)kName, sizeof kName - sizeof(wchar_t)}) && Contains(data, "vorbisHooked");
+}
+
+std::wstring WithSlash(std::wstring p) {
+    if (!p.empty() && p.back() != L'\\') p += L'\\';
+    return p;
+}
+
+std::wstring RegString(HKEY root, const wchar_t* key, const wchar_t* value, REGSAM view) {
+    HKEY k = nullptr;
+    if (RegOpenKeyExW(root, key, 0, KEY_QUERY_VALUE | view, &k) != ERROR_SUCCESS) return L"";
+    wchar_t buf[MAX_PATH * 2] = {};
+    DWORD size = sizeof(buf) - sizeof(wchar_t), type = 0;
+    LONG r = RegQueryValueExW(k, value, nullptr, &type, (BYTE*)buf, &size);
+    RegCloseKey(k);
+    return r == ERROR_SUCCESS && (type == REG_SZ || type == REG_EXPAND_SZ) ? buf : L"";
+}
+
+bool CanWrite(const std::wstring& dir) {
+    std::wstring probe = dir + L"satogether-launcher.tmp";
+    HANDLE h = CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    CloseHandle(h);
     return true;
 }
 
-bool ModInstalled() {
-    DWORD a = GetFileAttributesW(CoopDir().c_str());
-    return State() != ModState::Missing && a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
-}
-
-namespace {
-// The game's own vorbisFile.dll names itself in lower case inside ("vorbisfile.dll"); a loader in its place does not.
-bool GamesOwnVorbis(const std::wstring& path) {
-    std::vector<uint8_t> bytes;
-    if (!coop::ReadFileBytes(path, bytes)) return false;
-    static const char kName[] = "vorbisfile.dll";
-    return std::search(bytes.begin(), bytes.end(), kName, kName + sizeof kName - 1) != bytes.end();
-}
-
-// SA:Together's loader (src/loader), by the description in its version resource (UTF-16), whatever its version
-bool OurLoader(const std::vector<uint8_t>& bytes) {
-    static const wchar_t kDesc[] = L"SA:Together ASI plugin loader";
-    auto from = (const uint8_t*)kDesc, to = from + (sizeof kDesc - sizeof(wchar_t));
-    return std::search(bytes.begin(), bytes.end(), from, to) != bytes.end();
-}
 }  // namespace
 
-bool RefreshAsiLoader() {
-    std::wstring vorbis = GameDir() + L"vorbisFile.dll", ours = CoopDir() + L"loader\\vorbisFile.dll";
-    std::vector<uint8_t> now, fresh;
-    if (!coop::ReadFileBytes(vorbis, now) || !coop::ReadFileBytes(ours, fresh)) return false;
-    if (!OurLoader(now) || now == fresh) return false;  // the game's own, another loader, or already this one
-    return CopyFileW(ours.c_str(), vorbis.c_str(), FALSE) != 0;
-}
-
-bool AsiLoaderPresent() {
-    std::wstring dir = GameDir();
-    if (coop::FileExists(dir + L"dinput8.dll")) return true;
-    std::wstring vorbis = dir + L"vorbisFile.dll";
-    if (!coop::FileExists(vorbis)) return false;
-    return !GamesOwnVorbis(vorbis);
-}
-
-bool InstallAsiLoader(DWORD& error) {
-    error = 0;
-    std::wstring dir = GameDir(), vorbis = dir + L"vorbisFile.dll", hooked = dir + L"vorbisHooked.dll";
-    std::wstring ours = CoopDir() + L"loader\\vorbisFile.dll";
-    if (!coop::FileExists(ours) || !coop::FileExists(vorbis) || !GamesOwnVorbis(vorbis)) return error = ERROR_FILE_NOT_FOUND, false;
-    if (coop::FileExists(hooked) && !DeleteFileW(hooked.c_str())) return error = GetLastError(), false;
-    if (!MoveFileW(vorbis.c_str(), hooked.c_str())) return error = GetLastError(), false;
-    if (!CopyFileW(ours.c_str(), vorbis.c_str(), FALSE)) {
-        error = GetLastError();
-        MoveFileW(hooked.c_str(), vorbis.c_str());
-        return false;
-    }
-    return true;
-}
-
-std::string InstalledVersion() {
-    std::wstring path = State() == ModState::Disabled ? DisabledAsiPath() : AsiPath();
-    DWORD handle = 0, size = GetFileVersionInfoSizeW(path.c_str(), &handle);
-    if (!size) return {};
-    std::vector<uint8_t> data(size);
-    if (!GetFileVersionInfoW(path.c_str(), 0, size, data.data())) return {};
-    VS_FIXEDFILEINFO* info = nullptr;
+std::wstring ExeVersion(const std::wstring& file) {
+    DWORD ignored = 0, size = GetFileVersionInfoSizeW(file.c_str(), &ignored);
+    if (!size) return L"";
+    std::vector<uint8_t> info(size);
+    if (!GetFileVersionInfoW(file.c_str(), 0, size, info.data())) return L"";
+    wchar_t* text = nullptr;
     UINT len = 0;
-    if (!VerQueryValueW(data.data(), L"\\", (void**)&info, &len) || !info) return {};
-    return std::to_string(HIWORD(info->dwFileVersionMS)) + "." + std::to_string(LOWORD(info->dwFileVersionMS)) + "." +
-           std::to_string(HIWORD(info->dwFileVersionLS));
+    if (!VerQueryValueW(info.data(), L"\\StringFileInfo\\040904b0\\ProductVersion", (void**)&text, &len) || !text) return L"";
+    return std::wstring(text, wcsnlen(text, len));
 }
 
-bool Running() {
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snap == INVALID_HANDLE_VALUE) return false;
-    PROCESSENTRY32W pe{};
-    pe.dwSize = sizeof pe;
-    bool found = false;
-    std::wstring mine = ExePath();
-    for (BOOL ok = Process32FirstW(snap, &pe); ok && !found; ok = Process32NextW(snap, &pe)) {
-        if (_wcsicmp(pe.szExeFile, L"gta_sa.exe")) continue;
-        HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
-        if (!p) {
-            found = true;  // one we may not look into: better safe
+Check Inspect(const std::wstring& dir) {
+    Check c;
+    if (dir.empty()) return c;
+    c.files = FileExists(dir + L"models\\gta3.img");
+    for (const wchar_t* name : {L"gta_sa.exe", L"gta-sa.exe"})
+        if (FileExists(dir + name)) {
+            c.exe = name;
             break;
         }
-        wchar_t path[MAX_PATH * 2];
-        DWORD n = MAX_PATH * 2;
-        if (QueryFullProcessImageNameW(p, 0, path, &n)) found = !_wcsicmp(path, mine.c_str());
-        else found = true;
-        CloseHandle(p);
+    if (c.exe.empty()) {  // a build with its own name for the exe: the 1.0 US one by its size
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW((dir + L"*.exe").c_str(), &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            do {
+                uint64_t size = ((uint64_t)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
+                if (size == kSupportedExeSize || size == kCompactExeSize) c.exe = fd.cFileName;
+            } while (c.exe.empty() && FindNextFileW(h, &fd));
+            FindClose(h);
+        }
     }
-    CloseHandle(snap);
-    return found;
+    if (!c.exe.empty()) {
+        uint64_t size = SizeOf(dir + c.exe);
+        c.exeKind = size == kSupportedExeSize ? Exe::Us10 : size == kCompactExeSize ? Exe::Us10Compact : Exe::Other;
+    }
+    // install.bat's way: the game's vorbisFile.dll has its own name inside in lower case, a loader in its place has not
+    std::vector<uint8_t> vorbis;
+    if (ReadFileBytes(dir + L"vorbisFile.dll", vorbis)) {
+        bool original = Contains(vorbis, "vorbisfile.dll");
+        c.ourLoader = !original && OurLoader(vorbis);
+        c.loader = original && !FileExists(dir + L"dinput8.dll") ? Loader::Original : Loader::Present;
+        std::vector<uint8_t> hooked;
+        if (!original && Contains(vorbis, "vorbisHooked") && ReadFileBytes(dir + L"vorbisHooked.dll", hooked))
+            c.oldOursOverOther = !Contains(hooked, "vorbisfile.dll");
+    }
+    c.scaled = !c.exe.empty() && ScreenScale() > 100 && !DisplayFixed(dir + c.exe);
+    c.disabled = !FileExists(dir + L"coop.asi") && FileExists(dir + L"coop.asi.disabled");
+    if (c.disabled || FileExists(dir + L"coop.asi")) {
+        if (!FileExists(dir + kUnfinished)) c.mod = WideToUtf8(ExeVersion(dir + (c.disabled ? L"coop.asi.disabled" : L"coop.asi")));
+        if (c.mod.empty()) c.mod = "?";
+        c.foreign = c.mod.rfind("0.", 0) == 0;
+    }
+    c.samp = FileExists(dir + L"samp.dll");
+    std::error_code ec;
+    for (auto it = std::filesystem::recursive_directory_iterator(dir + L"modloader", std::filesystem::directory_options::skip_permission_denied, ec);
+         !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+        if (it.depth() > 3) it.disable_recursion_pending();
+        if (_wcsicmp(it->path().filename().c_str(), L"coop.asi") == 0) {
+            c.inModloader = true;
+            break;
+        }
+    }
+    ULARGE_INTEGER free{};
+    if (GetDiskFreeSpaceExW(dir.c_str(), &free, nullptr, nullptr)) c.freeBytes = free.QuadPart;
+    c.writable = CanWrite(dir);
+    return c;
 }
 
-bool Launch(DWORD& error) {
+bool LoaderStale(const std::wstring& dir) {
+    std::vector<uint8_t> now, fresh;
+    return ReadFileBytes(dir + L"vorbisFile.dll", now) && ReadFileBytes(CoopDir(dir) + L"loader\\vorbisFile.dll", fresh) && OurLoader(now) &&
+           now != fresh;
+}
+
+bool PutLoader(const std::wstring& dir, DWORD& error) {
     error = 0;
-    std::wstring exe = ExePath(), dir = GameDir();
-    std::wstring cmd = L"\"" + exe + L"\"";
-    STARTUPINFOW si{};
-    si.cb = sizeof si;
-    PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, dir.c_str(), &si, &pi))
-        return error = GetLastError(), false;
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
-    return true;
+    std::wstring vorbis = dir + L"vorbisFile.dll", hooked = dir + L"vorbisHooked.dll", ours = CoopDir(dir) + L"loader\\vorbisFile.dll";
+    if (!FileExists(ours)) return error = ERROR_FILE_NOT_FOUND, false;
+    if (LoaderStale(dir) || (!FileExists(vorbis) && FileExists(hooked)))
+        return CopyFileW(ours.c_str(), vorbis.c_str(), FALSE) ? true : (error = GetLastError(), false);
+    std::vector<uint8_t> now;
+    if (!ReadFileBytes(vorbis, now)) return error = ERROR_FILE_NOT_FOUND, false;
+    if (!Contains(now, "vorbisfile.dll")) return true;  // another loader: it loads the mod as well
+    if (!MoveFileExW(vorbis.c_str(), hooked.c_str(), MOVEFILE_REPLACE_EXISTING)) return error = GetLastError(), false;
+    if (CopyFileW(ours.c_str(), vorbis.c_str(), FALSE)) return true;
+    error = GetLastError();
+    MoveFileW(hooked.c_str(), vorbis.c_str());
+    return false;
 }
 
-}  // namespace launcher::game
+std::vector<std::wstring> Find() {
+    std::vector<std::wstring> out;
+    auto add = [&](std::wstring d) {
+        d = WithSlash(d);
+        if (d.size() < 3 || !FileExists(d + L"models\\gta3.img")) return;
+        for (auto& o : out)
+            if (CompareStringOrdinal(o.c_str(), -1, d.c_str(), -1, TRUE) == CSTR_EQUAL) return;
+        out.push_back(d);
+    };
+    add(paths::Exe());
+    for (REGSAM view : {(REGSAM)KEY_WOW64_32KEY, (REGSAM)KEY_WOW64_64KEY}) {
+        std::wstring exe = RegString(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Rockstar Games\\GTA San Andreas\\Installation", L"ExePath", view);
+        exe.erase(std::remove(exe.begin(), exe.end(), L'"'), exe.end());
+        if (size_t slash = exe.find_last_of(L'\\'); slash != std::wstring::npos) add(exe.substr(0, slash));
+    }
+    std::wstring steam = RegString(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath", 0);
+    if (!steam.empty()) {
+        std::replace(steam.begin(), steam.end(), L'/', L'\\');
+        add(WithSlash(steam) + L"steamapps\\common\\Grand Theft Auto San Andreas");
+    }
+    DWORD drives = GetLogicalDrives();
+    for (wchar_t d = L'C'; d <= L'Z'; ++d) {
+        if (!(drives & (1u << (d - L'A')))) continue;
+        std::wstring root = std::wstring(1, d) + L":\\";
+        if (GetDriveTypeW(root.c_str()) != DRIVE_FIXED) continue;
+        for (const wchar_t* sub : {L"GTA San Andreas", L"Games\\GTA San Andreas", L"Games\\Grand Theft Auto San Andreas",
+                                   L"Program Files (x86)\\Rockstar Games\\GTA San Andreas",
+                                   L"Program Files\\Rockstar Games\\GTA San Andreas"})
+            add(root + sub);
+    }
+    return out;
+}
+
+std::wstring UserFiles(const std::wstring& dir) {
+    Ini ini;
+    ini.Load(CoopDir(dir) + L"coop.ini");
+    std::wstring custom = Utf8ToWide(ini.Get("game", "user_dir"));
+    if (!custom.empty()) {  // the mod's own rule (app/patches): a relative folder is under coop\ of the game
+        if (custom.size() > 1 && custom[1] != L':' && custom[0] != L'\\') custom = CoopDir(dir) + custom;
+        return WithSlash(custom);
+    }
+    return paths::Documents() + L"GTA San Andreas User Files\\";
+}
+
+}  // namespace coop::launcher::game

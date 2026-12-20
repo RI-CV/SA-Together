@@ -1,143 +1,202 @@
 #include "entities/release/Release.h"
 
 #include <algorithm>
-#include <cstdlib>
 #include <cstring>
+#include <string_view>
+#include <utility>
+
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-literal-operator"
+#include <nlohmann/json.hpp>
+#pragma clang diagnostic pop
 
 #include "common/lib/util/Util.h"
-#include "shared/api/http/Http.h"
-#include "shared/config/Settings.h"
-#include "shared/lib/json/Json.h"
 
-namespace launcher::release {
+namespace coop::launcher::release {
 
-Version Version::Parse(std::string_view text) {
-    Version v;
-    while (!text.empty() && (text[0] == 'v' || text[0] == 'V' || text[0] == ' ')) text.remove_prefix(1);
-    int parts[3] = {0, 0, 0};
-    int n = 0;
-    size_t i = 0;
-    while (n < 3 && i < text.size() && text[i] >= '0' && text[i] <= '9') {
-        int value = 0;
-        while (i < text.size() && text[i] >= '0' && text[i] <= '9') value = value * 10 + (text[i++] - '0');
-        parts[n++] = value;
-        if (i < text.size() && text[i] == '.') ++i;
-        else break;
+void ReadNotes(const std::string& body, Release& out) {
+    std::vector<Section> all;
+    auto space = [](char c) { return c == ' ' || c == '\t'; };
+    for (const std::string& line : Split(body, '\n')) {
+        size_t level = line.find_first_not_of('#');
+        if (level != std::string::npos && level >= 1 && level <= 6 && space(line[level])) {
+            if (std::string title = Trim(line.substr(level)); !title.empty()) all.push_back({std::move(title), {}});
+        } else if (!all.empty() && line.size() > 2 && (line[0] == '-' || line[0] == '*' || line[0] == '+') && space(line[1])) {
+            if (std::string item = Trim(line.substr(2)); !item.empty()) all.back().items.push_back(std::move(item));
+        }
     }
-    if (n) {
-        v.major = parts[0];
-        v.minor = parts[1];
-        v.patch = parts[2];
+    for (Section& s : all) {
+        std::string title = ToLower(s.title);
+        // «установк»: the installation is not news
+        constexpr const char* kInstall = "\xD1\x83\xD1\x81\xD1\x82\xD0\xB0\xD0\xBD\xD0\xBE\xD0\xB2\xD0\xBA";
+        if (s.items.empty() || title.rfind(kInstall, 0) == 0 || title.rfind("instal", 0) == 0) continue;
+        bool russian = title.find_first_of("\xD0\xD1") != std::string::npos;  // the first byte of a Cyrillic letter in UTF-8
+        (russian ? out.ru : out.en).push_back(std::move(s));
     }
-    return v;
 }
 
-int Version::Compare(const Version& o) const {
-    if (major != o.major) return major < o.major ? -1 : 1;
-    if (minor != o.minor) return minor < o.minor ? -1 : 1;
-    if (patch != o.patch) return patch < o.patch ? -1 : 1;
-    return 0;
-}
-
-std::string Version::Str() const {
-    return std::to_string(major) + "." + std::to_string(minor) + "." + std::to_string(patch);
+std::vector<std::string> Titles(const Release& r, bool english) {
+    std::vector<std::string> out;
+    const std::vector<Section>& notes = r.Notes(english);
+    if (notes.empty()) return out;
+    for (std::string item : notes.front().items) {
+        if (item.rfind("**", 0) == 0) {
+            size_t end = item.find("**", 2);
+            item = end == std::string::npos ? item.substr(2) : item.substr(2, end - 2);
+        } else if (size_t dot = item.find(". "); dot != std::string::npos) {
+            item = item.substr(0, dot);
+        }
+        std::erase(item, '`');  // the marks of `code`: the main screen draws plain text
+        item = Trim(item);
+        while (!item.empty() && (item.back() == '.' || item.back() == ':')) item.pop_back();
+        if (!item.empty()) out.push_back(std::move(item));
+    }
+    return out;
 }
 
 namespace {
-
-bool EndsWith(const std::string& s, const char* tail) {
-    size_t n = strlen(tail);
-    return s.size() >= n && !s.compare(s.size() - n, n, tail);
+// Fields of the expected type or nothing: value() throws on another type, and a list in the cache with one ("draft":
+// "yes") closed the launcher at every start (the security check of 09.12)
+std::string Text(const nlohmann::json& o, const char* key) {
+    auto it = o.find(key);
+    return it != o.end() && it->is_string() ? it->get<std::string>() : "";
+}
+bool Flag(const nlohmann::json& o, const char* key) {
+    auto it = o.find(key);
+    return it != o.end() && it->is_boolean() && it->get<bool>();
+}
+uint64_t Number(const nlohmann::json& o, const char* key) {
+    auto it = o.find(key);
+    return it != o.end() && it->is_number_unsigned() ? it->get<uint64_t>() : 0;
 }
 
-// The package among a release's assets: a .zip that finished uploading, SA-Together-<tag>.zip first, then any
-// SA-Together-*.zip, then SA-COOP*.zip (the first packages' name), then any other .zip. Nothing else, whatever its
-// order: sa_together.exe is published beside it and is not an archive.
-void PickPackage(const json::Value& assets, Release& rel) {
-    std::string exact = coop::ToLower("sa-together-" + rel.tag + ".zip");
-    int best = 0;
-    for (const json::Value& a : assets.items) {
-        std::string name = a.Str("name"), lower = coop::ToLower(name), url = a.Str("browser_download_url");
-        if (!EndsWith(lower, ".zip") || url.empty()) continue;
-        std::string state = a.Str("state");
-        if (!state.empty() && state != "uploaded") continue;  // an upload that broke halfway
-        int rank = lower == exact ? 4 : lower.rfind("sa-together-", 0) == 0 ? 3 : lower.rfind("sa-coop", 0) == 0 ? 2 : 1;
-        if (rank <= best) continue;
-        best = rank;
-        rel.assetName = name;
-        rel.assetUrl = url;
-        rel.assetSize = (uint64_t)a.Num("size");
-    }
+// "v0.3.5" -> "0.3.5"; empty when the tag names no version (the site's rule)
+std::string VersionOf(const std::string& tag) {
+    std::string v = tag.substr(!tag.empty() && tag[0] == 'v');
+    return v.find_first_not_of("0123456789.") == std::string::npos && v.find('.') != std::string::npos ? v : "";
 }
 
+// The archive of the mod: SA-Together-v1.5.2.zip; the first release, v1.0, named its own another way
+bool IsPackage(const std::string& asset, const std::string& tag) {
+    return asset == "SA-Together-" + tag + ".zip" || (tag == "v1.0" && asset.ends_with(".zip"));
+}
+
+void NewestFirst(std::vector<Release>& all) {
+    std::stable_sort(all.begin(), all.end(), [](const Release& a, const Release& b) { return Compare(a.version, b.version) > 0; });
+}
 }  // namespace
 
-const Release* LatestInstallable(const std::vector<Release>& list) {
-    for (const Release& r : list)
-        if (r.HasPackage()) return &r;
-    return nullptr;
+bool Parse(const std::string& json, std::vector<Release>& out) {
+    out.clear();
+    nlohmann::json doc = nlohmann::json::parse(json, nullptr, false);
+    if (!doc.is_array()) return false;
+    for (const auto& r : doc) {
+        if (!r.is_object() || Flag(r, "draft") || Flag(r, "prerelease")) continue;
+        Release rel;
+        rel.version = VersionOf(Text(r, "tag_name"));
+        rel.date = Text(r, "published_at").substr(0, 10);
+        rel.url = Text(r, "html_url");
+        ReadNotes(Text(r, "body"), rel);
+        auto assets = r.find("assets");
+        if (assets != r.end() && assets->is_array())
+            for (const auto& a : *assets)
+                if (a.is_object() && IsPackage(Text(a, "name"), Text(r, "tag_name")) && Text(a, "browser_download_url").rfind(kAssets, 0) == 0) {
+                    rel.zipUrl = Text(a, "browser_download_url");
+                    rel.zipSize = Number(a, "size");
+                }
+        if (!rel.version.empty()) out.push_back(std::move(rel));
+    }
+    NewestFirst(out);
+    return !out.empty();
 }
 
-bool Fetch(std::vector<Release>& out, std::string& why) {
+namespace {
+std::string Between(const std::string& s, const char* from, const char* to) {
+    size_t a = s.find(from);
+    if (a == std::string::npos) return "";
+    a += strlen(from);
+    size_t b = s.find(to, a);
+    return b == std::string::npos ? "" : s.substr(a, b - a);
+}
+
+std::string Unescape(const std::string& s) {
+    static constexpr std::pair<std::string_view, char> kNames[] = {{"&lt;", '<'}, {"&gt;", '>'}, {"&quot;", '"'}, {"&#39;", '\''}, {"&amp;", '&'}};
+    std::string out;
+    for (size_t i = 0; i < s.size(); ++i) {
+        char c = s[i];
+        if (c == '&')
+            for (auto& [name, ch] : kNames)
+                if (s.compare(i, name.size(), name) == 0) {
+                    c = ch, i += name.size() - 1;
+                    break;
+                }
+        out += c;
+    }
+    return out;
+}
+
+// the headings, lists, ** and ` of a release's HTML as release-notes.md has them
+std::string FromHtml(const std::string& html) {
+    std::string out;
+    bool begins = false;  // an item's text begins on the next line when blank lines part the items (<li> <p>)
+    for (size_t i = 0; i < html.size(); ++i) {
+        if (html[i] != '<') {
+            if (begins && (unsigned char)html[i] <= ' ') continue;
+            begins = false;
+            out += html[i];
+            continue;
+        }
+        size_t end = html.find('>', i);
+        if (end == std::string::npos) break;
+        std::string tag = html.substr(i + 1, end - i - 1);
+        tag.resize(std::min(tag.size(), tag.find(' ')));
+        if (tag.size() == 2 && tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6') out += "\n## ";
+        else if (tag == "li") out += "\n- ", begins = true;
+        else if (tag == "strong" || tag == "/strong") out += "**";
+        else if (tag == "code" || tag == "/code") out += '`';
+        i = end;
+    }
+    return Unescape(out);
+}
+}  // namespace
+
+bool ParseFeed(const std::string& xml, const std::vector<Release>& known, std::vector<Release>& out) {
     out.clear();
-    http::Response r = http::Get(kReleasesApi, L"Accept: application/vnd.github+json\r\n");
-    if (r.error) return why = "WinHTTP " + std::to_string(r.error), false;
-    if (r.status != 200) return why = "HTTP " + std::to_string(r.status), false;
-    json::Value root;
-    if (!json::Parse(r.body, root) || root.type != json::Value::Array) return why = "JSON", false;
-    for (const json::Value& item : root.items) {
-        if (item.Flag("draft")) continue;
+    for (size_t at = xml.find("<entry>"); at != std::string::npos;) {
+        size_t next = xml.find("<entry>", at + 1);
+        std::string entry = xml.substr(at, next == std::string::npos ? next : next - at);
+        at = next;
+        std::string tag = Between(entry, "/releases/tag/", "\"");
         Release rel;
-        rel.tag = item.Str("tag_name");
-        rel.name = item.Str("name");
-        rel.body = item.Str("body");
-        rel.date = item.Str("published_at").substr(0, 10);
-        rel.version = Version::Parse(rel.tag);
-        if (!rel.version.Valid()) continue;
-        PickPackage(item["assets"], rel);  // none: listed, marked, not installable
+        rel.version = VersionOf(tag);
+        if (rel.version.empty()) continue;  // the tag goes into an address
+        rel.date = Between(entry, "<updated>", "T");
+        rel.url = "https://github.com/" + std::string(kRepo) + "/releases/tag/" + tag;
+        rel.zipUrl = kAssets + tag + "/SA-Together-" + tag + ".zip";
+        ReadNotes(FromHtml(Unescape(Between(entry, "<content type=\"html\">", "</content>"))), rel);
         out.push_back(std::move(rel));
     }
-    std::stable_sort(out.begin(), out.end(),
-                     [](const Release& a, const Release& b) { return a.version.Compare(b.version) > 0; });
-    return true;
-}
-
-std::wstring NotesText(const Release& r) {
-    std::string out;
-    for (std::string line : coop::Split(r.body, '\n')) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        // links: [text](url) -> text
-        for (size_t open; (open = line.find('[')) != std::string::npos;) {
-            size_t close = line.find("](", open);
-            size_t end = close == std::string::npos ? close : line.find(')', close);
-            if (end == std::string::npos) break;
-            line = line.substr(0, open) + line.substr(open + 1, close - open - 1) + line.substr(end + 1);
+    NewestFirst(out);
+    // the feed's date is the last edit's, and it has ten releases: the days and the older ones known already stay
+    const size_t fresh = out.size();
+    for (const Release& k : known) {
+        auto it = std::find_if(out.begin(), out.begin() + fresh, [&](const Release& r) { return r.version == k.version; });
+        if (it != out.begin() + fresh) {
+            it->date = k.date;
+            if (!k.zipUrl.empty()) it->zipUrl = k.zipUrl;  // the first release names its archive in its own way
         }
-        std::string clean;
-        for (size_t i = 0; i < line.size(); ++i) {
-            if (line[i] == '`' || (line[i] == '*' && i + 1 < line.size() && line[i + 1] == '*')) {
-                if (line[i] == '*') ++i;
-                continue;
-            }
-            clean += line[i];
-        }
-        size_t hashes = 0;
-        while (hashes < clean.size() && clean[hashes] == '#') ++hashes;
-        if (hashes && hashes < clean.size() && clean[hashes] == ' ') {
-            std::string title = coop::Trim(clean.substr(hashes));
-            if (!out.empty()) out += "\r\n";
-            out += title + "\r\n" + std::string(title.size() < 60 ? title.size() : 60, '-') + "\r\n";
-            continue;
-        }
-        size_t indent = clean.find_first_not_of(' ');
-        if (indent != std::string::npos && (clean[indent] == '-' || clean[indent] == '*') && indent + 1 < clean.size() &&
-            clean[indent + 1] == ' ') {
-            out += std::string(indent + 2, ' ') + "\xE2\x80\xA2 " + clean.substr(indent + 2) + "\r\n";  // a bullet
-            continue;
-        }
-        out += clean + "\r\n";
+        else if (fresh && Compare(k.version, out[fresh - 1].version) < 0) out.push_back(k);
     }
-    return coop::Utf8ToWide(out);
+    return !out.empty();
 }
 
-}  // namespace launcher::release
+int Compare(const std::string& a, const std::string& b) {
+    auto pa = Split(a, '.'), pb = Split(b, '.');
+    for (size_t i = 0; i < std::max(pa.size(), pb.size()); ++i) {
+        int x = i < pa.size() ? atoi(pa[i].c_str()) : 0, y = i < pb.size() ? atoi(pb[i].c_str()) : 0;
+        if (x != y) return x < y ? -1 : 1;
+    }
+    return 0;
+}
+
+}  // namespace coop::launcher::release

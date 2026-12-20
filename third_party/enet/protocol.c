@@ -1387,7 +1387,7 @@ enet_protocol_check_timeouts (ENetHost * host, ENetPeer * peer, ENetEvent * even
 
        outgoingCommand -> roundTripTimeout *= 2;
 
-       /* SA:COOP: the wait between two sends of one command stops growing at half a second (four round trips on a
+       /* SA:Together: the wait between two sends of one command stops growing at half a second (four round trips on a
           slow line). Doubled without end, a command lost a few times in a row was next sent 2, 4 and 8 s later: the
           whole reliable stream behind it stood (a host's teleport request and its cars never came to a phone on
           Wi-Fi), and nine losses in a row dropped the peer after 15 s, some thirty are needed now (30.11.2026). The

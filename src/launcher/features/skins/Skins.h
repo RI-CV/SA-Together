@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace launcher::skins {
+namespace coop::launcher::skins {
 
 // The player's own skins of the mod: a .dff and a .txd of one name in coop\skins (the F4 window's own tab, sent to the
 // other players). Set aside ones wait in coop\skins-disabled, where the mod does not look.
@@ -28,6 +28,6 @@ AddResult AddFiles(const std::vector<std::wstring>& files);  // .dff and .txd pi
 AddResult AddFolder(const std::wstring& dir);                // every .dff of the folder with its .txd
 
 bool SetEnabled(const Item& item, bool on, DWORD& error);
-bool Remove(const Item& item, DWORD& error);
+bool Remove(const Item& item, DWORD& error);  // to the recycle bin
 
-}  // namespace launcher::skins
+}  // namespace coop::launcher::skins

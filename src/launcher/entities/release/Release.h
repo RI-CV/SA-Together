@@ -1,36 +1,48 @@
 #pragma once
 #include <cstdint>
 #include <string>
-#include <string_view>
 #include <vector>
 
-namespace launcher::release {
+namespace coop::launcher::release {
 
-struct Version {
-    int major = -1, minor = 0, patch = 0;
-    bool Valid() const { return major >= 0; }
-    static Version Parse(std::string_view text);  // "v1.2.0", "1.2", "v1.0"
-    int Compare(const Version& o) const;          // <0 older, 0 same, >0 newer
-    std::string Str() const;                      // "1.2.0"
+constexpr const char* kRepo = "rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op";
+// the archive is taken from the repository's own releases only (09.12: a cached list could have named any address)
+constexpr const char* kAssets = "https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/download/";
+
+// A list of a release's text, «Что нового» or «Исправления»: its items as they are written there, with ** and `
+struct Section {
+    std::string title;
+    std::vector<std::string> items;
+    bool operator==(const Section&) const = default;
 };
 
-// A published release of GitHub with its package: the .zip among its assets (SA-Together-vX.Y.Z.zip), never the
-// launcher sa_together.exe published beside it nor GitHub's zipball (the source code, no game files)
+// A release of SA:Together on GitHub
 struct Release {
-    std::string tag, name, body, date;  // date: "2026-12-12"
-    std::string assetUrl, assetName;    // empty: no package, it cannot be installed
-    uint64_t assetSize = 0;
-    Version version;
-    bool HasPackage() const { return !assetUrl.empty(); }
+    std::string version;             // "0.3.5" (the tag without its v)
+    std::string date;                // "2026-12-04"
+    std::string url;                 // the release's page
+    std::string zipUrl;              // its SA-Together-<tag>.zip
+    uint64_t zipSize = 0;
+    std::vector<Section> ru, en;     // its lists in each language
+    bool operator==(const Release&) const = default;
+    // the lists in that language (a Spanish one counts as English: no Russian letters), in the other when it has none
+    const std::vector<Section>& Notes(bool english) const {
+        const std::vector<Section>&own = english ? en : ru, &other = english ? ru : en;
+        return own.empty() ? other : own;
+    }
 };
 
-// The newest release with a package (the list as Fetch gives it), nullptr when none has one
-const Release* LatestInstallable(const std::vector<Release>& list);
+// GitHub's answer to /repos/.../releases: published, not drafts, a version in the tag; the highest version first
+bool Parse(const std::string& json, std::vector<Release>& out);
+// the same out of the repository's feed (releases.atom), completed with the list known before: the text there is HTML, the
+// archives have no size
+bool ParseFeed(const std::string& xml, const std::vector<Release>& known, std::vector<Release>& out);
+// the lists of a release's text (release-notes.md) as the site reads them (latest.ts, sectionsOf): under headings of any
+// level, the installation left out; a heading with a Russian letter is a Russian list's
+void ReadNotes(const std::string& body, Release& out);
+// the titles of the first list's items: "**Голос по расстоянию.** ..." -> "Голос по расстоянию"
+std::vector<std::string> Titles(const Release& r, bool english);
+// a < b: -1, equal 0, a > b: 1 ("0.3.10" is newer than "0.3.9")
+int Compare(const std::string& a, const std::string& b);
 
-// Every published release (no drafts), newest first. Blocking: GitHub's API over WinHTTP.
-bool Fetch(std::vector<Release>& out, std::string& why);
-
-// The release's notes (GitHub's Markdown) as plain text for a text box: headings, bullets, no marks.
-std::wstring NotesText(const Release& r);
-
-}  // namespace launcher::release
+}  // namespace coop::launcher::release

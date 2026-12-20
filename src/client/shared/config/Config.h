@@ -29,12 +29,17 @@ struct ClientConfig {
     bool friendlyFire = false;  // host: the players can hurt each other
     bool partnerTeleport = true;  // host: the partners may use /tp and /tphere
     bool sharedLife = false;      // host: a partner's death fails the host's story mission
-    bool partnerCheats = true;    // host: the partners' cheat codes work
+    bool partnerCheats = true;    // host: cheat codes work (0 bans everyone's, the host's too)
     bool vehicleSpawner = false;  // host: every player may call any vehicle (the F5 window)
     int modCheck = 2;             // host: a partner without our modloader vehicles and textures 2: does not get in, 1: is
                                   // told what it lacks, 0: no check
     bool reconnect = true;        // a lost connection: the game gets back in by itself
     int maxPlayers = 2;           // host: how many play, 2 to 4
+    bool lobbyPublic = false;     // host: [lobby] public, the game is in the launcher's list of open games (features/lobby)
+    // partner: the last game it got into (F9's «Вернуться»): the host's name and what the join took. Apart from host and
+    // password, which every attempt writes, a code typed wrong among them
+    std::string lastHost, lastJoin, lastPassword;
+    int lastPort = 7788;
 
     // [game]
     bool windowed = false;
@@ -77,12 +82,12 @@ struct ClientConfig {
     int speakerDevice = -1;
     std::string micName, speakerName;  // the devices chosen in the F9 window, by name (a number moves when one is plugged in);
                                        // empty: the numbers above
-    struct PlayerVolume {
-        float volume = 1.0f;  // on top of voiceVolume
-        bool muted = false;
-    };
-    std::map<std::string, PlayerVolume> voicePlayers;  // by nickname, the F2 window; only those that differ from the default
-    std::string VoicePlayersText() const;              // as coop.ini has them: name:80|name:100m
+
+    // [discord]
+    bool discordStatus = true;        // enabled: the player's status in Discord (features/discord, off without an application)
+    // [steam]
+    bool steamWay = true;             // enabled: invites and joins through Steam as Spacewar (features/steam-join)
+    bool steamOverlay = true;         // overlay: Steam's overlay in the game; off by itself after a start it did not live
 
     // [keys]
     int chatKey = 0x54;               // T

@@ -13,6 +13,8 @@
 #include "common/api/protocol/Protocol.h"
 #include "common/lib/ini/Ini.h"
 #include "common/lib/log/Log.h"
+#include "common/lib/save/SaveCheck.h"
+#include "common/lib/save/SaveTitle.h"
 #include "common/lib/util/Util.h"
 #include "entities/mission/Mission.h"
 #include "entities/personal-car/PersonalCars.h"
@@ -24,7 +26,8 @@
 #include "shared/game/Game.h"
 #include "shared/game/Script.h"
 #include "shared/lib/core/Core.h"
-#include "shared/lib/firewall/Firewall.h"
+#include "common/lib/firewall/Firewall.h"
+#include "shared/lib/steam/Steam.h"
 #include "shared/ui/chat/Chat.h"
 
 namespace coop::flow {
@@ -41,6 +44,9 @@ std::string g_hostToken;  // what our server takes for its host's word (Hello::h
 bool g_isHosting = false;
 uint64_t g_phaseTime = 0;
 int g_connectAttempts = 0;
+// partner: what got it in, kept for F9's «Вернуться к ...» (OnOnline)
+std::string g_joinArg, g_joinPassword;
+uint16_t g_joinPort = 0;
 
 HANDLE g_serverProcess = nullptr;
 HANDLE g_serverJob = nullptr;
@@ -59,6 +65,16 @@ bool g_progressUpload = false;      // host: the next snapshot goes to the partn
 // check of 18.11: the snapshot went up, nobody got it)
 bool g_loadedUpload = false;
 std::vector<uint8_t> g_pendingWorld;  // partner: the host's world after its progress, loaded at a safe moment
+// The game's first start in this process lives a few seconds of game time before the mod loads another world over it:
+// mods set themselves up in it, and CLEO+'s IS_GAME_FIRST_START is true in that start only. A follower's new game got
+// the host's world in its first frame (11.12): Busy Pedestrians never loaded its models, took the addresses of an older
+// run of the game from its ini, and the game fell in CLEO+ at the first prop it gave a passer-by. Its scripts wait up to
+// 1 s before they look.
+constexpr uint32_t kFirstStartMs = 3000;
+bool g_firstStartLived = false;
+uint32_t g_startedGameMs = 0;          // game time at the last start
+std::vector<uint8_t> g_youngWorld;     // follower: the host's world that came in the first start's first seconds
+uint64_t g_youngSince = 0;
 uint64_t g_pendingSince = 0, g_pendingToldMs = 0;  // partner: when it came, when the log last said what holds it
 bool g_pendingProgress = true;                     // ... and it is our game's progress (OnWorldReceived)
 uint64_t g_reloadFadeMs = 0;                       // partner: when the screen began to go black for that load
@@ -78,7 +94,11 @@ void SetPhase(Phase p) {
     g_phaseTime = NowMs();
 }
 
+std::wstring g_uncheckedWorld;  // a host's world written while the game had none: checked when the game's load starts
+std::string g_failAfterLoad;    // a host's world the game's load refused: told on the next frame, not from inside the loader
+
 void Fail(const std::string& why) {
+    g_uncheckedWorld.clear();
     g_error = why;
     g_hasSpot = g_returning = false;  // a reload that failed: its spot is no use to the next world
     g_pendingWorld.clear();
@@ -118,6 +138,20 @@ void LetServerThroughFirewall(const std::wstring& exe) {
                                                 : state == firewall::State::Blocked ? "blocked"
                                                 : state == firewall::State::NoRule  ? "no rule for it"
                                                                                     : "not readable");
+    // What else may keep friends out, for the log of a join that failed from the internet only (07.12: a friend came in
+    // through ZeroTier, never through the host's open port): an antivirus's own firewall, Windows' "block all incoming"
+    if (std::string all = firewall::Firewalls(); !all.empty()) LOGI("Firewalls Windows knows: %s", all.c_str());
+    if (firewall::BlocksAllInbound()) {
+        LOGW("Windows Firewall blocks all incoming connections on this network");
+        ui::TheChat().AddError(TR("В брандмауэре Windows включено «Блокировать все входящие подключения». Друзья не подключатся, "
+                                  "пока эта галочка стоит.",
+                                  "Windows Firewall has \"Block all incoming connections\" on. Friends cannot connect while it is set."));
+    }
+    if (std::string tools = firewall::PacketChangers(); !tools.empty()) {
+        LOGW("Running here: %s. It sends the packets of the ports it is set to its own way", tools.c_str());
+        ui::TheChat().AddSystem(TR("У вас запущен zapret. Если друг не сможет подключиться, выключите zapret на время игры.",
+                                   "zapret runs on this PC. If a friend cannot connect, turn zapret off while you play."));
+    }
     if ((state != firewall::State::Blocked && state != firewall::State::NoRule) || !Cfg().firewallPrompt) return;
     ui::TheChat().AddSystem(TR("Брандмауэр Windows не пропускает друзей к серверу. Подтвердите запрос Windows, и мод разрешит coop-server.exe.",
                                "Windows Firewall keeps friends from the server. Confirm the Windows prompt and the mod will allow coop-server.exe."));
@@ -235,7 +269,7 @@ bool StartServerProcess(const std::wstring& worldPath, bool newGame) {
 void StopServerProcess() {
     if (g_serverProcess) {
         wchar_t name[64];
-        swprintf(name, 64, L"Local\\SA-COOP-stop-%lu", GetProcessId(g_serverProcess));
+        swprintf(name, 64, L"Local\\SA-Together-stop-%lu", GetProcessId(g_serverProcess));
         if (HANDLE stop = OpenEventW(EVENT_MODIFY_STATE, FALSE, name)) {
             SetEvent(stop);
             CloseHandle(stop);
@@ -304,9 +338,16 @@ void OnOnline() {
             else g_worldUploadPending = true;  // give the server a fresh world
         }
     } else {
+        // F9's «Вернуться к ...» after the partner left or closed the game: what got it in, and the host's name
+        auto& cfg = Cfg();
+        if (!g_joinArg.empty()) {
+            cfg.lastHost = net.ServerName(), cfg.lastJoin = g_joinArg, cfg.lastPort = g_joinPort, cfg.lastPassword = g_joinPassword;
+            SaveConnectSettings();
+        }
         g_follower = g_prologueWait = g_worldNone = false;  // a new session: the server says again whether the host is in a prologue
         // what was waiting from a session that dropped is older than the world asked for now (it was loaded over it)
         g_pendingWorld.clear();
+        g_youngWorld.clear();
         g_hasSpot = false;
         if (net.PhoneHost()) {  // no world of its can come: ours, the host's story put in it (host-vars)
             if (core::IsInGame()) {
@@ -365,6 +406,11 @@ void SaveConnectSettings() {
     ini.SetInt("connect", "partner_cheats", cfg.partnerCheats);
     ini.SetInt("connect", "vehicle_spawner", cfg.vehicleSpawner);
     ini.SetInt("connect", "max_players", cfg.maxPlayers);
+    ini.Set("connect", "last_host", cfg.lastHost);
+    ini.Set("connect", "last_join", cfg.lastJoin);
+    ini.Set("connect", "last_password", cfg.lastPassword);
+    ini.SetInt("connect", "last_port", cfg.lastPort);
+    ini.SetInt("lobby", "public", cfg.lobbyPublic);
     ini.SetInt("connect", "mod_check", cfg.modCheck);
     ini.SetInt("connect", "reconnect", cfg.reconnect);
     ini.Set("skins", "share", cfg.skinShare ? "worn" : "off");
@@ -392,7 +438,7 @@ void SaveConnectSettings() {
     ini.SetInt("voice", "proximity", cfg.voiceProximity);
     ini.Set("voice", "microphone", cfg.micName);
     ini.Set("voice", "speakers", cfg.speakerName);
-    ini.Set("voice", "players", cfg.VoicePlayersText());
+    ini.SetInt("steam", "enabled", cfg.steamWay);
     // the radar's route switch for those whose coop.ini was made before it had one (a player looked for it, 07.11); only
     // when missing: the file's value is read at the start, an edit made since would be undone
     if (ini.Get("game", "gps").empty()) ini.SetInt("game", "gps", cfg.gps);
@@ -436,62 +482,6 @@ std::string StatusText() {
     return "";
 }
 
-// The title of the mission a save was made after, by its GXT key (CStats::LastMissionPassedName), as the English game
-// names it: a translated game's own save name is in its font's codes, which our fonts cannot show, and the list showed
-// no name at all (Kruptor asked for it on October 25). The stats are a save's 17th block (CGenericGameStorage::GenericSave),
-// the key after their floats, ints and kills by ped type (CStats::Save: 0x148, 0x37C and 0x80 bytes).
-const std::pair<const char*, const char*> kMissionTitles[] = {
-    {"ITBEG", "In the Beginning"}, {"INTRO_1", "Big Smoke"}, {"INTRO_2", "Ryder"}, {"SWEET_1", "Tagging up Turf"},
-    {"SWEET1B", "Cleaning the Hood"}, {"SWEET_3", "Drive-Thru"}, {"SWEET_2", "Nines and AK's"},
-    {"SWEET_4", "Drive-By"}, {"SWEET_5", "Sweet's Girl"}, {"SWEET_6", "Cesar Vialpando"}, {"SWEET_7", "Los Sepulcros"},
-    {"CRASH_2", "Doberman"}, {"CRASH_1", "Burning Desire"}, {"CRASH_3", "Gray Imports"}, {"RYDER_1", "Home Invasion"},
-    {"RYDER_3", "Catalyst"}, {"RYDER_2", "Robbing Uncle Sam"}, {"SMOKE_1", "OG Loc"}, {"SMOKE_2", "Running Dog"},
-    {"SMOKE_3", "Wrong Side of the Tracks"}, {"SMOKE_4", "Just Business"}, {"STRAP_1", "Life's a Beach"},
-    {"STRAP_2", "Madd Dogg's Rhymes"}, {"STRAP_3", "Management Issues"}, {"STRAP_4", "House Party"},
-    {"CESAR_1", "High Stakes, Low-rider"}, {"LA1FIN1", "Reuniting the Families"}, {"LA1FIN2", "The Green Sabre"},
-    {"BCRASH1", "Badlands"}, {"BCESAR4", "Wu Zi Mu"}, {"BCES4_2", "Farewell, my love..."},
-    {"TRAILER", "King in Exile"}, {"TRUTH_1", "Body Harvest"}, {"TRUTH_2", "Are you going to San Fierro?"},
-    {"GAR_1", "Wear Flowers in your Hair"}, {"GAR_2", "Deconstruction"}, {"SCRA_1", "555 WE TIP"},
-    {"SCRA_2", "Snail Trail"}, {"WUZI_1", "Mountain Cloud Boys"}, {"FAR_4", "Ran Fa Li"}, {"FAR_5", "Lure"},
-    {"WUZI_2", "Amphibious Assault"}, {"WUZI_4", "The Da Nang Thang"}, {"SYND_1", "Photo Opportunity"},
-    {"SYND_2", "Jizzy"}, {"SYND_3", "Outrider"}, {"SYND_4", "Ice Cold Killa"}, {"SYND_6", "Toreno's Last Flight"},
-    {"SYND_7", "Yay Ka-Boom-Boom"}, {"SYND_5", "Pier 69"}, {"FAR_2", "T-Bone Mendez"}, {"FAR_3", "Mike Toreno"},
-    {"STEAL_1", "Zeroing In"}, {"STEAL_2", "Test Drive"}, {"STEAL_4", "Customs Fast Track"},
-    {"STEAL_5", "Puncture Wounds"}, {"FAR_1", "Back to School"}, {"ZERO_1", "Air Raid"}, {"ZERO_2", "Supply Lines..."},
-    {"ZERO_4", "New Model Army"}, {"BEEFY", "Beefy Baron"}, {"DESERT1", "Monster"}, {"DESERT2", "Highjack"},
-    {"DESERT3", "Interdiction"}, {"DESERT4", "Verdant Meadows"}, {"DESERT6", "N.O.E."}, {"DESERT9", "Stowaway"},
-    {"DESERT8", "Black Project"}, {"DESER10", "Green Goo"}, {"DESERT5", "Learning to Fly"},
-    {"CASINO1", "Fender Ketchup"}, {"CASEEN2", "Explosive Situation"}, {"CASINO3", "You've had your Chips"},
-    {"CASINO7", "Fish in a Barrel"}, {"CASINO4", "Don Peyote"}, {"CASINO5", "Intensive Care"},
-    {"CASINO6", "The Meat Business"}, {"CASINO9", "Freefall"}, {"CASIN10", "Saint Mark's Bistro"},
-    {"VCRASH1", "Misappropriation"}, {"VCRASH2", "High Noon"}, {"DOC_2", "Madd Dogg"},
-    {"HEIST_1", "Architectural Espionage"}, {"HEIST_3", "Key to her Heart"}, {"HEIST_2", "Dam and Blast"},
-    {"HEIST_4", "Cop Wheels"}, {"HEIST_5", "Up, Up and Away!"}, {"HEIST_9", "Breaking the Bank at Caligula's"},
-    {"MAN_1", "A Home in the Hills"}, {"MAN_2", "Vertical Bird"}, {"MAN_3", "Home Coming"},
-    {"MAN_5", "Cut Throat Business"}, {"GROVE_1", "Beat Down on B Dup"}, {"GROVE_2", "Grove 4 Life"},
-    {"RIOT_1", "Riot"}, {"RIOT_2", "Los Desperados"}, {"RIOT_4", "End of the Line"}, {"TRUCK", "Trucking"},
-    {"QUARRY", "Quarry"}, {"TAXI_M", "Taxi Driver"}, {"AMBUL_M", "Paramedic"}, {"FIRE_M", "Firefighter"},
-    {"COP_M", "Vigilante"}, {"BURGLAR", "Burglar"}, {"PIMP", "Pimping"}, {"STAD_01", "Dirt Track"},
-    {"STAD_02", "Kickstart"}, {"STAD_03", "8-Track"}, {"STAD_04", "Blood Ring"}, {"TRACE_1", "Race Tournament"},
-    {"BOTTY", "Beat the Cock!"}, {"COUR1", "Courier"}, {"MOUNTN", "The Chiliad Challenge"}, {"BMX", "BMX"},
-    {"NRG500", "NRG-500"},
-};
-const char* TitleInSave(const std::vector<uint8_t>& data) {
-    static const char kTag[] = "BLOCK";
-    size_t at = 0;
-    for (int block = 0; block < 17; ++block) {
-        auto it = std::search(data.begin() + (ptrdiff_t)(block ? at + 5 : 0), data.end(), kTag, kTag + 5);
-        if (it == data.end()) return nullptr;
-        at = (size_t)(it - data.begin());
-    }
-    size_t key = at + 5 + 0x148 + 0x37C + 0x80;
-    if (key + 8 > data.size()) return nullptr;
-    std::string name((const char*)data.data() + key, strnlen((const char*)data.data() + key, 8));
-    for (auto& [k, title] : kMissionTitles)
-        if (name == k) return title;
-    return nullptr;
-}
-
 std::vector<SaveSlotInfo> ListSaveSlots() {
     std::vector<SaveSlotInfo> out;
     for (int s = 1; s <= 8; ++s) {
@@ -501,14 +491,6 @@ std::vector<SaveSlotInfo> ListSaveSlots() {
         std::wstring path = core::SlotPath(s);
         if (FileExists(path) && ReadFileBytes(path, data) && data.size() > 0x200 && memcmp(data.data(), "BLOCK", 5) == 0) {
             info.exists = true;
-            // CSimpleVariablesSaveStructure follows the "BLOCK" tag; the save name is GXT-encoded,
-            // so only show it when it is plain ASCII.
-            const uint8_t* sv = data.data() + 5;
-            std::string name;
-            for (int i = 0; i < 100 && sv[4 + i]; ++i) name += (char)sv[4 + i];
-            bool ascii = !name.empty();
-            for (char c : name)
-                if ((uint8_t)c < 0x20 || (uint8_t)c > 0x7E) ascii = false;
             WIN32_FILE_ATTRIBUTE_DATA fad{};
             GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fad);
             SYSTEMTIME st{};
@@ -517,8 +499,7 @@ std::vector<SaveSlotInfo> ListSaveSlots() {
             FileTimeToSystemTime(&local, &st);
             info.title = Format(TR("Слот %d · %02d.%02d.%04d, %02d:%02d", "Slot %d · %02d.%02d.%04d, %02d:%02d"), s, st.wDay,
                                 st.wMonth, st.wYear, st.wHour, st.wMinute);
-            if (ascii) info.title += " · " + name;
-            else if (const char* title = TitleInSave(data)) info.title += std::string(" · ") + title;
+            if (std::string title = save::Title(data); !title.empty()) info.title += " · " + title;
         } else {
             info.title = Format(TR("Слот %d · пусто", "Slot %d · empty"), s);
         }
@@ -529,6 +510,7 @@ std::vector<SaveSlotInfo> ListSaveSlots() {
 
 void Host(int slot, uint16_t port, const std::string& password) {
     auto& cfg = Cfg();
+    g_joinArg.clear();
     g_error.clear();
     g_returning = false;
     g_isHosting = true;
@@ -556,7 +538,11 @@ void Host(int slot, uint16_t port, const std::string& password) {
     g_connectAttempts = 0;
 }
 
-void Join(const std::string& hostArg, uint16_t port, const std::string& password) {
+void Join(const std::string& hostArg, uint16_t port, const std::string& password, uint64_t steamHost) {
+    // Every join says its way. After a Steam invite that failed, the same code typed or got by an invite link went through
+    // Steam again and never came to its own ways, ZeroTier among them (15.12). Getting back in (Reconnect) keeps it.
+    steam::SetRoute(steamHost ? hostArg : "", steamHost);
+    g_joinArg = hostArg, g_joinPort = port, g_joinPassword = password;
     auto& cfg = Cfg();
     // "file:<path>": the invite code written by a server (dedicated servers, test setups)
     std::string host = hostArg;
@@ -604,12 +590,19 @@ void Leave() {
     StopServerProcess();
     g_isHosting = g_follower = g_prologueWait = g_worldNone = g_progressUpload = g_loadedUpload = g_hasSpot = g_returning = false;
     g_pendingWorld.clear();
+    g_youngWorld.clear();
     SetPhase(Phase::Idle);
     ui::TheChat().AddSystem(TR("Вы вышли из совместной игры.", "You left the co-op game."));
 }
 
 namespace {
 void LoadHostWorld(const std::vector<uint8_t>& data);
+
+bool FirstStartLived() {
+    if (!g_firstStartLived && g_gameStartedAt && core::IsPlayerReady() && game::TimeMs() - g_startedGameMs >= kFirstStartMs)
+        g_firstStartLived = true;
+    return g_firstStartLived;
+}
 
 // a reload must not cut into anything: on foot, alive, no cutscene, no mission here or at the host's
 int WantedLevel() {
@@ -628,6 +621,7 @@ int WantedLevel() {
 const char* ReloadBlocker(bool anyStars) {
     game::CPlayerPed* me = game::FindPlayerPed(0);
     if (!core::IsPlayerReady() || !me) return "no player";
+    if (!FirstStartLived()) return "the game's first seconds";
     if (me->InVehicle()) return "in a vehicle";
     // riding a vehicle with no seat for him (features/aboard), or a mission's gunner: attached, not in it. The world loaded
     // in the middle of a flight and he came back at that height with no plane under him (10.11 audit)
@@ -761,6 +755,7 @@ void Reconnect() {
 bool Returning() { return g_returning; }
 
 void Update() {
+    if (!g_failAfterLoad.empty()) Fail(std::exchange(g_failAfterLoad, std::string()));
     auto& net = Net();
     // report our status to the server (used for world hand-over and the player list)
     static int lastStatus = -1;
@@ -775,11 +770,20 @@ void Update() {
     static bool wasOnline = false;
     bool online = net.Online();
     if (online && !wasOnline) OnOnline();
+    if (!online && wasOnline) g_youngWorld.clear();
     if (!online && wasOnline && g_phase != Phase::Idle && !BeginReconnect(g_phase)) {
         SetPhase(Phase::Idle);
         g_error = net.FailReason();
     }
     wasOnline = online;
+    // noted every frame while the first start lives, not only when a world comes
+    bool firstStartLived = FirstStartLived();
+    // a follower's: once the first start has lived, or a minute on if its new game never started
+    if (!g_youngWorld.empty() && (firstStartLived || NowMs() - g_youngSince > 60000)) {
+        std::vector<uint8_t> data = std::move(g_youngWorld);
+        g_youngWorld.clear();
+        LoadHostWorld(data);
+    }
     // the screen went black for a reload of the host's world that is off now (the session dropped): back from black
     if (g_reloadFadeMs && (g_pendingWorld.empty() || g_phase != Phase::Playing) && core::IsPlayerReady()) {
         g_reloadFadeMs = 0;
@@ -790,10 +794,10 @@ void Update() {
         case Phase::StartingServer:
             if (!ServerProcessAlive()) {
                 Fail(TR("Сервер не запустился: порт уже занят, или его остановил антивирус. Подробности в файле "
-                        "coop\\server-data\\server.log (если игра стоит в Program Files, то в %LOCALAPPDATA%\\SA-COOP\\server-data), "
+                        "coop\\server-data\\server.log (если игра стоит в Program Files, то в %LOCALAPPDATA%\\SA-Together\\server-data), "
                         "а если он пустой, добавьте папку игры в исключения антивируса.",
                         "The server did not start: the port is taken, or an antivirus stopped it. See coop\\server-data\\server.log "
-                        "(%LOCALAPPDATA%\\SA-COOP\\server-data for a game in Program Files), and if it is empty, add the game "
+                        "(%LOCALAPPDATA%\\SA-Together\\server-data for a game in Program Files), and if it is empty, add the game "
                         "folder to the antivirus exclusions."));
                 break;
             }
@@ -918,6 +922,7 @@ void OnHostInPrologue() {
     if (Net().IsHost() || g_prologueWait) return;
     g_prologueWait = true;
     g_pendingWorld.clear();  // the old game's progress is no world to load any more
+    g_youngWorld.clear();
     g_hasSpot = g_returning = false;
     g_phaseTime = NowMs();
     ui::TheChat().AddSystem(TR("Хост проходит пролог. Вы появитесь рядом с ним, когда CJ сядет на велосипед.",
@@ -1026,7 +1031,29 @@ bool SameMainScm(const std::vector<uint8_t>& save) {
     return !known;
 }
 
+// The game's loader takes a save's counts, sizes, handles and script offsets as they are: a host's world is walked first
+// as it would read it (the security check of 09.12.2026: a stranger's host from the list of open games could write over
+// the game's memory of whoever joined). A world of another game's limits fails here too.
+const char* WorldUnfit() {
+    return TR("Мир хоста не загрузится: он не подходит к вашей игре. Нужны одинаковые версия игры и моды, которые меняют "
+              "её пределы.",
+              "The host's world cannot load: it does not fit your game. You both need the same game version and the same "
+              "mods that change its limits.");
+}
+bool WorldFits(const std::vector<uint8_t>& data) {
+    save::Room room = game::SaveRoom();
+    std::string why = save::Check(data, room);
+    if (!why.empty())
+        LOGW("The host's world is refused: %s (here: tags %u, pools %u/%u/%u/%u, doors %u, resources %u)", why.c_str(), room.tags,
+             room.pedPool, room.objectPool, room.buildingPool, room.dummyPool, room.enexPool, room.resources);
+    return why.empty();
+}
+// the game has its own world data: models, pools and tags come with CGame::Initialise, after the main menu's first game
+bool GameHasWorld() { return game::PedPool() && game::ModelInfoOf(0); }
+
 void LoadHostWorld(const std::vector<uint8_t>& data) {
+    bool checked = GameHasWorld();
+    if (checked && !WorldFits(data)) return Fail(WorldUnfit());
     if (!SameMainScm(data)) {
         Fail(TR("Мир хоста не загрузится, потому что ваш файл data\\script\\main.scm не такой, как у хоста. Нужны "
                 "одинаковые версия игры и моды, которые меняют сюжет.",
@@ -1048,7 +1075,7 @@ void LoadHostWorld(const std::vector<uint8_t>& data) {
     }
     wchar_t local[MAX_PATH];
     if (DWORD n = written ? 0 : GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH); n && n < MAX_PATH) {
-        std::wstring dir = std::wstring(local) + L"\\SA-COOP\\world\\";
+        std::wstring dir = std::wstring(local) + L"\\SA-Together\\world\\";
         EnsureDirectory(dir);
         path = dir + L"partner_world.b";
         written = WriteFileBytes(path, data.data(), data.size());
@@ -1061,7 +1088,9 @@ void LoadHostWorld(const std::vector<uint8_t>& data) {
     ui::TheChat().AddSystem(g_follower ? TR("Пролог позади. Загружаем мир хоста...", "The prologue is over. Loading the host's world...")
                                        : TR("Мир хоста получен. Загружаем...", "Got the host's world. Loading..."));
     g_follower = g_prologueWait = false;
+    g_uncheckedWorld = checked ? L"" : path;
     if (!core::LoadSaveFile(path)) {
+        g_uncheckedWorld.clear();
         Fail(TR("Мир хоста не загрузился. Скорее всего, у вас разные версии игры или модов.",
                 "The host's world did not load. Most likely your game or mod versions differ."));
         return;
@@ -1069,6 +1098,16 @@ void LoadHostWorld(const std::vector<uint8_t>& data) {
     SetPhase(Phase::LoadingWorld);
 }
 }  // namespace
+
+bool LoadMayStart() {
+    if (g_uncheckedWorld.empty()) return true;
+    std::wstring path = std::move(g_uncheckedWorld);
+    g_uncheckedWorld.clear();
+    std::vector<uint8_t> data;
+    if (ReadFileBytes(path, data) && WorldFits(data)) return true;
+    g_failAfterLoad = WorldUnfit();  // the game says the load failed and starts over; the session ends next frame
+    return false;
+}
 
 void OnWorldReceived(const std::vector<uint8_t>& data, bool progress) {
     if (Net().IsHost()) return;
@@ -1081,12 +1120,19 @@ void OnWorldReceived(const std::vector<uint8_t>& data, bool progress) {
                       : "Another world of the host came (it loaded a save): loads as soon as nothing holds it");
         return;
     }
+    if (g_follower && !FirstStartLived()) {  // its own new game is the first start and has only begun
+        if (g_youngWorld.empty()) LOGI("The host's world came in the game's first seconds: it loads once the first start has lived %u ms", kFirstStartMs);
+        g_youngWorld = data;
+        g_youngSince = NowMs();
+        return;
+    }
     if (g_returning) SaveSpotOfReturn();
     LoadHostWorld(data);
 }
 
 void OnGameStarted() {
     g_gameStartedAt = NowMs();
+    g_startedGameMs = game::TimeMs();
     if (g_phase == Phase::Reconnecting && !Net().Online() && !g_lostLoading) {  // the player loaded a game of its own meanwhile
         LOGI("Reconnecting: another game was loaded, no more tries");
         Net().Disconnect();
