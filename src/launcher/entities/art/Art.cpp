@@ -18,12 +18,22 @@ namespace {
 constexpr size_t kMost = 60;  // pictures of the folder the menu takes
 constexpr const char* kModes[] = {"game", "own", "mixed"};
 constexpr const char* kKindNames[] = {"hero", "back", "viewer"};
+constexpr const wchar_t* kFolders[] = {L"personajes", L"fondos", L"skins"};
 
 std::vector<Item> g_items;
 Mode g_mode = Mode::Game;
-int g_chosen = 0;
+int g_chosen = -1;
 
-std::wstring IniPath() { return Folder() + L"arte.ini"; }
+std::wstring Root() { return paths::Data() + L"arte\\"; }
+std::wstring IniPath() { return Root() + L"arte.ini"; }
+std::wstring PathOf(const Item& i) { return Folder(i.kind) + i.file; }
+
+// A name no file of the folder has yet
+std::wstring FreeName(Kind kind, const std::wstring& stem, const std::wstring& ext) {
+    std::wstring name = stem + ext;
+    for (int i = 2; FileExists(Folder(kind) + name); ++i) name = stem + L"-" + std::to_wstring(i) + ext;
+    return name;
+}
 
 bool IsPicture(const std::wstring& file) {
     size_t dot = file.find_last_of(L'.');
@@ -51,7 +61,7 @@ std::vector<int> Of(Kind kind) {
 }
 }  // namespace
 
-std::wstring Folder() { return paths::Data() + L"arte\\"; }
+std::wstring Folder(Kind kind) { return Root() + kFolders[(int)kind] + L"\\"; }
 
 std::vector<Item>& All() { return g_items; }
 Mode Current() { return g_mode; }
@@ -92,37 +102,53 @@ void Load() {
 }
 
 void Refresh() {
-    std::vector<std::wstring> files;
-    WIN32_FIND_DATAW fd;
-    if (HANDLE h = FindFirstFileW((Folder() + L"*").c_str(), &fd); h != INVALID_HANDLE_VALUE) {
+    struct File {
+        std::wstring name;
+        Kind kind;
+        uint64_t stamp;
+        bool known = false;
+    };
+    std::vector<File> files;
+    for (int k = 0; k < kKinds; ++k) {
+        const std::wstring folder = Folder((Kind)k);
+        EnsureDirectory(folder);  // the player finds where each picture goes
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW((folder + L"*").c_str(), &fd);
+        if (h == INVALID_HANDLE_VALUE) continue;
         do {
-            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && IsPicture(fd.cFileName)) files.push_back(fd.cFileName);
-        } while (files.size() < kMost && FindNextFileW(h, &fd));
+            if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !IsPicture(fd.cFileName)) continue;
+            uint64_t time = (uint64_t)fd.ftLastWriteTime.dwHighDateTime << 32 | fd.ftLastWriteTime.dwLowDateTime;
+            files.push_back({fd.cFileName, (Kind)k, time ^ (uint64_t)fd.nFileSizeLow << 20});
+        } while (FindNextFileW(h, &fd));
         FindClose(h);
     }
-    std::erase_if(g_items, [&](const Item& i) {
-        bool gone = std::none_of(files.begin(), files.end(), [&](const std::wstring& f) { return SameName(f, i.file); });
-        if (gone && i.state == Item::State::Ready) gfx::Gfx().Drop(i.pic);
+    const size_t had = g_items.size();
+    std::erase_if(g_items, [&](Item& i) {
+        auto f = std::find_if(files.begin(), files.end(), [&](const File& f) { return f.kind == i.kind && SameName(f.name, i.file); });
+        const bool gone = f == files.end() || f->known;
+        if (!gone) f->known = true;
+        if (gone || (i.stamp && i.stamp != f->stamp)) {
+            if (i.state == Item::State::Ready) gfx::Gfx().Drop(i.pic);
+            i.state = Item::State::Unread;
+        }
+        if (!gone) i.stamp = f->stamp;
         return gone;
     });
-    const size_t known = g_items.size();
-    for (const std::wstring& f : files) {
-        if (std::any_of(g_items.begin(), g_items.end(), [&](const Item& i) { return SameName(i.file, f); })) continue;
-        Item item;  // put there by hand: its kind by its look
-        item.file = f;
-        bool clear = false;
-        if (gfx::Gfx().Load(Folder() + f, item.pic, clear) == gfx::Loaded::Ok) {
-            item.state = Item::State::Ready;
-            item.kind = clear ? Kind::Hero : Kind::Back;
-        }
+    bool changed = g_items.size() != had;
+    if (changed) g_chosen = -1;
+    for (const File& f : files) {
+        if (f.known || g_items.size() >= kMost) continue;
+        Item item;  // put there by hand
+        item.file = f.name, item.kind = f.kind, item.stamp = f.stamp;
         Reset(item);
         g_items.push_back(std::move(item));
+        changed = true;
     }
-    if (g_items.size() != known) Save();
+    if (changed) Save();
 }
 
 void Save() {
-    EnsureDirectory(Folder());
+    EnsureDirectory(Root());
     Ini ini;
     ini.Set("art", "mode", kModes[(int)g_mode]);
     ini.SetInt("pictures", "count", (int)g_items.size());
@@ -142,7 +168,7 @@ void Save() {
 bool Ready(Item& item) {
     if (item.state == Item::State::Unread) {
         bool clear;
-        gfx::Loaded r = gfx::Gfx().Load(Folder() + item.file, item.pic, clear);
+        gfx::Loaded r = gfx::Gfx().Load(PathOf(item), item.pic, clear);
         item.state = r == gfx::Loaded::Ok ? Item::State::Ready : r == gfx::Loaded::TooBig ? Item::State::TooBig : Item::State::Damaged;
         if (r != gfx::Loaded::Ok) LOGW("Art: %s is not shown (%s)", WideToUtf8(item.file).c_str(), r == gfx::Loaded::TooBig ? "too big" : "damaged");
         Look(item);
@@ -151,6 +177,18 @@ bool Ready(Item& item) {
 }
 
 void Changed(Item& item) { Look(item); }
+
+bool Move(Item& item, Kind kind) {
+    if (kind == item.kind) return true;
+    const size_t dot = item.file.find_last_of(L'.');
+    EnsureDirectory(Folder(kind));
+    const std::wstring name = FreeName(kind, item.file.substr(0, dot), item.file.substr(dot));
+    if (!MoveFileW(PathOf(item).c_str(), (Folder(kind) + name).c_str())) return false;
+    item.file = name, item.kind = kind;
+    Reset(item);
+    Save();
+    return true;
+}
 
 void Reset(Item& item) {
     item.size = item.kind == Kind::Hero ? 0.5f : 0.0f;
@@ -164,9 +202,9 @@ Place PlaceOf(const Item& item) {
     return {item.pic, (0.5f - item.x) * 800, h * aspect, h, item.y * 600};  // only down: lifted, its cut lower edge would show
 }
 
-Added Add(const std::vector<std::wstring>& files) {
+Added Add(const std::vector<std::wstring>& files, Kind kind) {
     Added out;
-    EnsureDirectory(Folder());
+    EnsureDirectory(Folder(kind));
     for (const std::wstring& from : files) {
         std::wstring name = from.substr(from.find_last_of(L'\\') + 1);
         Item item;
@@ -179,16 +217,16 @@ Added Add(const std::vector<std::wstring>& files) {
         // the copy is what was read: no larger than the menu needs, nothing of a photograph's hidden data in it
         std::wstring stem = name.substr(0, name.find_last_of(L'.'));
         if (stem.size() > 60) stem.resize(60);
-        item.file = stem + L".png";
-        for (int i = 2; FileExists(Folder() + item.file); ++i) item.file = stem + L"-" + std::to_wstring(i) + L".png";
-        if (!gfx::Gfx().Save(item.pic, Folder() + item.file)) {
-            DeleteFileW((Folder() + item.file).c_str());
+        item.kind = kind;
+        item.file = FreeName(kind, stem, L".png");
+        if (!gfx::Gfx().Save(item.pic, PathOf(item))) {
+            DeleteFileW(PathOf(item).c_str());
             gfx::Gfx().Drop(item.pic);
             out.error = true;
             break;
         }
         item.state = Item::State::Ready;
-        item.kind = clear ? Kind::Hero : Kind::Back;
+        if (kind == Kind::Hero && !clear) out.solid.push_back(name);
         Reset(item);
         g_items.push_back(std::move(item));
         ++out.count;
@@ -200,9 +238,10 @@ Added Add(const std::vector<std::wstring>& files) {
 bool Remove(int index) {
     if (index < 0 || index >= (int)g_items.size()) return false;
     const Item item = g_items[index];
-    if (!shell::Recycle({Folder() + item.file})) return false;
+    if (!shell::Recycle({PathOf(item)})) return false;
     if (item.state == Item::State::Ready) gfx::Gfx().Drop(item.pic);
     g_items.erase(g_items.begin() + index);
+    g_chosen = -1;
     Save();
     return true;
 }

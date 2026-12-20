@@ -90,6 +90,7 @@ public:
     void Pixels(const uint32_t* px, int w, int h, float x, float y);
     float Scale() const;  // device pixels in one of the canvas
     float Aspect(Pic pic) const;  // width / height
+    std::pair<int, int> Pixels(Pic pic);  // as kept in memory
 
     // A picture of the player's (PNG, JPG, BMP) under a Pic of its own, no larger than the menu needs, turned as the camera
     // held it. clear: it has see-through parts, and is cut to what shows.

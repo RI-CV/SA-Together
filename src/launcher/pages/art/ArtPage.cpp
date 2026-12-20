@@ -20,7 +20,28 @@ using namespace gfx;
 namespace {
 
 const wchar_t* KindName(art::Kind kind) {
+    return kind == art::Kind::Hero ? TR(L"Персонажи", L"Characters") : kind == art::Kind::Back ? TR(L"Фоны", L"Backgrounds") : L"Skins";
+}
+
+const wchar_t* PlaceName(art::Kind kind) {
     return kind == art::Kind::Hero ? TR(L"Персонаж", L"Character") : kind == art::Kind::Back ? TR(L"Фон", L"Background") : L"Skins";
+}
+
+art::Kind Step(art::Kind kind, int change) { return (art::Kind)(((int)kind + (change == -1 ? art::kKinds - 1 : 1)) % art::kKinds); }
+
+// What the launcher reads from the folder. The sizes are those the menu has on a screen of 1440 lines; the least ones, of 720.
+const wchar_t* Needs(art::Kind kind) {
+    switch (kind) {
+        case art::Kind::Hero:
+            return TR(L"Формат: PNG с прозрачным фоном, до 64 МБ и 50 мегапикселей.\nРазмер: 1300 px в высоту и до 1280 в ширину. Не меньше 650 в высоту.\nНижний край стоит на краю экрана: обрежьте персонажа ровно по пояс или по ноги.",
+                      L"Format: PNG with a see-through background, up to 64 MB and 50 megapixels.\nSize: 1300 px high and up to 1280 wide. At least 650 high.\nThe picture's lower edge stands on the screen's: cut the character straight at the waist or legs.");
+        case art::Kind::Back:
+            return TR(L"Формат: JPG, PNG или BMP, до 64 МБ и 50 мегапикселей.\nРазмер: квадрат 1024 x 1024 px. Не меньше 600 x 600.\nЛишнее обрезается, края уходят в чёрный: главное держите в середине.",
+                      L"Format: JPG, PNG or BMP, up to 64 MB and 50 megapixels.\nSize: a square of 1024 x 1024 px. At least 600 x 600.\nWhat does not fit is cut and the edges fade to black: keep what matters in the middle.");
+        default:
+            return TR(L"Формат: JPG, PNG или BMP, до 64 МБ и 50 мегапикселей.\nРазмер: 1000 x 1080 px. Не меньше 500 x 540.\nСкин стоит в середине, земля должна быть внизу. Видна первая нескрытая картинка.",
+                      L"Format: JPG, PNG or BMP, up to 64 MB and 50 megapixels.\nSize: 1000 x 1080 px. At least 500 x 540.\nThe skin stands in the middle, with the ground below. The first picture not hidden is shown.");
+    }
 }
 
 void AskDelete(widgets::Question& ask, int index, std::function<void(bool)> then) {
@@ -37,10 +58,18 @@ class Art : public ui::Page {
 public:
     Art() { art::Refresh(); }
     bool Modal() const override { return m_ask.Open(); }
-    uint64_t FrameAt() const override { return m_scroll.FrameAt(); }
-    void Shown() override { m_message.clear(); }
+    uint64_t FrameAt() const override { return m_scroll.FrameAt() ? m_scroll.FrameAt() : m_look; }
+    void Shown() override {
+        m_message.clear();
+        // its own page may have moved it to another folder
+        if (art::Chosen() >= 0 && art::Chosen() < (int)art::All().size()) m_kind = art::All()[art::Chosen()].kind;
+    }
 
     void Frame(ui::Ui& ui) override {
+        if (!m_ask.Open() && GetTickCount64() >= m_look) {  // files put in the folder meanwhile
+            art::Refresh();
+            m_look = GetTickCount64() + 1000;
+        }
         ui.Mute(m_ask.Open(), m_ask.Under());
         Content(ui);
         ui.Mute(false);
@@ -51,50 +80,59 @@ private:
     void Content(ui::Ui& ui) {
         auto& g = ui.g;
         auto& items = art::All();
-        const int count = (int)items.size();
+        std::vector<int> of;  // those of the folder
+        for (int i = 0; i < (int)items.size(); ++i)
+            if (items[i].kind == m_kind) of.push_back(i);
+        const int count = (int)of.size();
         m_shown = std::clamp(m_shown, 0, std::max(0, count - 1));
-        if (int at = ui.Focus() - 1; at >= 0 && at < count) m_shown = at;
+        if (int at = ui.Focus() - 2; at >= 0 && at < count) m_shown = at;
         const ui::Rect stage{ui.W - 500, 110, 470, ui.H - 304};
-        if (count) Preview(ui, items[m_shown], stage);
-        widgets::Title(ui, TR(L"Картинки меню", L"Menu pictures"), count && ui.Focus() >= 1 && ui.Focus() <= count
+        if (count) Preview(ui, items[of[m_shown]], stage);
+        widgets::Title(ui, TR(L"Картинки меню", L"Menu pictures"), count && ui.Focus() >= 2 && ui.Focus() < count + 2
                                                                        ? TR(L"Enter - настроить, Delete - удалить", L"Return - adjust, Delete - remove")
                                                                        : TR(L"Enter или щелчок - выбрать", L"Return or click - select"));
-        const float w = std::min(760.0f, stage.x - 40), row = ui.ItemHeight(), top = 128 + row + 14;
+        const float w = std::min(760.0f, stage.x - 40), row = ui.ItemHeight();
         if (int c = ui.Row(TR(L"Показывать", L"Show"), widgets::ArtMode(), 30, 124, w)) {
             art::SetMode((art::Mode)(((int)art::Current() + (c == -1 ? 2 : 1)) % 3));
             m_message.clear();
         }
-        if (!count)
-            g.Wrapped(style::kBody, 90, top + 14, w - 120,
-                      TR(L"Своих картинок пока нет. PNG с прозрачным фоном станет персонажем, остальные станут фоном. Их видно только на этом компьютере.",
-                         L"No pictures of yours yet. A PNG with a see-through background becomes a character, any other a background. Only this PC shows them."),
-                      colour::kDim);
+        if (int c = ui.Row(TR(L"Папка", L"Folder"), KindName(m_kind), 30, 124 + row, w)) {
+            m_kind = Step(m_kind, c);
+            m_shown = 0;
+            m_message.clear();
+            return ui.Again();
+        }
+        const float needs = 124 + 2 * row + 10, top = needs + g.Wrapped(style::kBody, 90, needs, w - 60, Needs(m_kind), colour::kGray) + 12;
+        if (!count) g.Text(style::kBody, 90, top + 6, TR(L"В этой папке пока нет картинок.", L"This folder has no pictures yet."), colour::kDim);
         int open = -1;
-        m_scroll.Begin(ui, {0, top, 30 + w, ui.H - 224 - top}, count, row, true, 1);
+        m_scroll.Begin(ui, {0, top, 30 + w, ui.H - 224 - top}, count, row, true, 2);
         for (int i = 0; i < count; ++i) {
-            art::Item& it = items[i];
+            art::Item& it = items[of[i]];
+            if (m_scroll.Seen(i)) art::Ready(it);
+            const auto [pw, ph] = g.Pixels(it.pic);
             bool bad = it.state == art::Item::State::Damaged || it.state == art::Item::State::TooBig;
             std::wstring value = it.state == art::Item::State::Damaged  ? TR(L"Повреждена", L"Damaged")
                                  : it.state == art::Item::State::TooBig ? TR(L"Велика", L"Too big")
-                                 : it.hidden                            ? TR(L"Скрыта", L"Hidden")
-                                                                        : KindName(it.kind);
+                                 : it.hidden                            ? TR(L"Скрыта", L"Not shown")
+                                                                        : std::to_wstring(pw) + L" x " + std::to_wstring(ph);
             if (widgets::FileRow(ui, it.file.substr(0, it.file.find_last_of(L'.')), value, 30, m_scroll.Y(i), w, bad ? colour::kError : 0, m_scroll.Seen(i)) == 2) open = i;
         }
         m_scroll.End(ui);
-        if (count && ui.In().key == VK_DELETE) Delete(m_shown);
+        if (count && ui.In().key == VK_DELETE) Delete(of[m_shown]);
 
         if (!m_message.empty()) g.Text(style::kBody, 90, ui.H - 208, widgets::Fit(ui, style::kBody, m_message, ui.W - 130), m_colour);
         float x = 30;
         const float y = ui.H - 180;
         if (widgets::Next(ui, TR(L"Добавить", L"Add"), x, y)) Add(shell::PickFiles(TR(L"Картинки (.png, .jpg, .bmp)", L"Pictures (.png, .jpg, .bmp)"), L"*.png;*.jpg;*.jpeg;*.bmp"));
-        if (widgets::Next(ui, TR(L"Удалить", L"Delete"), x, y, count > 0)) Delete(m_shown);
+        if (widgets::Next(ui, TR(L"Удалить", L"Delete"), x, y, count > 0)) Delete(of[m_shown]);
         if (widgets::Next(ui, TR(L"Открыть папку", L"Open the folder"), x, y)) {
-            art::Save();  // makes the folder
-            shell::Open(art::Folder());
+            art::Refresh();  // makes the folder
+            shell::Open(art::Folder(m_kind));
+            return ui.Again();
         }
         if (ui.Item(TR(L"Назад", L"Back"), 30, ui.H - 110)) ui.Back();
-        if (open >= 0 && art::Ready(items[open])) {
-            art::Chosen() = open;
+        if (open >= 0 && art::Ready(items[of[open]])) {
+            art::Chosen() = of[open];
             ui.Go(ui::PageId::ArtImage);
         }
     }
@@ -115,12 +153,12 @@ private:
 
     void Add(const std::vector<std::wstring>& files) {
         if (files.empty()) return;
-        art::Added r = art::Add(files);
+        art::Added r = art::Add(files, m_kind);
         m_colour = colour::kSelected;
         m_message.clear();
         if (r.count) {
             m_message = TR(L"Добавлено картинок: ", L"Pictures added: ") + std::to_wstring(r.count) + L".";
-            m_shown = (int)art::All().size() - 1;
+            m_shown = (int)std::count_if(art::All().begin(), art::All().end(), [this](const art::Item& i) { return i.kind == m_kind; }) - 1;
             if (art::Current() == art::Mode::Game) {  // else nothing would change in the menu
                 art::SetMode(art::Mode::Mixed);
                 m_message += TR(L" Теперь в меню они вместе с картинками игры.", L" The menu now shows them along with the game's.");
@@ -133,6 +171,7 @@ private:
             m_message += L".";
             m_colour = colour::kError;
         };
+        list(r.solid, TR(L"Без прозрачного фона, виден прямоугольник: ", L"No see-through background, shown as a rectangle: "));
         list(r.damaged, TR(L"Не читаются: ", L"Cannot be read: "));
         list(r.tooBig, TR(L"Слишком большие: ", L"Too big: "));
         if (r.error) m_message = Failed(), m_colour = colour::kError;
@@ -145,7 +184,9 @@ private:
         });
     }
 
+    art::Kind m_kind = art::Kind::Hero;
     int m_shown = 0;
+    uint64_t m_look = 0;  // when the folders are looked at again
     widgets::Scroll m_scroll;
     widgets::Question m_ask;
     std::wstring m_message;
@@ -175,11 +216,7 @@ private:
         g.Text(style::kInput, 90, 128, widgets::Fit(ui, style::kInput, it.file, 520), colour::kGray, Edge::Thin);
         const float w = 640, h = ui.ItemHeight();
         float y = 168;
-        if (int c = ui.Row(TR(L"Место", L"Place"), KindName(it.kind), 30, y, w)) {
-            it.kind = (art::Kind)(((int)it.kind + (c == -1 ? art::kKinds - 1 : 1)) % art::kKinds);
-            art::Reset(it);
-            m_dirty = true;
-        }
+        if (int c = ui.Row(TR(L"Место", L"Place"), PlaceName(it.kind), 30, y, w)) m_error = art::Move(it, Step(it.kind, c)) ? L"" : Failed();
         y += h;
         if (ui.Row(TR(L"Видна в меню", L"Seen in the menu"), it.hidden ? TR(L"Нет", L"No") : TR(L"Да", L"Yes"), 30, y, w)) it.hidden = !it.hidden, m_dirty = true;
         y += h;

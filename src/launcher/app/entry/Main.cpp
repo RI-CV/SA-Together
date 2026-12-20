@@ -4,6 +4,7 @@
 #include <objbase.h>
 #include <shellapi.h>
 
+#include <algorithm>
 #include <map>
 #include <string>
 #include <vector>
@@ -53,8 +54,11 @@ int Shot(int argc, wchar_t** argv) {
     std::vector<std::wstring> pictures;  // --art <file>: added to the menu's pictures as the page's file chooser does
     for (int i = 1; i + 1 < argc; ++i)
         if (wcscmp(argv[i], L"--art") == 0) pictures.push_back(argv[i + 1]);
+    art::Kind kind = art::Kind::Hero;  // --art-kind 0|1|2: the folder they go to
+    for (int i = 1; i + 1 < argc; ++i)
+        if (wcscmp(argv[i], L"--art-kind") == 0) kind = (art::Kind)std::clamp(_wtoi(argv[i + 1]), 0, art::kKinds - 1);
     if (!pictures.empty()) {
-        art::Added r = art::Add(pictures);
+        art::Added r = art::Add(pictures, kind);
         LOGI("Art: %d added, %u damaged, %u too big, error %d", r.count, (unsigned)r.damaged.size(), (unsigned)r.tooBig.size(), r.error);
     }
     app::Router router;

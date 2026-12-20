@@ -110,10 +110,11 @@ Se conservan las funciones que el lanzador de SA:COOP ya trae: crear partida, un
 ### 2.4. Arte propio en el menú
 
 1. En Opciones, un apartado **"Arte del menú"** con tres modos: **del juego** (por defecto), **mío** y **mezclado**.
-2. "Agregar imagen" copia el archivo a `%LOCALAPPDATA%\SA-Together\arte`, fuera de la carpeta del juego, para que una actualización no lo borre. Otro botón abre esa carpeta.
-3. Dos tipos de imagen:
+2. "Agregar" copia el archivo a `%LOCALAPPDATA%\SA-Together\arte`, fuera de la carpeta del juego, para que una actualización no lo borre. Cada uso tiene su carpeta: `personajes`, `fondos` y `skins`. La carpeta decide dónde se ve la imagen, y otro botón la abre para poner archivos a mano. La página muestra el formato y las dimensiones que pide cada una.
+3. Tres tipos de imagen:
    - **Personaje**, en la esquina inferior derecha: PNG con fondo transparente. Rota cada 15 segundos, como los originales.
-   - **Fondo**, en la esquina superior derecha: JPG o PNG.
+   - **Fondo**, en la esquina superior derecha: JPG, PNG o BMP.
+   - **Skins**, detrás del modelo del visor: JPG, PNG o BMP.
 4. Cada imagen tiene vista previa, tamaño, posición y opciones para ocultarla o quitarla. Quitarla borra solo la copia, no el archivo original.
 5. Una imagen dañada o demasiado grande se rechaza con un aviso y se usa la del juego. Nunca impide abrir el lanzador.
 6. Lo que cada persona agrega se ve solo en su PC. Para que una imagen le aparezca a todo el mundo, se incluye en `src/launcher/res` y sale con la versión.

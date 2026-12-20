@@ -378,6 +378,11 @@ bool Painter::Save(Pic pic, const std::wstring& path) {
     return b && PngEncoder(png) && b->Save(path.c_str(), &png, nullptr) == G::Ok;
 }
 
+std::pair<int, int> Painter::Pixels(Pic pic) {
+    G::Bitmap* b = Source(pic);
+    return b ? std::pair{(int)b->GetWidth(), (int)b->GetHeight()} : std::pair{0, 0};
+}
+
 void Painter::Drop(Pic pic) {
     ForgetScaled(pic);
     if (Own* own = OwnOf(pic)) own->bitmap.reset();

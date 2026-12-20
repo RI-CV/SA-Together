@@ -26,7 +26,7 @@ void Title(ui::Ui& ui, std::wstring_view title, std::wstring_view hint) {
 std::wstring ArtMode() {
     return art::Current() == art::Mode::Game  ? TR(L"Из игры", L"The game's art")
            : art::Current() == art::Mode::Own ? TR(L"Мои", L"Mine")
-                                              : TR(L"Вперемешку", L"Mixed");
+                                              : TR(L"Вместе", L"Mixed");
 }
 
 float Status(ui::Ui& ui, float x, float y, float w, std::wstring_view left, Colour leftColour, std::wstring_view right,
