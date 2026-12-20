@@ -133,7 +133,7 @@ void NetClient::ThreadMain(std::string host, uint16_t port) {
     // a join by a friend's Steam invite (features/steam-join): the code's way is Steam's, to the host's Steam id
     std::unique_ptr<steam::Tunnel> overSteam;
     if (g_viaCode) {
-        LOGI("Код приглашения: хост %s", codeEp.ForLog().c_str());
+        LOGI("Invite code: host %s", codeEp.ForLog().c_str());
         keys = crypto::KeysOfCode(codeEp.ip, codeEp.port, secret);
         if (uint64_t steamHost = steam::RouteFor(host)) {
             overSteam = std::make_unique<steam::Tunnel>(steamHost);
@@ -154,7 +154,7 @@ void NetClient::ThreadMain(std::string host, uint16_t port) {
         if (!verified && !m_quit)
             tracer = std::thread([this, ip = codeEp.ip] { LOGI("The way to the host: %s", nat::TracePath(ip, m_quit).c_str()); });
     } else if (!g_viaCode && enet_address_set_host(&addr, host.c_str()) != 0) {
-        LOGE("Не удалось определить адрес сервера \"%s\"", host.c_str());
+        LOGE("Could not resolve the server address \"%s\"", host.c_str());
         enet_host_destroy(client);
         m_state = State::Disconnected;
         m_disconnectEvent = true;
@@ -187,9 +187,9 @@ void NetClient::ThreadMain(std::string host, uint16_t port) {
     }
     // a lossy line (2-6 %) dropped the connection now and then: 15 s before a silent peer counts as gone, 20 s at most
     enet_peer_timeout(peer, 0, 15000, 20000);
-    LOGI("Подключение к %s%s...",
+    LOGI("Connecting to %s%s...",
          viaTcp || viaZt ? codeEp.ForLog().c_str() : nat::Endpoint{target.host, target.port}.ForLog().c_str(),
-         !g_viaCode ? "" : overSteam ? " (через Steam)" : viaTcp ? " (по TCP)" : viaZt ? " (через ZeroTier)" : useRelay ? " (ретранслятор хоста)" : " (по коду)");
+         !g_viaCode ? "" : overSteam ? " (through Steam)" : viaTcp ? " (by TCP)" : viaZt ? " (through ZeroTier)" : useRelay ? " (the host's relay)" : " (by the code)");
 
     std::vector<Packet> outLocal;
     bool connected = false;  // ENet's connection: the key exchange runs over it, the game only once it is `secure`
@@ -244,7 +244,7 @@ void NetClient::ThreadMain(std::string host, uint16_t port) {
             viaTcp = tcpTaken() && tcp->Open();
             viaZt = !viaTcp && ztTaken() && zt->Open();
             if (viaTcp || viaZt || relay.host) {
-                LOGI("Напрямую сервер не отвечает. Подключаемся %s", viaTcp ? "по TCP" : viaZt ? "через ZeroTier" : "через ретранслятор");
+                LOGI("The server does not answer directly. Connecting %s", viaTcp ? "by TCP" : viaZt ? "through ZeroTier" : "through the relay");
                 enet_peer_reset(peer);
                 if (!viaTcp && !viaZt) viaRelay();
                 target = viaTcp ? tcp->Local() : viaZt ? zt->Local() : relay;
@@ -268,8 +268,8 @@ void NetClient::ThreadMain(std::string host, uint16_t port) {
                     ENetPacket* kp = net::MakePacket(kw.Data(), kw.Size(), proto::CH_RELIABLE);
                     if (enet_peer_send(peer, proto::CH_RELIABLE, kp) != 0) enet_packet_destroy(kp);
                     kexSentAt = GetTickCount64();
-                    LOGI("Соединение с сервером установлено (MTU %u%s)", peer->mtu,
-                         overSteam ? ", через Steam" : viaTcp ? ", по TCP" : viaZt ? ", через ZeroTier" : "");
+                    LOGI("Connection to the server established (MTU %u%s)", peer->mtu,
+                         overSteam ? ", through Steam" : viaTcp ? ", by TCP" : viaZt ? ", through ZeroTier" : "");
                     if (viaZt) LOGI("ZeroTier: the host's node is reached %s", zt->WayToHost().c_str());
                     if (!viaTcp) tcp.reset();  // the direct way took it: the host's TCP end is let go
                     if (!viaZt) zt.reset();    // and our ZeroTier node stops
@@ -282,9 +282,9 @@ void NetClient::ThreadMain(std::string host, uint16_t port) {
                     }
                     if (!connected && g_viaCode) NoteFirewalls(codeEp.ip);
                     m_byeData = ev.data;  // a server that stops says so (proto::kByeServerStops)
-                    LOGW("Соединение с сервером %s", connected ? "потеряно" : "не установлено");
+                    LOGW("Connection to the server %s", connected ? "lost" : "not established");
                     if (connected)
-                        LOGI("Перед разрывом: пинг %u мс, потери %.1f%%, без подтверждения %u байт, сервер молчал %u мс, код %u",
+                        LOGI("Before the drop: ping %u ms, loss %.1f%%, %u bytes unacknowledged, server silent for %u ms, code %u",
                              m_rtt.load(), lastLoss * 100.0 / (double)ENET_PEER_PACKET_LOSS_SCALE, lastInTransit,
                              enet_time_get() - lastHeard, ev.data);
                     connected = false;
@@ -312,7 +312,7 @@ void NetClient::ThreadMain(std::string host, uint16_t port) {
                                 secure = true;
                                 m_state = State::Connected;
                                 m_connectEvent = true;
-                                LOGI("Связь с сервером защищена%s", g_viaCode ? ": сервер подтвердил код приглашения" : " (вход по адресу, без кода)");
+                                LOGI("The link to the server is sealed%s", g_viaCode ? ": the server proved the invite code" : " (joined by address, without a code)");
                             } else {
                                 LOGW("The server did not prove the invite code in the key exchange");
                                 refuse(TR("сервер не подтвердил код приглашения. Код устарел (хост создал игру заново) или это чужой сервер",

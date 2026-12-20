@@ -24,6 +24,9 @@ class Session {
 public:
     enum class State { Offline, Connecting, Online, Failed };
     using Handler = void (*)(uint8_t from, Reader& r);
+    // what ended the last connection, or kept us out: Lost, the line; Busy, a refusal that passes by itself (our own old
+    // connection still holds our name or our place); Refused, one that does not, or a kick; Closed, the host ended its game
+    enum class End { Lost, Busy, Refused, Closed };
 
     // hostToken: what the server we started gave its host (Flow), empty when joining another's
     void Connect(const std::string& host, uint16_t port, const std::string& nick, const std::string& password,
@@ -40,15 +43,16 @@ public:
     uint8_t MyId() const { return m_myId; }
     uint8_t HostId() const { return m_hostId; }
     const std::string& FailReason() const { return m_failReason; }
-    // the last session ended by the network: no kick, no stop of the server, not our own leaving
-    bool Dropped() const { return m_dropped; }
+    End EndedBy() const { return m_end; }
     const std::string& ServerName() const { return m_serverName; }
     bool FriendlyFire() const { return Online() && m_friendlyFire; }  // the host let the players hurt each other
     bool PartnerTeleport() const { return m_partnerTeleport; }  // the host let its partners use /tp and /tphere
     bool SharedLife() const { return Online() && m_sharedLife; }  // a partner's death fails the host's story mission
+    bool VehicleSpawner() const { return m_vehicleSpawner; }  // any vehicle may be called (the F5 window)
     bool PartnerCheats() const { return m_partnerCheats; }  // the host let the players use cheat codes (0.3.6: off is off for the host too)
     // the host plays on a phone (its server says so): its world comes as no PC save (entities/session Flow, host-vars)
     bool PhoneHost() const { return Online() && m_phoneHost; }
+    bool FileRelay() const { return Online() && m_fileRelay; }  // its server takes G_SKIN_FILES at full speed
     const std::map<uint8_t, PeerInfo>& Peers() const { return m_peers; }
     const PeerInfo* Peer(uint8_t id) const;
     std::string PeerName(uint8_t id) const;
@@ -57,6 +61,9 @@ public:
 
     void Send(uint8_t channel, const Writer& w) { m_net.Send(channel, w); }
     void SendChat(const std::string& text);
+    // The host turns calling any vehicle on or off in the game (F9): VehicleSpawner changes when the server's
+    // S_VEHICLE_SPAWNER comes back, for everyone at once. Nothing for a partner
+    void SetVehicleSpawner(bool on);
 
     void SetHandler(uint8_t msgId, Handler h) { m_handlers[msgId] = h; }
 
@@ -73,6 +80,7 @@ public:
     std::function<void(uint8_t id)> onPeerLeave;
     std::function<void(uint8_t newHost)> onHostChanged;
     std::function<void(const std::string&)> onInvite;      // the server learned its invite code
+    std::function<void(Reader&)> onMods;                    // partner: the host's modloader mods (C_MODS)
     uint32_t (*nameColour)(uint8_t id) = nullptr;           // a player's nickname in the chat (ARGB; entities/player)
     const std::string& InviteCode() const { return m_inviteCode; }
 
@@ -85,7 +93,7 @@ private:
     NetClient m_net;
     State m_state = State::Offline;
     std::string m_failReason;
-    bool m_dropped = false;
+    End m_end = End::Lost;
     std::string m_nick, m_password, m_hostToken;
     uint32_t m_connection = 0;  // counts Disconnect(): Update tells its own connection's end from a later one's
     uint8_t m_myId = 255, m_hostId = 255;
@@ -94,7 +102,9 @@ private:
     bool m_partnerTeleport = true;
     bool m_sharedLife = false;
     bool m_partnerCheats = true;
+    bool m_vehicleSpawner = false;
     bool m_phoneHost = false;
+    bool m_fileRelay = false;
     std::string m_inviteCode;
     std::map<uint8_t, PeerInfo> m_peers;
     Handler m_handlers[256] = {};

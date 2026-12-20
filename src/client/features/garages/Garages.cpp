@@ -22,6 +22,7 @@
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
 #include "entities/mission/Mission.h"
+#include "entities/personal-car/PersonalCars.h"
 #include "entities/player/Players.h"
 #include "entities/session/Flow.h"
 #include "entities/vehicle/Vehicles.h"
@@ -57,6 +58,8 @@ uint8_t* StoreOf(void* g) {  // CGarages::FindSafeHouseIndexForGarageType
     return (uint8_t*)(kStoredCars + (uintptr_t)Call<0x4489F0, int>((int)TypeOf(g)) * 0x100);
 }
 bool Inside(void* g, const CVector& p) { return CallMethod<0x448740, bool>(g, p); }  // CGarage::IsPointInsideGarage
+
+bool InsideOf(void* g, const CVector& p) { return Inside(g, p); }  // for entities/personal-car
 
 // the partner's game in the host's world: its garages keep nothing of their own
 bool Partner() { return Net().Online() && !Net().IsHost() && flow::InHostWorld(); }
@@ -197,8 +200,30 @@ void HostStore(StoreFn orig, void* garage, void* edx, void* stored, int maxSlot)
     PutPartnersBack(store);
 }
 void __fastcall HookStoreClosing(void* garage, void* edx, void* stored, int maxSlot) {  // the door closed (CGarage::Update)
-    if (Partner()) return AskToKeep(garage);
-    HostStore(g_origStoreClosing, garage, edx, stored, maxSlot);
+    // the car our player just put away is offered as a personal one: it passes for a mission car, which no store takes, and
+    // stands behind the shut door until the answer
+    CVehicle* offered = cars::DoorShut(&InsideOf, garage);
+    uint8_t by = offered ? offered->CreatedBy() : 0;
+    if (offered) Field<uint8_t>(offered, 0x4A4) = 2;  // CVehicle::m_nCreatedBy, the counters untouched
+    if (Partner()) AskToKeep(garage);
+    else HostStore(g_origStoreClosing, garage, edx, stored, maxSlot);
+    if (offered) Field<uint8_t>(offered, 0x4A4) = by;
+}
+// the answer was no: into the garage it stands in, as the door would have put it, if that is still shut
+void StoreDeclined(int handle) {
+    CVehicle* v = GetVehicle(handle);
+    if (!v || Occupied(v)) return;
+    void* g = nullptr;
+    for (int k = 0; !g && GarageAt(k); ++k)
+        if (IsHideout(TypeOf(GarageAt(k))) && Inside(GarageAt(k), v->GetPosition())) g = GarageAt(k);
+    if (!g || Field<uint8_t>(g, 0x4D) != 0) return;  // m_nDoorState: closed
+    if (Partner()) return AskToKeep(g);
+    uint8_t* place = FreePlace(StoreOf(g));
+    if (!place) return;
+    CallMethod<0x449760>(place, v);  // CStoredCar::StoreCar
+    StopEntering(v);
+    Cmd(0x00A6).I(handle).Run();  // DELETE_CAR
+    LOGI("Garage %s keeps the car (model %d) that did not become a personal one", NameOf(g).c_str(), (int)RecordModel(place));
 }
 void __fastcall HookStoreBeforeSave(void* garage, void* edx, void* stored, int maxSlot) {  // CloseHideOutGaragesBeforeSave
     if (Partner()) return AskToKeep(garage);
@@ -315,6 +340,7 @@ void SendCount(void* g) {
 using CountFn = int(__cdecl*)(int);
 CountFn g_origCount = nullptr;
 int __cdecl HookHideoutCount(int type) {  // CGarages::CountCarsInHideoutGarage: a car at the shut door (CGarage::Update)
+    if (cars::IsOurs(FindPlayerVehicle(0))) return 0;  // a personal car takes none of the garage's places: a full one opens too
     int house = Call<0x4489F0, int>(type);  // CGarages::FindSafeHouseIndexForGarageType
     if (Partner() && house >= 0 && house < kHouses && g_hostCount[house] >= 0) return g_hostCount[house];
     return g_origCount(type);
@@ -559,8 +585,21 @@ void HideoutUpdate(void* g, void* edx, int id) {
     if (flags & kDoorOpensUp) flags &= ~kDoorClosed;                   // no wall in it meanwhile
 }
 
+// The hangar of Las Venturas airport: a safe house's garage to CGarage::Update but for its store, which it skips
+// (0x44BE25), so nothing is told when the door shuts. For the personal aircraft it is
+void AirportHangarUpdate(void* g, void* edx, int id) {
+    uint8_t& state = Field<uint8_t>(g, 0x4D);
+    bool theirs = Net().Online() && core::IsPlayerReady() && OtherPlayerAt(g);
+    if (theirs && state == STATE_CLOSING) state = STATE_OPENING;  // as a safe house's (HideoutUpdate)
+    uint8_t was = state;
+    g_origGarageUpdate(g, edx, id);
+    if (theirs && (state == STATE_CLOSED || state == STATE_CLOSING)) state = STATE_OPENING;
+    else if (was == STATE_CLOSING && state == STATE_CLOSED) cars::DoorShut(&InsideOf, g);
+}
+
 void __fastcall HookGarageUpdate(void* g, void* edx, int id) {  // CGarages::Update -> CGarage::Update, every garage
     if (id >= 0 && id < kMaxGarages && IsHideout(TypeOf(g))) return HideoutUpdate(g, edx, id);
+    if (TypeOf(g) == 44) return AirportHangarUpdate(g, edx, id);
     if (id < 0 || id >= kMaxGarages || !DoorShared(TypeOf(g))) return g_origGarageUpdate(g, edx, id);
     Door& d = g_doors[id];
     uint8_t& state = Field<uint8_t>(g, 0x4D);  // CGarage::m_nDoorState
@@ -634,6 +673,7 @@ public:
         g_sentCount.fill(-1);
         g_hostCount.fill(-1);
         Net().SetHandler(proto::G_GARAGE, &Handle);
+        cars::SetDeclined(&StoreDeclined);
         Net().SetHandler(proto::G_GARAGE_DOOR, &HandleDoor);
     }
     void OnPeerJoin(uint8_t) override { g_sentCount.fill(-1); }  // the stores' counts go to it again

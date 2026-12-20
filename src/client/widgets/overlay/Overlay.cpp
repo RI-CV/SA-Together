@@ -30,7 +30,7 @@ void RenderOverlay() {
     // the players know the mod, and the F2 list shows each one's ping and who hosts (the user's word, 16.11).
     if (!net.Online() && frontend)
         g.Text(FONT_SMALL, g.Width() - 16 * s, g.Height() - g.LineHeight(FONT_SMALL) - 10 * s,
-               TR("SA:COOP " COOP_VERSION_STR " · F9: совместная игра", "SA:COOP " COOP_VERSION_STR " · F9: co-op"), 0xC0FFFFFF,
+               std::string(COOP_NAME " " COOP_VERSION_STR " · F9: ") + TR("совместная игра", "co-op"), 0xC0FFFFFF,
                TEXT_RIGHT | TEXT_OUTLINE);
 
     // A contest of two players on top of the screen: the activity, both players' points or times (the one ahead in
@@ -39,10 +39,14 @@ void RenderOverlay() {
     float boardBottom = 0.0f;
     contest::BoardView b;
     if (!frontend && !core::ConnectMenuVisible() && contest::Board(b)) {
-        const char* verdict = b.verdict == 1    ? TR("ПОБЕДА", "YOU WIN")
-                              : b.verdict == -1 ? TR("ПОРАЖЕНИЕ", "YOU LOSE")
-                              : b.verdict == 2  ? TR("НИЧЬЯ", "A DRAW")
-                                                : nullptr;
+        // with 3 or 4 players a loss is our place, a draw a first place shared
+        std::string placed = b.of > 2 && b.verdict == -1 ? Format(TR("%d-Е МЕСТО ИЗ %d", "PLACE %d OF %d"), b.place, b.of) : "";
+        const char* verdict = b.verdict == 1                 ? TR("ПОБЕДА", "YOU WIN")
+                              : !placed.empty()              ? placed.c_str()
+                              : b.verdict == -1              ? TR("ПОРАЖЕНИЕ", "YOU LOSE")
+                              : b.verdict == 2 && b.of > 2   ? TR("ОБЩАЯ ПОБЕДА", "SHARED WIN")
+                              : b.verdict == 2               ? TR("НИЧЬЯ", "A DRAW")
+                                                             : nullptr;
         uint32_t verdictColor = b.verdict == 1 ? w::kSaGreen : b.verdict == -1 ? w::kSaRed : w::kSaBlue;
         // centred on top, up to 40% of the screen wide: its long texts wrap there. Moved right of the chat's column for
         // them, it stood off the middle, and kept clear of that column it looked squeezed (29.10). Drawn after the chat
@@ -56,14 +60,15 @@ void RenderOverlay() {
         std::vector<std::wstring> wait, how;
         if (!b.wait.empty()) wait = g.Wrap(FONT_SMALL, Utf8ToWide(b.wait), inner);
         if (!b.how.empty()) how = g.Wrap(FONT_SMALL, Utf8ToWide(b.how), inner);
-        float names = std::max(g.TextWidth(FONT_NORMAL, b.me.name), g.TextWidth(FONT_NORMAL, b.them.name));
-        float values = std::max(g.TextWidth(FONT_NORMAL, b.me.value), g.TextWidth(FONT_NORMAL, b.them.value));
+        float names = 0.0f, values = 0.0f;
+        for (const contest::BoardRow& r : b.rows)
+            names = std::max(names, g.TextWidth(FONT_NORMAL, r.name)), values = std::max(values, g.TextWidth(FONT_NORMAL, r.value));
         float bw = std::max(300 * s, verdict ? g.TextWidth(FONT_BIG, verdict) : 0.0f);
         for (auto* lines : {&title, &wait, &how})
             for (auto& l : *lines) bw = std::max(bw, g.TextWidthW(lines == &title ? FONT_MENU_SMALL : FONT_SMALL, l));
         bw = std::max(std::min(bw, inner), names + values + 48 * s) + 2 * pad;  // a long nickname widens it: rows do not wrap
         float small = g.LineHeight(FONT_SMALL);
-        float bh = 2 * pad + (verdict ? g.LineHeight(FONT_BIG) + gap : 0.0f) + title.size() * g.LineHeight(FONT_MENU_SMALL) + gap + 2 * rowH +
+        float bh = 2 * pad + (verdict ? g.LineHeight(FONT_BIG) + gap : 0.0f) + title.size() * g.LineHeight(FONT_MENU_SMALL) + gap + b.rows.size() * rowH +
                    (wait.empty() ? 0.0f : wait.size() * small + gap) + how.size() * small;
         float bx = (g.Width() - bw) * 0.5f, by = 10 * s, cx = g.Width() * 0.5f, cy = by + pad;
         g.Rect(bx, by, bw, bh, 0xC8000000);
@@ -77,14 +82,12 @@ void RenderOverlay() {
             cy += g.LineHeight(FONT_MENU_SMALL);
         }
         cy += gap;
-        auto row = [&](const contest::BoardRow& r, bool me) {
-            uint32_t color = r.leads ? w::kSaGreen : me ? 0xFFFFFFFF : 0xFFD0D0D0;
+        for (const contest::BoardRow& r : b.rows) {  // 2 to 4 players: ours first while it goes on, by place at its end
+            uint32_t color = r.leads ? w::kSaGreen : r.me ? 0xFFFFFFFF : 0xFFD0D0D0;
             g.Text(FONT_NORMAL, bx + pad, cy, r.name, color, TEXT_SHADOW);
             g.Text(FONT_NORMAL, bx + bw - pad, cy, r.value, color, TEXT_RIGHT | TEXT_SHADOW);
             cy += rowH;
-        };
-        row(b.me, true);
-        row(b.them, false);
+        }
         for (auto& l : wait) {
             g.TextW(FONT_SMALL, cx, cy, l, w::kSaBlue, TEXT_CENTER | TEXT_SHADOW);
             cy += small;
@@ -103,6 +106,8 @@ void RenderOverlay() {
     bool request = false;  // a stranger's request from the list of open games: after every other question (09.12)
     if (phase == flow::Phase::WaitingWorld || phase == flow::Phase::StartingServer || phase == flow::Phase::Connecting)
         st = flow::StatusText();
+    else if (phase == flow::Phase::Reconnecting)
+        st = flow::StatusText(), hint = TR("F9: отмена", "F9: cancel");
     else if (!frontend && (st = CutsceneSkipText(hint)).empty() && (st = contest::Text(hint)).empty() &&
              (st = teleport::Text(hint)).empty() && (st = anims::Text(hint)).empty() && (st = SideCallText(hint)).empty() &&
              (st = MissionWaitText(hint)).empty())

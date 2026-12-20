@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "common/lib/util/Util.h"
+#include "shared/config/Config.h"
 #include "shared/ui/input/Input.h"
 #include "shared/ui/renderer/Renderer.h"
 
@@ -20,9 +21,10 @@ std::vector<std::string> g_textBoxes;
 bool g_tabPressed = false, g_shiftTab = false;
 size_t g_caret = std::string::npos;
 uint64_t g_caretTime = 0;
+std::string g_dragged;  // id of the slider held
 
-constexpr uint32_t kPanelBg = 0xFF000000;
-constexpr uint32_t kFieldBg = 0xFF090C10;
+constexpr uint32_t kPanelBg = kSaPanel;
+constexpr uint32_t kFieldBg = kSaField;
 
 bool Hover(float x, float y, float w, float h) {
     auto& st = In().State();
@@ -65,8 +67,9 @@ bool AnyTextFocused() { return !g_focus.empty(); }
 float Panel(float x, float y, float w, float h, const char* asciiTitle) {
     auto& g = Gfx();
     float s = g.Scale();
-    g.Rect(x, y, w, h, kPanelBg);
+    g.Rect(x, y, w, h, Background(kPanelBg));
     g.RectOutline(x, y, w, h, kSaLine, std::max(1.0f, s));
+    g.Rect(x, y, w, std::max(2.0f, 3 * s), Background(kSaBlue));  // the header's bar in the accent, at the window's opacity
     // the title in the game's gothic font, like "Main Menu" on the game's own pages
     float th = 58 * s;
     g.GameText(GAME_FONT_GOTHIC, x + 52 * s, y + 16 * s, asciiTitle, th, kSaBlue);
@@ -84,7 +87,7 @@ static bool MenuItem(float x, float y, float w, float h, FontId font, const std:
     bool hover = enabled && Hover(x, y, w, h);
     bool lit = enabled && (selected || hover);
     float tx = x + (w - g.TextWidth(font, label)) * 0.5f, ty = y + (h - g.LineHeight(font)) * 0.5f;
-    g.Text(font, tx, ty, label, !enabled ? 0xFF353F4A : lit ? kSaBlue : kSaSlate, TEXT_SHADOW);
+    g.Text(font, tx, ty, label, !enabled ? kSaOff : lit ? kSaBlue : kSaSlate, TEXT_SHADOW);
     return hover && In().State().lmbPressed;
 }
 
@@ -261,6 +264,25 @@ bool Slider(const char* id, float x, float y, float w, float h, int& value, int 
     g.RectOutline(at - kw * 0.5f, y + h * 0.1f, kw, h * 0.8f, 0xFF000000, std::max(1.0f, s));
     return value != was;
 }
+
+bool Slider(const char* id, float x, float y, float w, float h, float& value, float lo, float hi) {
+    auto& g = Gfx();
+    float s = g.Scale();
+    auto& st = In().State();
+    float knob = 14 * s, span = w - knob;
+    bool hover = Hover(x, y, w, h);
+    if (hover && st.lmbPressed) g_dragged = id;
+    bool held = g_dragged == id, done = held && !st.lmb;
+    if (held && st.lmb && span > 0.0f) value = lo + (hi - lo) * std::clamp((st.mouseX - x - knob * 0.5f) / span, 0.0f, 1.0f);
+    if (done) g_dragged.clear();
+    float at = span * std::clamp((value - lo) / (hi - lo), 0.0f, 1.0f), bar = 6 * s, by = y + (h - bar) * 0.5f;
+    g.Rect(x, by, w, bar, kSaTrack);
+    g.Rect(x, by, at, bar, kSaSlate);
+    g.Rect(x + at, y, knob, h, held || hover ? kSaBlue : kSaMuted);
+    return done;
+}
+
+uint32_t Background(uint32_t argb) { return WithAlpha(argb, Cfg().menuOpacity); }
 
 void DrawCursor() {
     auto& g = Gfx();

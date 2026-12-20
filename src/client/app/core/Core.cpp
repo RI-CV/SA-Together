@@ -24,17 +24,21 @@
 #include "features/lobby/Lobby.h"
 #include "features/teleport/Teleport.h"
 #include "pages/anims-menu/AnimsMenu.h"
+#include "pages/anims-menu/EmoteWheel.h"
 #include "pages/connect-menu/ConnectMenu.h"
 #include "pages/players-menu/PlayersMenu.h"
 #include "pages/skins-menu/SkinsMenu.h"
+#include "pages/vehicles-menu/VehiclesMenu.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/config/Config.h"
+#include "shared/game/Anim.h"
 #include "shared/game/Game.h"
 #include "shared/lib/memory/Memory.h"
 #include "shared/ui/chat/Chat.h"
 #include "shared/ui/input/Input.h"
 #include "shared/ui/renderer/Renderer.h"
 #include "widgets/overlay/Overlay.h"
+#include "widgets/party/Party.h"
 
 namespace coop::core {
 
@@ -197,11 +201,14 @@ void RenderOverlay() {
     g.SetHidden(clean || (g_interfaceHidden && !ui::TheChat().IsOpen()));  // typed into after T: seen
     ui::TheChat().Render();
     g.SetHidden(clean || g_interfaceHidden);
+    ui::RenderParty();
     ui::RenderOverlay();  // after the chat: the contest's board on top hides the ends of its longest lines
     g.SetHidden(clean);   // the windows a key opens are drawn under F7 too
     ui::RenderPlayersMenu();
     ui::RenderAnimsMenu();
     ui::RenderSkinsMenu();
+    ui::RenderEmoteWheel();
+    ui::RenderVehiclesMenu();
     ui::RenderConnectMenu();
     g.End();
     ui::In().EndFrame();
@@ -310,7 +317,18 @@ int __cdecl HookTerminateEvent(int ev, void* param) {
     return g_origTerminateEvent(ev, param);
 }
 
-VoidFn g_origShutdownRenderWare = nullptr;
+// In CGame::Shutdown, where the game deletes its own models: the world is empty, the pools of the collision models and of
+// the materials' shine are still there. At CGame::ShutdownRenderWare, where the own skins went before, they are gone: a
+// worn skin's hit model was read freed (0x40F703), a shiny one's material took its pool for granted (0x5D95CE, 08.12).
+VoidFn g_origModelInfoShutdown = nullptr;
+void __cdecl HookModelInfoShutdown() {
+    LOGI("CModelInfo::ShutDown: the game closes");
+    for (auto* m : Modules()) m->OnGameExit();
+    g_origModelInfoShutdown();
+    game::anim::ShutdownTail();  // CGame::Shutdown's next call is CAnimManager::Shutdown (0x53C9F3)
+}
+
+VoidFn g_origShutdownRenderWare = nullptr;  // with CGame::Shutdown left out (MixSets, above) this one is the first
 void __cdecl HookShutdownRenderWare() {
     LOGI("CGame::ShutdownRenderWare: the game closes");
     for (auto* m : Modules()) m->OnGameExit();
@@ -390,8 +408,8 @@ void HandleChatSubmit(const std::string& text) {
         return;
     }
     if (Net().Online()) Net().SendChat(text), anims::ChatGesture();
-    else ui::TheChat().AddError(TR("Вы не подключены. Окно SA:COOP открывается клавишей F9.",
-                                   "You are not connected. Press F9 to open the SA:COOP window."));
+    else ui::TheChat().AddError(Format(TR("Вы не подключены. Окно %s открывается клавишей F9.",
+                                          "You are not connected. Press F9 to open the %s window."), COOP_NAME));
 }
 
 void CommonFrame() {
@@ -442,6 +460,7 @@ void CommonFrame() {
     Net().Update();
     flow::Update();
     steamjoin::Frame();
+    for (auto* m : Modules()) m->OnFrame();
 
     ui::TheChat().ProcessInput();
     ui::ProcessConnectMenu();
@@ -602,12 +621,22 @@ bool OnKeyDown(int vk, bool repeat) {
             return false;
         }
         if (!repeat && (vk == 'Y' || vk == 'N') && anims::Key(vk == 'Y')) return true;  // the other player's call
-        if ((vk == VK_ESCAPE || vk == 'U') && !repeat) ui::SetAnimsMenuVisible(false);
+        if ((vk == VK_ESCAPE || vk == cfg.animsKey) && !repeat) ui::SetAnimsMenuVisible(false);
         return true;  // its list takes the keys while it is open
     }
     if (ui::IsSkinsMenuVisible()) {
         if ((vk == VK_ESCAPE || vk == cfg.skinsKey) && !repeat) ui::SetSkinsMenuVisible(false);
         return true;  // its list takes the keys while it is open
+    }
+    if (ui::IsEmoteWheelVisible()) {
+        if (!repeat && (vk == 'Y' || vk == 'N') && AnswerCall(vk == 'Y')) return true;
+        if ((vk == VK_ESCAPE || vk == cfg.wheelKey) && !repeat) ui::SetEmoteWheelVisible(false);
+        return true;
+    }
+    if (ui::IsVehiclesMenuVisible()) {
+        // at a garage Escape is a no; the window's key alone does not answer for the player
+        if ((vk == VK_ESCAPE || (vk == cfg.vehiclesKey && !ui::VehiclesMenuAsks())) && !repeat) ui::CloseVehiclesMenu();
+        return true;  // its plate and its search take the keys
     }
     if (ui::TheChat().IsOpen()) return true;
     if (repeat) return false;
@@ -624,12 +653,20 @@ bool OnKeyDown(int vk, bool repeat) {
         return true;
     }
     bool inMenu = game::MenuActive();
-    if (vk == 'U' && !inMenu && IsPlayerReady() && !typingCheat) {
+    if (vk == cfg.animsKey && !inMenu && IsPlayerReady() && !typingCheat) {  // U unless the F9 window's keys page moved it
         ui::ToggleAnimsMenu();
         return false;  // U reaches the game too: a cheat code beginning with it goes on (the window gives way, above)
     }
     if (vk == cfg.skinsKey && !inMenu && IsPlayerReady()) {  // F4: no letter, a cheat code typed never opens it
         ui::ToggleSkinsMenu();
+        return true;
+    }
+    if (vk == cfg.vehiclesKey && !inMenu && IsPlayerReady()) {
+        ui::ToggleVehiclesMenu();
+        return true;
+    }
+    if (vk == cfg.wheelKey && !inMenu && IsPlayerReady()) {
+        ui::ToggleEmoteWheel();
         return true;
     }
     if (vk == cfg.chatKey && !inMenu && (IsPlayerReady() || Net().Online()) && !typingCheat) {
@@ -854,19 +891,22 @@ void Init(void* hModule) {
     if (std::wstring under = ModuleDir() + L"modloader\\"; !_wcsnicmp(coopDir.c_str(), under.c_str(), under.size())) {
         LOGE("SA:COOP lies in the modloader folder (%s): modloader takes its files for the game's. The game is closed.",
              WideToUtf8(coopDir).c_str());
-        MessageBoxW(nullptr,
-                    TR(L"SA:COOP лежит в папке modloader. Так игра вылетает при загрузке: modloader принимает файлы мода "
+        wchar_t text[1024];
+        swprintf(text, std::size(text),
+                    TR(L"%hs лежит в папке modloader. Так игра вылетает при загрузке: modloader принимает файлы мода "
                        L"за файлы игры.\n\n"
                        L"Перенесите coop.asi и папку coop в папку игры, рядом с gta_sa.exe.\n\n"
                        L"Игра сейчас закроется.",
-                       L"SA:COOP is inside the modloader folder. The game crashes on loading this way: modloader takes "
+                       L"%hs is inside the modloader folder. The game crashes on loading this way: modloader takes "
                        L"the mod's files for the game's own.\n\n"
                        L"Move coop.asi and the coop folder into the game folder, next to gta_sa.exe.\n\n"
                        L"The game will close now."),
-                    L"SA:COOP", MB_ICONWARNING);
+                    COOP_NAME);
+        MessageBoxW(nullptr, text, L"" COOP_NAME, MB_ICONWARNING);
         TerminateProcess(GetCurrentProcess(), 0);
         return;
     }
+    patches::MakeDpiAware();  // before the game's window and the plugins loaded after us (WidescreenFix)
     InstallCrashHandler(coopDir);
 
     // only gta_sa.exe 1.0 US is supported: every address in this mod is version specific
@@ -878,26 +918,31 @@ void Init(void* hModule) {
     // 1.0 US signature (both HOODLUM and "compact" executables share all addresses)
     if (*(uint32_t*)0x82457C != 0x94BF) {
         LOGE("Unsupported gta_sa.exe (size %u). SA:COOP requires GTA SA 1.0 US.", (unsigned)fad.nFileSizeLow);
-        MessageBoxW(nullptr,
-                    TR(L"SA:COOP работает только с GTA San Andreas версии 1.0 US.\n"
+        wchar_t text[1024];
+        swprintf(text, std::size(text),
+                    TR(L"%hs работает только с GTA San Andreas версии 1.0 US.\n"
                        L"Если игра из Steam или Rockstar Games Launcher, откатите её до 1.0 US\n"
                        L"программой GTA SA Downgrader.\n\n"
                        L"Пока мод выключен.",
-                       L"SA:COOP works only with GTA San Andreas 1.0 US.\n"
+                       L"%hs works only with GTA San Andreas 1.0 US.\n"
                        L"If your game comes from Steam or the Rockstar Games Launcher, downgrade it to 1.0 US\n"
                        L"with GTA SA Downgrader.\n\n"
                        L"The mod stays off for now."),
-                    L"SA:COOP", MB_ICONWARNING);
+                    COOP_NAME);
+        MessageBoxW(nullptr, text, L"" COOP_NAME, MB_ICONWARNING);
         return;
     }
 
     if (!mem::Init()) return;
+    // DllMain: the game runs nothing until the hooks below are on, enabled all at once at the end of them
+    mem::BeginBatch();
 
     // for everyone, not only with verbose_log: the reports of a game frozen on a black screen (#86, #87) came without the
     // place it stood, and the main thread's stack 15 s into a freeze goes to crash.log. Only with the mod on: in another
     // version of the game no hook of ours beats, and each start wrote a freeze that was not there (12.12, 1.01), reading
     // 1.0 US addresses meanwhile.
-    StartHangDetector(15);
+    // 8 s: 15 came too late, Windows offers to close a game not responding sooner, and one closed so left no stack (11.12)
+    StartHangDetector(8);
 
     patches::Apply();
 
@@ -915,6 +960,7 @@ void Init(void* hModule) {
     mem::HookFn(0x53C680, &HookInitialiseWhenRestarting, &g_origInitWhenRestarting, "CGame::InitialiseWhenRestarting");
     mem::HookFn(0x5D17B0, &HookGenericLoad, &g_origGenericLoad, "CGenericGameStorage::GenericLoad");
     mem::HookFn(0x53BB80, &HookShutdownRenderWare, &g_origShutdownRenderWare, "CGame::ShutdownRenderWare");  // RwTerminate only
+    mem::HookFn(0x4C63E0, &HookModelInfoShutdown, &g_origModelInfoShutdown, "CModelInfo::ShutDown");
     mem::RedirectCallFn(0x748E6B, &HookGameShutdown, &g_origGameShutdown);  // WinMain -> CGame::Shutdown
     mem::RedirectCallFn(0x748E9C, &HookTerminateEvent, &g_origTerminateEvent);  // WinMain -> RsEventHandler(rsTERMINATE)
 
@@ -922,6 +968,7 @@ void Init(void* hModule) {
         LOGI("Module: %s", m->Name());
         m->OnInstallHooks();
     }
+    mem::EndBatch();
 
     ui::TheChat().onSubmit = HandleChatSubmit;
 

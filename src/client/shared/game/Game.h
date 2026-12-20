@@ -420,6 +420,8 @@ constexpr uintptr_t OldKeyState = 0xB72F20;
 constexpr uintptr_t PedPool = 0xB74490;
 constexpr uintptr_t VehiclePool = 0xB74494;
 constexpr uintptr_t ObjectPool = 0xB7449C;
+constexpr uintptr_t TaskPool = 0xB744A8;      // CPools::ms_pTaskPool
+constexpr uintptr_t EventPool = 0xB744AC;     // CPools::ms_pEventPool
 constexpr uintptr_t ModelInfoPtrs = 0xA9B0C8;    // CModelInfo::ms_modelInfoPtrs
 constexpr uintptr_t StreamingInfo = 0x8E4CC0;    // CStreaming::ms_aInfoForModel (0x14 bytes each)
 constexpr uintptr_t ForegroundApp = 0x8D621C;
@@ -478,6 +480,9 @@ inline CVehicle* FindPlayerVehicle(int id = -1, bool includeRemote = false) {
 CPoolHeader* PedPool();
 CPoolHeader* VehiclePool();
 CPoolHeader* ObjectPool();
+CPoolHeader* TaskPool();
+CPoolHeader* EventPool();
+int PoolUsed(CPoolHeader* pool);  // slots in use (0 before CPools::Initialise)
 constexpr int kPedPoolElemSize = 0x7C4;
 constexpr int kVehiclePoolElemSize = 0xA18;
 constexpr int kObjectPoolElemSize = 0x19C;

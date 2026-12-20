@@ -13,6 +13,7 @@ enum class Phase {
     WaitingWorld,    // joined as partner, waiting for the host's save
     LoadingWorld,    // a save is being loaded
     Playing,         // in the shared world
+    Reconnecting,    // the connection was lost: getting back in by ourselves
 };
 
 struct SaveSlotInfo {
@@ -30,6 +31,7 @@ void Host(int slot, uint16_t port, const std::string& password);  // slot 0 = cu
 // ways
 void Join(const std::string& host, uint16_t port, const std::string& password, uint64_t steamHost = 0);
 void Leave();
+void Refuse(const std::string& why);  // partner: we cannot play in this game (the host's mods are missing): out, the F9 window says why
 void SaveConnectSettings();  // the menu's choices (nickname, mode, address, language, the host's options, keys) to coop.ini
 
 std::vector<SaveSlotInfo> ListSaveSlots();
@@ -50,6 +52,8 @@ void RequestFreshWorld();  // host: the server asked for a fresh snapshot
 void OnHostInPrologue();   // partner: the host plays a new game's prologue alone, the partner waits for its end
 void OnWorldNone();        // partner: no world to load yet, the server sends it when the host has its game
 void OnNewGameFromHost();  // partner: the prologue is over (no save of it yet): a new game of its own, next to the host
+// partner: getting back, or just back, into the host's world it was in when the connection was lost (until that world loads)
+bool Returning();
 bool IsFollower();         // partner: in that new game until the host's first save arrives
 bool InHostWorld();
 // partner: the host plays on a phone, whose world comes as no PC save: we play our own, with the host's story in it

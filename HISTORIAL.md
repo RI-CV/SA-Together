@@ -1,0 +1,244 @@
+# Historial de SA:Together
+
+Registro de versiones del mod y reglas para publicarlas. SA:Together es un fork de SA:COOP 0.3.5 para GTA San Andreas 1.0 US, con un máximo de 4 jugadores.
+
+## Reglamento de Versionado y Releases (Merge a main)
+
+Norma obligatoria: **cada merge hacia `main` en GitHub publica una versión nueva** con número `MAJOR.MINOR.PATCH`, y queda documentada aquí antes de cerrar el merge.
+
+### Qué número sube
+
+| Parte | Cuándo | Ejemplos |
+|---|---|---|
+| `MAJOR` (`X.0.0`) | Cambio incompatible en el protocolo de red (sube `kProtocolVersion`: el servidor rechaza a quien tenga otro), cambio de la arquitectura base o salto de generación del mod. | Mensajes que una versión anterior no puede ignorar; reestructurar las capas de `src/`. |
+| `MINOR` (`1.X.0`) | Cambios que afectan directamente a la jugabilidad: funciones jugables nuevas o mejoras sustanciales de cómo se juega, compatibles con la versión mayor actual. | Un sistema cooperativo nuevo, ampliar la vida ambiental, más densidad de peatones y tráfico. |
+| `PATCH` (`1.0.X`) | Corrección de errores, ajustes de balance o coordenadas, estabilidad, rendimiento y detalles de los menús de ajustes del mod (F9 y lanzador), aunque añadan pestañas u opciones, mientras no cambien cómo se juega. | Arreglar un crash, mover un marcador, una pestaña nueva de F9, un mod recomendado más. |
+
+En la serie 1.x.x, la prioridad para subir `MINOR` es la jugabilidad. Mientras la versión sea 1.5.x, los `PATCH` agrupan los detalles del menú de ajustes del mod, gráficos incluidos; la próxima función jugable abre la 1.6.0.
+
+Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una parte, las de la derecha vuelven a 0 (1.2.3 → 1.3.0).
+
+### Procedimiento en cada merge a `main`
+
+1. **Número:** subir `COOP_VERSION_STR` en `src/common/config/version/Version.h`. Es el único lugar: de ahí lo toman F9, la capa de pantalla, los registros, `crash.log` y los datos de versión de `coop.asi`, `coop-server.exe` y `vorbisFile.dll` (`tools/build.py`). Si el cambio es `MAJOR` por el protocolo, subir también `kProtocolVersion` en el mismo archivo.
+2. **Comprobar:** `py -3 tools/fsd_check.py`, `py -3 tools/spanish_check.py` y `py -3 tools/build.py dist`, sin avisos.
+3. **Documentar en este archivo:** pasar la sección "Sin publicar" a la versión nueva, con su fecha y tipo, y con las dos secciones fijas:
+   - **Novedades y cambios** (respecto a la versión anterior).
+   - **Problemas conocidos resueltos** (errores corregidos y limitaciones superadas).
+   Los problemas que siguen abiertos van aparte, en "Problemas conocidos".
+4. **Actualizar `README.md`:** antes de etiquetar `vX.Y.Z`, actualizar `README.md` para reflejar las nuevas características, controles, archivos del paquete de distribución o requisitos cambiados en esa versión (también el número del título). Es obligatorio: sin este paso no se crea la etiqueta.
+5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
+6. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
+
+## Sin publicar
+
+### Novedades y cambios
+- Lanzador, pestaña Mods: se quita la sub-sección "Mods recomendados" y la lista de mods recupera ese espacio. "Añadir mod…" sigue copiando el `.ini` de cada `.asi`, y SkyGfx sigue sin marcarse como conflicto.
+
+## 1.5.2 — 2026-12-14 (PATCH; etiqueta `v1.5.2`)
+
+### Novedades y cambios
+- `coop\crash.log` ya no crece sin límite: al iniciar el juego, si pasa de 128 KB (unos diez reportes), pasa a `coop\crash.old.log` (reemplazando el anterior) y empieza uno nuevo. Se rota por tamaño y no en cada arranque como `coop.log`, para que el reporte de un crash siga ahí aunque el juego se abra varias veces después.
+- Reglamento de versiones: `MINOR` queda para lo que afecta directamente a la jugabilidad; los detalles de los menús de ajustes del mod (F9 y lanzador), gráficos incluidos, van como `PATCH`.
+
+### Problemas conocidos resueltos
+- `crash.log` acumulaba todos los reportes desde la instalación (en una carpeta de pruebas, 333 KB en cinco días), y lo reciente quedaba enterrado al final.
+
+## 1.5.1 — 2026-12-13 (PATCH; etiqueta `v1.5.1`)
+
+### Novedades y cambios
+- Lanzador, "Mods recomendados": se suman Real Traffic Fix v2.2 Beta (tráfico más realista; un `.asi` con su `.ini`, se instala con "Añadir mod…") y Project Props - Map Revival v2.2 (objetos del juego en las zonas vacías del mapa; una carpeta para `modloader`, con la contraseña del `.zip` en su descripción). Se suma también Baxotic Limit Adjuster (límites del motor, memoria, distancia de LOD y densidad del tráfico, con un menú en el juego; una carpeta para `modloader`). Los tres enlazan a su página de libertycity.net.
+- Los recomendados se muestran en dos columnas, cada uno con su nombre, "Descargar" a su lado y su descripción debajo, para que la lista de mods conserve su altura con cuatro o más. El motivo del mod con aviso elegido ocupa el lugar de los recomendados mientras se ve.
+
+### Problemas conocidos resueltos
+- Sin problemas nuevos: se revisó "Activar / Desactivar" de la pestaña Mods en la carpeta del juego, `cleo` y subcarpetas de `modloader`, y renombra a `.disabled` y de vuelta como debe.
+
+## 1.5.0 — 2026-12-13 (MINOR; etiqueta `v1.5.0`)
+
+### Novedades y cambios
+- Lanzador, pestaña Mods: nueva sub-sección "Mods recomendados" (ES, EN, RU) con el nombre de cada mod, qué mejora y un botón "Descargar" que abre su página oficial. Los mods se definen en una lista (`mods::RecommendedMods`): añadir otro es una línea más y su descripción. El primero es SA - SkyGfx Extended (https://www.mixmods.com.br/2024/03/sa-skygfx/).
+- "Añadir mod…" copia también el `.ini` con el mismo nombre que el `.asi` elegido, si está a su lado (SkyGfx y la mayoría de los plugins leen el suyo de su misma carpeta).
+- El detector de conflictos trata a SkyGfx (`skygfx*.asi`) como compatible de forma explícita: nunca lo marca ni lo apaga con "Desactivar conflictos".
+- `coop.log` deja constancia cuando SkyGfx corre junto al Project2DFX integrado, y avisa si algún plugin le quitara la llamada de las luces lejanas (0x53E18E).
+- Los botones de la pestaña Mods son algo más bajos, para dejar sitio a la sub-sección.
+
+### Problemas conocidos resueltos
+- Al añadir un `.asi` desde el lanzador, su `.ini` se quedaba fuera y el plugin arrancaba con la configuración por defecto.
+
+## 1.4.2 — 2026-12-13 (PATCH; etiqueta `v1.4.2`)
+
+### Novedades y cambios
+- La distancia de visión de Project2DFX ya no alarga el horizonte ni la niebla (antes, hasta +500 m): solo sube la distancia de los objetos, hasta ×1,5. El horizonte y la niebla quedan los del juego.
+- Con Project2DFX activo, la memoria de streaming del juego sube de 50 a 256 MB (el valor de SilentPatch y Open Limit Adjuster). Si otro mod ya puso más, no se toca.
+- La distancia de visión de Project2DFX se frena sola cuando las listas de objetos o LOD visibles del motor (1000 cada una, que el juego no comprueba) pasan de 900, y se recupera en unos segundos al bajar de 800. Nunca queda por debajo de la vista normal del juego ni por encima del valor de F9.
+- `coop\licenses\Project2DFX.txt` indica la versión copiada de los datos de Project2DFX (commit `c789384`, licencia MIT): el proyecto original pasó a GPL-3.0 después.
+- `coop.log` anota cada 30 s los picos de memoria de streaming, de objetos visibles, LOD e invisibles, y cuánto bajó el freno, para diagnosticar problemas de dibujado.
+
+### Problemas conocidos resueltos
+- Con la distancia de visión de F9 por encima de unos x3,5, el mapa parpadeaba al mirar hacia abajo sobre la ciudad: los 50 MB del juego no alcanzaban y descargaba modelos que aún se veían.
+- Volando o cayendo en paracaídas con la distancia de visión por encima de x1,0, los modelos lejanos de baja calidad (LOD) parpadeaban: el horizonte alargado superaba la precisión de profundidad del juego.
+- Mirando al suroeste sobre Los Santos con la distancia en x4, la lista de objetos visibles llegaba a 974 de 1000: al pasar de 1000, el juego escribiría fuera de ella.
+
+## 1.4.1 — 2026-12-12 (PATCH; etiqueta `v1.4.1`)
+
+### Novedades y cambios
+- El cargador de SA:Together (`vorbisFile.dll`) deja escribible el código de `gta_sa.exe` antes de cargar los `.asi`, como Ultimate ASI Loader. Los plugins antiguos que parchean el juego sin pedir permiso funcionan sin otro cargador.
+- Cada instalación o actualización desde el lanzador reemplaza también el `vorbisFile.dll` de la carpeta del juego, si es el de SA:Together. Antes solo se actualizaba la copia de `coop\loader\`. No toca el `vorbisFile.dll` original del juego ni el de otros cargadores.
+
+### Problemas conocidos resueltos
+- Con solo el cargador de SA:Together, el juego se cerraba al arrancar si había un Widescreen Fix antiguo en `modloader` (`gtasa.widescreenfix.asi +0x843e`: escritura en `0x719C0F` del código del juego).
+
+## 1.4.0 — 2026-12-12 (MINOR; etiqueta `v1.4.0`)
+
+### Novedades y cambios
+- **Project2DFX integrado** (`src/client/features/project2dfx/`), sin `SALodLights.asi` ni Open Limit Adjuster:
+  - de noche se ven a lo lejos las farolas, las luces de los edificios, los puentes y las pistas. Aparecen a partir de 60 m, donde terminan las del juego, y se apagan con un fundido al final de su alcance. No usan las 64 coronas del juego.
+  - los datos de cada modelo vienen de `coop\data\lodlights.dat` (el `SALodLights.dat` original, licencia MIT en `coop\licenses\Project2DFX.txt`). Los semáforos no se dibujan.
+  - la distancia de los objetos y el horizonte son más largos. Con el máximo, los objetos se ven ×1,5 más lejos y el horizonte y la niebla llegan 500 m más allá, solo en exteriores y fuera de las escenas.
+  - F9 → Ajustes → Juego tiene un interruptor y dos deslizadores (distancia de visión y alcance de las luces, de 1,0 a 4,0). Se aplican al momento y se guardan en `coop.ini` [game]: `project2dfx_enabled = 1`, `project2dfx_draw_distance = 2.0`, `project2dfx_corona_distance = 2.5`.
+  - Si está activo `SALodLights.asi`, `SA.Project2DFX.asi`, `Project2DFX.asi` o `2dfx.asi`, el módulo propio se desactiva para no duplicar el efecto, y `coop.log` lo anota.
+- **Detector de conflictos en el lanzador:**
+  - la pestaña Mods revisa también `modloader\` con sus subcarpetas, y `samp.dll`. Una columna "Aviso" marca los mods que chocan con SA:Together:
+    - `Reemplazado por SA:Together`: Project2DFX y SALodLights;
+    - `Conflicto`: SA-MP, otra copia de `coop.asi`, Open Limit Adjuster, fastman92 Limit Adjuster;
+    - `Riesgo al cerrar`: `FramerateVigilante.SA.asi`.
+  - debajo de la lista se ve el motivo del mod seleccionado. El botón "Desactivar conflictos" los renombra todos a `.disabled`.
+  - Inicio muestra un aviso con los mods en conflicto. "Jugar" ofrece desactivarlos antes de abrir el juego, o jugar igual.
+  - textos en ES, EN y RU.
+- **Visor 3D de skins en el lanzador:** al elegir una skin en la pestaña Skins se ve el modelo con sus texturas. Se gira arrastrando con el ratón y se acerca con la rueda.
+- **Lanzador con el aspecto de San Andreas:**
+  - fondo casi negro en degradado (#121215 a #0A0A0C), texto #F2F2F2 y dorado #E5A93B / #F5B942;
+  - el logo y "Jugar SA:Together" en letra de título con contorno negro y sombra;
+  - pestañas y botones en mayúsculas condensadas y espaciadas, con el marcador dorado del juego al pasar el ratón y un brillo bajo la pestaña elegida;
+  - tarjetas cuadradas con micro-bisel y la barra de descarga como las barras de estadísticas del juego.
+  - Las fuentes son de Windows y cubren tildes, ñ y cirílico:
+    - Impact para los títulos; si falta, Arial Black o Segoe UI Black;
+    - Bahnschrift SemiBold Condensed para menús y botones; si falta, Bahnschrift SemiBold o Franklin Gothic Medium Cond;
+    - Segoe UI para los textos.
+  - Al arrancar se comprueba que cada fuente tenga esas letras; si no, se usa la siguiente. Pricedown y Bank Gothic, las del juego, no se incluyen porque su licencia no lo permite y Pricedown no tiene cirílico.
+- **El lanzador instala siempre el paquete `.zip` de cada versión**:
+  - elige el `.zip` en este orden: `SA-Together-vX.Y.Z.zip`, otro `SA-Together-*.zip`, `SA-COOP*.zip` y luego cualquier otro `.zip`;
+  - descarta los archivos que no terminaron de subirse;
+  - nunca toma el `sa_together.exe` que se publica al lado, ni el código fuente de GitHub;
+  - antes de descomprimir comprueba que el archivo sea un zip;
+  - una versión sin `.zip` aparece en Versiones como "Sin paquete .zip" y no se puede instalar, con un aviso en ES, EN y RU;
+  - la instalación inicial y el aviso de nueva versión usan la versión más nueva que tenga paquete.
+- README: descarga en un clic desde la cabecera y desde Instalación (`releases/latest/download/sa_together.exe`), con la instalación a mano del `.zip` como alternativa.
+
+### Problemas conocidos resueltos
+- El juego fallaba al cerrarse (`exception C0000005 at 004D42AB`, en `CAnimManager::RemoveFromUncompressedCache`). Los bloques de animación propios de SA:Together no se cerraban junto con los del juego. Ahora se cierran en `CModelInfo::ShutDown`, antes que `CAnimManager::Shutdown`.
+- El aviso con borde ámbar del lanzador no se volvía a dibujar al cambiar su texto, y podía quedar vacío.
+
+## 1.3.1 — 2026-12-12 (PATCH; etiqueta `v1.3.1`)
+
+### Novedades y cambios
+- El juego arranca mucho más rápido. SA:Together activa sus ~130 hooks de una sola vez al cargar, en vez de uno por uno. `coop.log` anota cuántos activó y cuánto tardó (`Hooks: N enabled at once in X ms`).
+- Si el juego falla al cerrarse, `coop.log` anota dónde falló: código de excepción, dirección, módulo (DLL o ASI) con su offset y, en un acceso inválido, si leía, escribía o ejecutaba, y en qué dirección. Así se sabe qué plugin causa el fallo.
+
+### Problemas conocidos resueltos
+- La carga de SA:Together demoraba unos 18 s antes de que apareciera el juego. Cada hook se activaba por separado, y MinHook detiene todos los hilos del proceso para cada uno (unos 140 ms por hook).
+- El aviso "The game crashed while closing (exception C0000005)" no decía dónde ocurría el fallo.
+
+## 1.3.0 — 2026-12-12 (MINOR; etiqueta `v1.3.0`)
+
+### Novedades y cambios
+- `sa_together.exe` instala SA:Together desde cero. Se puede abrir desde cualquier carpeta, por ejemplo Descargas. Si no está junto a `gta_sa.exe`, ofrece "Seleccionar carpeta de GTA San Andreas" y recuerda la carpeta elegida (en `%LOCALAPPDATA%\SA-Together\launcher.ini`, sin crear nada junto al lanzador).
+- Si la carpeta del juego no tiene SA:Together (`coop.asi` o `coop.asi.disabled` y la carpeta `coop`), se abre la pantalla "Instalación inicial de SA:Together" en el idioma elegido. Ofrece "Instalar última versión (vX.Y.Z) — Recomendado" en un clic, con sus notas a la vista, o "Elegir otra versión…" con la lista de releases. Elegir una versión más antigua que la última pide la misma confirmación que bajar de versión.
+- La instalación inicial descarga el paquete con su barra de progreso y crea `coop.ini` con el idioma elegido en el lanzador. Si el lanzador se abrió desde otra carpeta, también queda una copia de `sa_together.exe` en la carpeta del juego.
+- El lanzador comprueba si el juego tiene cargador ASI, con la misma regla que `install.bat`. Si falta, ofrece instalar el de SA:Together (el `vorbisFile.dll` original queda como `vorbisHooked.dll`); la pestaña Inicio también avisa y tiene el botón "Instalar cargador ASI". Al terminar, pasa sola a la pantalla principal, lista para "Jugar SA:Together".
+- Cada release de GitHub adjunta también `sa_together.exe` suelto, el instalador que se descarga primero.
+- `README.md` actualizado hasta esta versión: lanzador e instalador, pestaña "Historia" de F4, voz del personaje, filtros de F5, botones laterales del mouse, `/tpm` y `/tpq`, DPI y `coop.ini` entre PCs. El Reglamento suma el paso obligatorio de actualizar `README.md` antes de cada etiqueta.
+
+### Problemas conocidos resueltos
+- Antes, instalar SA:Together exigía extraer el `.zip` a mano en la carpeta correcta y, en un juego limpio, ejecutar `install.bat`. Ahora el instalador hace las dos cosas.
+- El reemplazo del propio lanzador al actualizarse usa siempre la ruta real del `.exe` en ejecución. Abierto desde otra carpeta, el `sa_together.exe` del paquete se escribe directo en la carpeta del juego, sin reiniciar el lanzador.
+
+## 1.2.0 — 2026-12-12 (MINOR; etiqueta `v1.2.0`)
+
+### Novedades y cambios
+- Nuevo lanzador `sa_together.exe`, junto a `gta_sa.exe` y `coop.asi`. Tiene el aspecto oscuro con acentos ámbar de SA:Together, muestra la versión instalada y comprueba que `gta_sa.exe` esté en la carpeta. Está completo en español, inglés y ruso. El idioma se elige arriba (ES, EN, RU) y se guarda en `coop.ini` como el idioma del mod. La primera vez, sin idioma configurado, toma el de Windows.
+- Pestaña Inicio del lanzador: "Jugar SA:Together" inicia el juego. Un interruptor activa o desactiva el mod al instante sin perder `coop.ini` ni las partidas (cambia `coop.asi` por `coop.asi.disabled`). Otro decide si el lanzador se cierra o se minimiza al jugar (`close_on_play` en `[launcher]` de `coop.ini`).
+- Pestaña Skins del lanzador: añade skins propias (pares `.dff` y `.txd`, sueltos o en una carpeta) a `coop\skins`, la carpeta que lee la ventana de skins del juego (F4) y que se envía a los compañeros. También las activa o desactiva (las desactivadas pasan a `coop\skins-disabled`) y las borra.
+- Pestaña Mods del lanzador: lista los mods `.asi`, `.cs` y `.cleo` de la carpeta del juego, `scripts` y `cleo`. Permite añadirlos (los `.asi` van a la carpeta del juego y los `.cs` y `.cleo` a `cleo`), activarlos o desactivarlos (con la extensión `.disabled`) y borrarlos. `coop.asi` nunca aparece en la lista.
+- Pestaña Versiones del lanzador: lista todas las versiones publicadas en GitHub y permite actualizar o volver a una anterior. Cada versión tiene su vista con las notas de la release, la versión instalada al lado y un aviso si cambia el número principal. Volver a una versión anterior pide confirmación antes de descargar nada. La instalación descarga el paquete con barra de progreso, lo comprueba (CRC) y lo pone sobre el juego. Conserva el `coop.ini` y el `server.ini` del jugador, a los que solo añade las opciones nuevas, y deja el mod desactivado si lo estaba. Si el paquete trae otro `sa_together.exe`, el lanzador se cierra, un script lo reemplaza y lo vuelve a abrir.
+- Al abrirse, el lanzador consulta GitHub en segundo plano y muestra "¡Nueva versión disponible! (vX.Y.Z)" si hay una más reciente. Pulsar el aviso abre esa versión. Sin internet, el lanzador funciona igual.
+- El paquete de la release incluye `sa_together.exe` en su raíz.
+- El juego tiene más espacio para las tareas de los personajes (de 500 a 4000) y para los eventos (de 200 a 1000). Hace falta porque en cooperativo hay más gente y más vehículos activos a la vez. Si otro mod ya cambió esos límites, se respetan los suyos y queda anotado en `coop.log`.
+- La línea periódica `Peds:` de `coop.log` muestra ahora cuántas tareas y eventos se usan (`Tasks: X/Y, Events: X/Y`).
+- El mod hace que Windows trate el juego como «DPI aware» (que gestiona por su cuenta la escala de pantalla) al cargarse, antes de que se abra la ventana. Así, con la escala de Windows por encima del 100 %, el juego y WidescreenFix ven la resolución real sin marcar nada a mano en las propiedades de compatibilidad.
+- Todos los registros están en inglés. En `coop.log`, los mensajes de red y conexión (código de invitación, conexión al host, UPnP, canal de señalización). En `coop-server.exe`, todos sus mensajes y el código de invitación de la consola. Los textos que el servidor envía al chat de los jugadores siguen en su idioma.
+
+### Problemas conocidos resueltos
+- El juego se cerraba con muchos personajes y vehículos en pantalla, sobre todo justo después de que un compañero tomara el control de la gente del host: se acababan las tareas del juego y un comando de misión escribía en una tarea que no existía (`gta_sa+0x650311` y `0x601482`).
+- Un `coop.ini` copiado de otro PC con `user_dir` apuntando a una carpeta que no existe ya no desvía las partidas a esa ruta: se ignora con un aviso en `coop.log` y se usa la carpeta normal, `Documentos\GTA San Andreas User Files`. Las rutas relativas (dentro de la carpeta `coop`) se siguen creando como antes.
+
+## 1.1.0 — 2026-12-12 (MINOR; etiqueta `v1.1.0`)
+
+### Novedades y cambios
+- Las releases de GitHub se publican solas con cada etiqueta, con el nombre de SA:Together, el paquete `SA-Together-vX.Y.Z.zip` y el texto de su sección en este archivo. GitHub también revisa los textos en español.
+- La tecla de la ventana de animaciones (U) se puede cambiar en F9, Ajustes, Teclas ("Animaciones"; `anims` en `[keys]` de `coop.ini`).
+- Se puede elegir la voz del personaje en F9, Ajustes, Juego: la de la skin (como antes), la de CJ en cualquier skin, o una de las 23 voces del juego con más frases (Sweet, Big Smoke, Ryder, Cesar, pandilleros de Grove Street, Ballas, Vagos, Aztecas, Rifa y Da Nang, y las novias de CJ). Donde la voz elegida no tiene frase para una situación, habla CJ, así el personaje nunca se queda callado. El cambio se aplica al momento (`voice` en `[game]` de `coop.ini`). Las cinemáticas y los diálogos de las misiones no cambian.
+- Nueva pestaña "Historia" en la ventana de skins (F4) con los personajes de la historia: Sweet, Big Smoke, Ryder, Cesar, OG Loc, Woozie, Tenpenny, Toreno, The Truth, las novias de CJ y más (36 en total), con vista previa. Los demás jugadores los ven igual. El juego los carga en sus diez ranuras especiales, que comparte con sus misiones y cinemáticas: si una misión necesita la ranura que usa tu personaje, vuelves a ser CJ un momento y el personaje se vuelve a poner en otra (`story:nombre` en `skin` de `[player]`).
+- Los botones laterales del ratón (atrás y adelante) se pueden asignar a cualquier acción de F9, Ajustes, Teclas, también al micrófono. Funcionan aunque el juego tenga el ratón en modo exclusivo.
+- `coop.log` registra al arrancar la tarjeta de video, los modos y la memoria de video que ve el juego, y la lista completa de modos si no puede arrancar con ninguno.
+- En la pestaña "Todos los vehículos" de la ventana de vehículos (F5) se puede filtrar por tipo: Todos, Autos, Motos (también bicicletas), Aéreos (aviones y helicópteros) y Barcos, junto con el buscador. Flecha arriba y abajo y RePág/AvPág eligen un vehículo de la lista, también mientras se escribe en el buscador, y Enter lo saca.
+- El host puede activar o desactivar "Permitir sacar cualquier vehículo" durante la partida, con la casilla de F9 junto a la lista de jugadores. Todos lo ven al instante en F5 y con un aviso en el chat, y quien entra después ya lo recibe así; la elección queda guardada en `coop.ini` para la próxima partida. Mensajes nuevos `C_VEHICLE_SPAWNER` y `S_VEHICLE_SPAWNER`, que ignoran las versiones anteriores: un compañero con la 1.0.x mantiene lo que había al entrar.
+
+### Problemas conocidos resueltos
+- Cada etiqueta publicaba una release "SA:COOP" con las notas de SA:COOP 0.3.5 en ruso e inglés (pasó con `v1.0` y `v1.0.1`, corregidas a mano).
+- Con una ventana del mod abierta (F9, F4, F5, la lista de jugadores) el personaje seguía caminando, disparando o manejando con el teclado o el mando. Ahora se queda quieto; la cruceta sigue respondiendo las llamadas donde ya lo hacía.
+- Con el menú de pausa abierto y `no_pause_menu`, el personaje se movía detrás del menú. Ahora se queda quieto y el menú se sigue manejando con teclado y mando (también con GInput). Los bloqueos de misiones y cinemáticas no cambian.
+- A veces el juego se congelaba al abrir el menú de pausa (desde la 1.0.1). El arreglo de la 1.0.1 para WidescreenFix sin bordes soltaba el ratón de DirectInput cada vez que el juego creaba uno nuevo, al abrir y cerrar el menú, aunque no hiciera falta, y DirectInput a veces se quedaba esperando para siempre al soltarlo. Ahora el mod solo lo suelta si el juego no lee el ratón mientras el cursor de Windows se mueve, y el juego lo vuelve a tomar solo, como tras un Alt+Tab. El detector de cuelgues escribe la pila a los 8 segundos (antes 15, cuando Windows ya ofrecía cerrar el juego).
+- La barra de desplazamiento de "Todos los vehículos" (F5) solo bajaba con la rueda. Ahora se arrastra con el ratón aunque el cursor se salga de ella hacia un lado, y un clic en su carril la lleva a ese punto.
+- Con WidescreenFix (`ResX` y `ResY` en 0) y la escala de Windows distinta de 100 % (125 % en muchos portátiles), el juego se cerraba al iniciar con "Cannot find 800x600x32 video mode", con el mod y sin él. WidescreenFix hace que el juego busque siempre la resolución del escritorio, pero la mide con la escala aplicada (1536×864 para 1920×1080 al 125 %), y ningún modo tiene esa medida. Ahora, si ningún modo tiene la medida buscada, el mod usa la real del escritorio, o 800×600 si tampoco existe, y `width` y `height` de `[game]` en `coop.ini` también funcionan con WidescreenFix, que antes los ignoraba. Con eso el juego pasa la elección del modo, pero con la escala distinta de 100 % igual se cerraba un momento después: hace falta marcar en las propiedades de `gta_sa.exe`, Compatibilidad, «Invalidar el comportamiento de escalado de PPP alto» con «Aplicación». Con ese ajuste el juego ve la pantalla como al 100 % y arranca.
+
+## 1.0.1 — 2026-12-10 (PATCH; etiqueta `v1.0.1`)
+
+Protocolo 67, compatible con 1.0.0.
+
+### Novedades y cambios
+- Los jugadores caminan, corren y esprintan con las animaciones de CJ (`player`) en cualquier skin, a su misma velocidad, también al cambiar de skin, reaparecer o cargar la partida. La voz de la skin se mantiene. Los peatones no cambian.
+- `docs/ARCHITECTURE.md` reescrito en español según el código actual.
+
+### Problemas conocidos resueltos
+- Con WidescreenFix sin bordes y el plugin Windowed Mode, la cámara no se movía con el mouse, el menú de pausa no tomaba clics y el cursor de los menús del mod quedaba fijo en el centro hasta hacer Alt+Tab. Ahora funciona sin Alt+Tab.
+- Las skins que no son CJ caminaban y corrían más lento que CJ, con el grupo de animación de su modelo (`MAN`, `WOMAN`, `FATMAN`…).
+
+### Problemas conocidos
+- A veces el juego se queda colgado al cerrarse (también en pruebas del 2026-12-07, antes de estos cambios), entre la limpieza de modelos y el cierre de los gráficos. El detector de hilo principal bloqueado no vigila el cierre, así que no queda registro de dónde se detiene.
+
+## 1.0.0 — 2026-12-09 (MINOR sobre SA:COOP 0.3.5; etiqueta `v1.0`)
+
+Primera entrega oficial del fork, con nombre e interfaz propios. Protocolo 67, el mismo de SA:COOP 0.3.5: los mensajes nuevos los ignora un juego que no los conoce, pero todas las funciones nuevas necesitan esta versión en todos los jugadores. Detalle y capturas en `docs/FORK.md`.
+
+### Novedades y cambios
+- **Nombre e interfaz:** el mod pasa a llamarse SA:Together, con colores propios (gris oscuro con acento ámbar) y la interfaz completa en español, elegible en F9 junto a ruso e inglés.
+- **Skins y animaciones:** skins propias con nombre y retrato, hasta 512 (antes 64), con buscador, favoritos y categorías (F4); rueda de gestos (F10) con 8 animaciones; opacidad del menú ajustable.
+- **Archivos entre jugadores:** la skin propia de cada jugador se descarga sola en los demás juegos, sin reiniciar; se puede guardar o bajar el paquete del host. Al entrar se revisan los mods de modloader y se dice cuáles faltan.
+- **Conexión:** reconexión automática durante 3 minutos al mismo lugar y con la misma vida, dinero y armas; panel de grupo; volumen y silencio de voz por jugador y ajustes generales de voz.
+- **Vehículos personales (F5):** hasta 4 por jugador, con placa propia, tuneo y daños guardados, icono con el color del jugador y recuperación por $1000. Se guardan con gente adentro; el de quien sale queda abierto para todos (icono gris). Spawner libre si el host lo permite.
+- **Aeronaves personales:** 2 espacios, hangares en Las Venturas y Verdant Meadows, zonas frente a los de Los Santos y San Fierro, y cualquier H para helicópteros; taller con los 128 colores y reparación; marcadores en las H de techo; paracaídas para quien sube a una aeronave.
+- **Teletransportes:** `/goto x y [z]`, `/tpm` (punto marcado en el mapa) y `/tpq` (viajes rápidos); `/tp` y `/tphere` también hacia y desde interiores.
+- **Desafíos `Contest`:** hasta 4 jugadores en baloncesto, casino, baile, lowriders, estadios, carreras y triatlones (el billar sigue siendo de dos).
+- **Búsqueda compartida (`SharedWanted`):** el grupo sube al nivel de estrellas más alto de quien va en el mismo vehículo o está cerca.
+- **Vida ambiental (`living-world`, 100 % local):** peatones con objetos y rutinas según la hora y el clima, ratas junto a la basura, bandadas de palomas y escenas en 7 bares (`BarLife`) con coches robables y represalias. Se ajusta en F9 (apagada, baja, media o alta).
+- **Más:** locales con horario abiertos a cualquier hora durante la partida; estadísticas de la sesión de cada jugador en F2.
+- **Distribución:** paquete para extraer en la carpeta del juego (GTA SA 1.0 US) con el cliente, el servidor, los recursos y las configuraciones predeterminadas, sin símbolos de depuración ni documentación interna.
+
+### Problemas conocidos resueltos
+- Crash de SA:COOP al cerrar el juego con una skin propia puesta (`0040F703` y `005D95CE`): ahora se liberan antes, en `CModelInfo::ShutDown`.
+- Los modelos "bloqueados" (Tio Emilio, Jesse, Kobayashi y Tohru) se rechazaban; ahora se admiten sin modificar el archivo.
+- `/tp` y `/tphere` se rechazaban cuando alguien estaba dentro de un edificio.
+- El vehículo personal de quien salía se borraba con su dueño; ahora lo conserva la partida.
+- Un coche borrado a propósito seguía en otros juegos si había un jugador al lado; ahora se borra en todos.
+
+### Problemas conocidos
+- Si el juego del host crashea y vuelve a crear la partida, el código de invitación cambia.
+- La revisión de mods solo mira modloader, no lo instalado directamente en `gta3.img` o en las carpetas del juego.
+- Las ratas y palomas no se pueden matar y cada juego tiene las suyas.
+- No es compatible con servidores de SA:United.
+- Siguen sin español los comentarios de `coop.ini` y `server.ini` y la consola del servidor.
+
+## Base: SA:COOP 0.3.5 — 2026-12-04
+
+Versión del proyecto original de la que parte el fork. Sus entregas anteriores (0.1.0 a 0.3.5) conservan sus etiquetas (`v0.1.0` … `v0.3.5`) y sus notas en el repositorio original.

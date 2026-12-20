@@ -852,6 +852,7 @@ struct RemoteLook {
     uint8_t style = 0, moves = 0;  // the gym's fighting style (CPed +0x72D, +0x72E): the copy fights as its owner does
     int appliedTo = -1;    // handle of the ped it was last rebuilt on: a respawned ped can reuse the old one's address
     uint64_t waitMs = 0;   // a special character asked for here since
+    bool missing = false;  // an own skin our folder has not: worn once its files came (skin-share)
 };
 std::map<uint8_t, RemoteLook> g_looks;
 
@@ -871,6 +872,8 @@ void HandleLook(uint8_t from, Reader& r) {
     l.desc = std::move(desc);
     l.model = model;
     l.special = std::move(special);
+    bool own = model && (model < 290 || model > 299) && l.special.find('/') == std::string::npos;
+    skin::SetWorn(from, own ? l.special : std::string());
 }
 
 void HandleStats(uint8_t from, Reader& r) {
@@ -933,6 +936,9 @@ public:
             // is the newcomer's): the host began a new game, which this game is not in yet
             if (blob.empty() && p.m_profileReceived && (!p.m_profile.empty() || !flow::InHostWorld())) p.m_resetPending = true;
             p.m_profile = blob;
+            // back after a lost connection: the server's copy is up to 30 s old, what we had when the line dropped is newer
+            p.m_ownNewer = flow::Returning() && !blob.empty() && !p.m_lost.empty() && p.m_lostGame == game;
+            if (p.m_ownNewer) p.m_profile = p.m_lost;
             p.m_profileReceived = true;
             p.m_applied = p.m_newer = false;
         };
@@ -957,6 +963,9 @@ public:
     }
 
     void OnSessionEnd() override {
+        CPlayerPed* me = core::IsPlayerReady() ? FindPlayerPed(0) : nullptr;
+        if (m_applied && !m_newer && g_foreignGame && me && me->Health() > 0.0f) m_lost = CaptureProfile(), m_lostGame = m_profileGame;
+        else if (m_applied) m_lost.clear();  // never put on, the one kept from the last loss stays the newest
         m_hostLoad = m_loadChecked = m_hostSave = 0;
         g_hostLoadSent = 0;
         m_profileReceived = m_applied = m_resetPending = m_reset = m_newer = m_otherGame = false;
@@ -971,7 +980,10 @@ public:
     }
     void OnPeerJoin(uint8_t) override { g_statBased = false; }  // the newcomer gets our records and skills
     // the next player under that number wore its look until its own came
-    void OnPeerLeave(uint8_t id) override { g_looks.erase(id); }
+    void OnPeerLeave(uint8_t id) override {
+        g_looks.erase(id);
+        skin::SetWorn(id, "");
+    }
     // A dedicated server made us the host in the middle of the game: the world we play is still the old host's game, and
     // the id of the file it was loaded from (partner_world.b: none, or our own eighth slot's) moved every partner to
     // another game's profile. The game the profiles came under stays, and our next save carries it on.
@@ -1086,6 +1098,7 @@ public:
             if (!boughtOwn && !fresh) BringOwnBought();
             m_saved = m_profile;
             m_lastSaveMs = now;
+            if (m_ownNewer) m_saved.clear(), m_ownNewer = false;  // the server has an older one: ours goes there with the next save
             g_statBased = false;  // the profile's stats are ours: the shared ones start from them
         }
 
@@ -1141,6 +1154,7 @@ public:
         // remote looks: rebuild the remote ped once per new description (on foot: the rebuild swaps its clump)
         for (auto& [id, l] : g_looks) {
             RemotePlayer* rp = Players::Instance().Get(id);
+            if (l.missing && skin::Listed(l.special)) l.missing = false, l.appliedTo = -1;
             if (rp && rp->ped && l.style) rp->ped->FightingStyle() = l.style, Field<uint8_t>(rp->ped, 0x72E) = l.moves;
             if (!rp || !rp->ped || (rp->pedHandle == l.appliedTo && !rp->lookStale) || rp->ped->InVehicle()) continue;
             int model = l.model;
@@ -1153,6 +1167,7 @@ public:
                 }
             } else if (!l.special.empty()) {  // an own skin: ours of that name, else the game's ped of that name, else CJ
                 int own = skin::OwnModel(l.special);
+                l.missing = !skin::Listed(l.special);
                 model = own > 0 ? own : std::max(skin::StandardModel(l.special), 0);
             }
             bool skin = model != 0 && Players::SetModel(rp->ped, model);
@@ -1262,6 +1277,9 @@ private:
     uint32_t m_hostSave = 0;                     // the mark of the save the host's game comes from (0: none known)
     uint64_t m_lastSaveMs = 0, m_lastLookMs = 0, m_lookSentMs = 0, m_statsSentMs = 0, m_quietUntil = 0;
     uint64_t m_lookChangedMs = 0;  // our look last changed
+    std::vector<uint8_t> m_lost;   // our profile when the last session ended, and the host's game it is of
+    uint32_t m_lostGame = 0;
+    bool m_ownNewer = false;       // the profile to put on is that one, not the server's
     bool m_wasDown = false;        // wasted or busted in the last frame
 };
 

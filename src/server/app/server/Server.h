@@ -16,13 +16,14 @@
 namespace coop::server {
 
 struct Config {
-    std::string name = "SA:COOP server";
+    std::string name = "SA:Together server";
     std::string password;
     std::string motd = "Добро пожаловать! Чтобы увидеть список команд, напишите /help.";
     bool friendlyFire = false;  // the players can hurt each other
     bool partnerTeleport = true;  // the partners may use /tp and /tphere
     bool sharedLife = false;      // a partner's death fails the host's story mission
     bool partnerCheats = true;    // the partners' cheat codes work
+    bool vehicleSpawner = false;  // every player may call any vehicle
     bool phoneHost = false;       // the server runs inside a phone's game, whose player is the host (Welcome::phoneHost)
     uint16_t port = 7788;
     int maxPlayers = 2;
@@ -52,6 +53,7 @@ struct Player {
     uint32_t uploadCrc = 0;
     std::string uploadLabel;
     uint64_t sentBytes = 0;  // what went to it since the last traffic line of the log (relayed, the world)
+    uint64_t fileBytes = 0;  // ... of them G_SKIN_FILES, which has a limit of its own
     uint64_t relayBytes = 0, relayWindowMs = 0;  // what it had relayed in the last 10 s (Relay: a flood is kicked)
     // for the log of a timeout: when its last packet came, and its connection as ENet had it at the last look (ENet
     // resets the peer before it tells of the end): the last acknowledgement on ENet's clock, the round trip, the
@@ -109,7 +111,7 @@ private:
     void SendChat(Player* to, uint8_t fromId, uint32_t rgba, const std::string& text, const std::string& en = {});
     void Broadcast(uint8_t channel, const Writer& w, int exceptId = -1);
     void Kick(Player& p, const std::string& reason, const std::string& reasonEn = {});
-    void Leave(Player& p, proto::LeaveReason why, const std::string& reason = {});  // frees the slot, tells the others
+    void Leave(Player& p, proto::LeaveReason why, const std::string& reason = {}, const std::string& reasonEn = {});  // frees the slot, tells the others
     void EnsureHost();
     void SendPings();
     void ReportTraffic();  // every 30 s: what went to each player
@@ -123,6 +125,7 @@ private:
     std::wstring WorldPath() const { return m_cfg.dataDir + L"world\\world.b"; }
     bool LoadWorld(const std::wstring& path, const std::string& label);
 
+    void SendMods(Player* to);    // to == nullptr: everyone but the host
     void SendInvite(Player* to);  // to == nullptr: everyone
 
     Config m_cfg;
@@ -135,6 +138,7 @@ private:
     volatile bool m_running = false;
     std::vector<uint8_t> m_world;  // current world save
     std::string m_worldLabel;
+    std::vector<uint8_t> m_mods;   // the host's modloader mods (C_MODS), for who joins
     uint64_t m_lastPings = 0;
     std::vector<uint8_t> m_worldWaiters;   // player ids waiting for the world save
     uint64_t m_worldWantedTime = 0;        // when the host was asked for a fresh snapshot (0 = not asked)

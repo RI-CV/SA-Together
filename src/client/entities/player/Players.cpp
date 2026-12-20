@@ -26,7 +26,6 @@
 extern "C" void CoopDriverDriveByStub();
 extern "C" void CoopDriveByWeaponStub();
 extern "C" void CoopRocketCrossHairStub();
-extern "C" void CoopModelWalkStub();
 
 namespace coop {
 
@@ -359,28 +358,6 @@ bool DriverDriveBy(CPed* ped) {  // the driver processed: ours, or the other pla
     if (ped == FindPlayerPed(0) && playerInfo && !Field<uint8_t>(playerInfo, 0x153)) return false;
     g_ourDriveBy.try_emplace(ped, playerInfo ? Field<uint8_t>(playerInfo, 0x153) : (uint8_t)1);
     return true;
-}
-
-// A skin's walk (11.11, the players' wish): CPlayerPed::ProcessAnimGroups gives a player its model's walk set each frame
-// only as player 2, and only when no weapon, jetpack or balaclava has a set of the player's own; player 1 walked as CJ in
-// any model. Our player and the others' copies here (made PLAYER1 for the enemies, Spawn) in a skin go player 2's way:
-// the copies were left to the type alone till 12.11 and walked and ran as CJ in any skin. CJ's model has the player's set
-// and keeps it. A set of ped.ifp alone: a skater's file comes and goes with its model.
-bool UsesModelWalk(CPed* ped) {
-    bool ours = ped == (CPed*)FindPlayerPed(0);
-    const RemotePlayer* copy = ours ? nullptr : Players::Instance().FindByPed(ped);
-    if (Field<int32_t>(ped, 0x598) != 1 && (!(ours || copy) || ped->ModelIndex() == 0)) return false;  // PLAYER2
-    void* mi = ModelInfoOf(ped->ModelIndex());
-    int set = mi ? Field<int32_t>(mi, 0x24) : -1;  // CPedModelInfo::m_nAnimType
-    bool own = PedWalkGroup(set);
-    static int told[8] = {-2, -2, -2, -2, -2, -2, -2, -2};  // ours [0] and each copy's, logged as it changes
-    int& last = told[copy ? 1 + copy->id % 7 : 0];
-    if ((ours || copy) && last != (own ? set : -1)) {
-        last = own ? set : -1;
-        LOGI("%s walk in model %d: %s %d", copy ? Format("Player %d's", copy->id).c_str() : "Our", ped->ModelIndex(),
-             own ? "its own set" : "CJ's, its set is not ped.ifp's:", set);
-    }
-    return own;
 }
 
 // The lean-out ends at once for a gun that is not instant-hit (0x62D3DF): a passenger's rocket launcher goes on
@@ -1283,11 +1260,40 @@ CVehicle* RemoteToy(const RemotePlayer& rp) {
     return nv && IsVehicleValid(nv->veh) ? nv->veh : nullptr;
 }
 
+// Our voice (Players::ApplyOurVoice)
+namespace {
+constexpr int kSpeech = 0x294;  // CPed::m_pedSpeech, CAEPedSpeechAudioEntity, 0x100 bytes
+struct ChosenVoice { int16_t type = -1, voice = -1, female = 0; } g_ourVoice;  // type -1: CJ's alone
+
+// CAEPedSpeechAudioEntity::GetSoundAndBankIDs (0x4E5920): the line of a context in the speech's voice type, voice and
+// sex (m_nVoiceType, m_nVoiceID, m_nVoiceGender), sound -1 for none
+using SoundBankFn = int16_t(__fastcall*)(void*, void*, int16_t, int16_t*);
+SoundBankFn g_origSoundBank = nullptr;
+int16_t __fastcall HookSoundAndBank(void* s, void* edx, int16_t ctx, int16_t* bank) {
+    CPlayerPed* our = g_ourVoice.type >= 0 ? FindPlayerPed(0) : nullptr;
+    if (!our || s != (uint8_t*)our + kSpeech) return g_origSoundBank(s, edx, ctx, bank);
+    auto &type = Field<int16_t>(s, 0x92), &voice = Field<int16_t>(s, 0x94), &female = Field<int16_t>(s, 0x96);
+    int16_t keptType = type, keptVoice = voice, keptFemale = female;
+    type = g_ourVoice.type, voice = g_ourVoice.voice, female = g_ourVoice.female;
+    int16_t sound = g_origSoundBank(s, edx, ctx, bank);
+    type = keptType, voice = keptVoice, female = keptFemale;
+    return sound >= 0 ? sound : g_origSoundBank(s, edx, ctx, bank);  // CJ's
+}
+
+int16_t VoiceType(const std::string& id) {  // CAEPedSpeechAudioEntity's voice types, by the prefix of their names
+    const char* prefixes[] = {"VOICE_GEN_", "VOICE_EMG_", "VOICE_PLY_", "VOICE_GNG_", "VOICE_GFD_"};
+    for (int16_t t = 0; t < 5; ++t)
+        if (t != 2 && id.rfind(prefixes[t], 0) == 0) return t;
+    return -1;
+}
+}  // namespace
+
 // ------------------------------------------------------------------ module
 void Players::OnInstallHooks() {
     mem::HookFn(0x60EA90, &HookPlayerProcessControl, &g_origProcessControl, "CPlayerPed::ProcessControl");
     mem::HookFn(0x5E1FA0, &HookPedBuoyancy, &g_origBuoyancy, "CPed::ProcessBuoyancy");
     mem::HookFn(0x624ED0, &HookUseGunPosition, &g_origUseGunPosition, "CTaskSimpleUseGun::SetPedPosition");
+    mem::HookFn(0x4E5920, &HookSoundAndBank, &g_origSoundBank, "CAEPedSpeechAudioEntity::GetSoundAndBankIDs");
     void* coopGame = nullptr;  // CGameLogic::IsCoopGameGoingOn, always false (Patches)
     mem::RedirectCall(0x644A1A, (const void*)&PassengerDriveBy, &coopGame);
     mem::Nop(0x644A27, 28);  // the SMG slot holds a weapon with ammo (PassengerDriveBy checks the gun in hand)
@@ -1320,16 +1326,6 @@ void Players::OnInstallHooks() {
         else LOGW("Passenger's rockets: unexpected bytes at 0x58E1C7 (another mod?), no sight for them");
     } else {
         LOGW("Passenger's rockets: unexpected bytes at 0x62D3DB (another mod?), off");
-    }
-    // a skin's own walk set (UsesModelWalk): the test of player 2 becomes ours
-    static const uint8_t kPlayer2Walk[] = {0x83, 0xBE, 0x98, 0x05, 0x00, 0x00, 0x01, 0x75, 0x13};  // cmp [esi+0x598], 1; jne 0x609A3B
-    if (mem::Check(0x609A1F, kPlayer2Walk, sizeof kPlayer2Walk)) {
-        uint8_t code[9] = {0xE8, 0, 0, 0, 0, 0x84, 0xC0, 0x74, 0x13};  // call; test al, al; jz 0x609A3B
-        int32_t rel = (int32_t)((uintptr_t)&CoopModelWalkStub - (0x609A1F + 5));
-        memcpy(code + 1, &rel, 4);
-        mem::Write(0x609A1F, code, sizeof code);
-    } else {
-        LOGW("A skin's walk: unexpected bytes at 0x609A1F (another mod?), CJ's walk in any skin");
     }
     mem::HookFn(0x62D3B0, &HookGangDriveByProcess, &g_origGangDriveBy, "CTaskSimpleGangDriveBy::ProcessPed");
     if (!mem::RedirectCallFn(0x527404, &HookMouseCam, &g_origMouseCam) ||      // CCam::Process -> Using3rdPersonMouseCam
@@ -1454,7 +1450,8 @@ RemotePlayer* Players::Get(uint8_t id) {
 }
 
 // as SET_PLAYER_MODEL (0x47A820) changes it: a new clump, the walk set kept. A special character (290-299) must be
-// in memory already: it is loaded by name (Peds::SpecialModelFor). For the other players' copies only.
+// in memory already: it is loaded by name (Peds::SpecialModelFor, SpecialNow). For the copies, and for our player in a
+// skin (features/skins).
 bool Players::SetModel(CPlayerPed* ped, int model) {
     if (ped->ModelIndex() == model) return true;
     // a special character's and an own skin's are not asked for: the one has another file in each game, the other none
@@ -1472,23 +1469,58 @@ bool Players::SetModel(CPlayerPed* ped, int model) {
     CallVirtual<8>(ped);                        // CEntity::DeleteRwObject
     Field<uint16_t>(ped, 0x22) = 0xFFFF;        // CEntity::m_nModelIndex: SetModelIndex rebuilds only a new one
     CallVirtual<5>(ped, (uint32_t)model);       // CPed::SetModelIndex
-    Field<int32_t>(ped, 0x4D4) = walk;  // CPlayerPed::ProcessAnimGroups gives the model's own next frame (UsesModelWalk)
-    // Our voice: the game makes a ped's speech once, CJ's in CPlayerPed's constructor, and in a skin we spoke as CJ (11.11,
-    // the players' wish). Made anew from the model, as a ped of it has (CAEPedSpeechAudioEntity::Initialise: its voice type
-    // and voice, and its sex from its ped type); CJ's again on model 0. A model with no voice keeps the one we had.
-    // The others hear it as they hear all our lines: PedSpeech sends the line, not the voice.
-    if (ped == FindPlayerPed(0)) {
-        auto* speech = (uint8_t*)ped + 0x294;  // CPed::m_pedSpeech, 0x100 bytes
-        CallMethod<0x4E3FB0>(speech);         // StopCurrentSpeech: its slot freed
-        uint8_t kept[0x100];
-        memcpy(kept, speech, sizeof kept);
-        CallMethod<0x4E68D0>(speech, (void*)ped);  // CAEPedSpeechAudioEntity::Initialise
-        bool voiced = Field<uint8_t>(speech, 0x90) != 0;  // m_IsInitialized
-        if (!voiced) memcpy(speech, kept, sizeof kept);
-        LOGI("Our speech: model %d's%s (type %d, voice %d)", model, voiced ? "" : " has none, the one before kept",
-             Field<int16_t>(speech, 0x92), Field<int16_t>(speech, 0x94));
-    }
+    Field<int32_t>(ped, 0x4D4) = walk;  // CPlayerPed::ProcessAnimGroups gives CJ's set in any skin next frame
+    if (ped == FindPlayerPed(0)) ApplyOurVoice(ped);
     return true;
+}
+
+// Our voice: the game makes a ped's speech once, CJ's in CPlayerPed's constructor, and in a skin we spoke as CJ (11.11,
+// the players' wish). The player chooses (10.12, the F9 window's Game page): the skin's voice (CAEPedSpeechAudioEntity::
+// Initialise reads it from the model, its sex from its ped type), CJ's in any skin, or one of Voices(). The speech stays
+// CJ's, so the game's player checks and timings hold (AddSayEvent lets a player say what a ped of the street may not),
+// and HookSoundAndBank looks for each line in the voice chosen first: where it has none (the gangs speak in some 70
+// contexts, CJ in 94) CJ says his, and our player is never silent. The others hear it as they hear all our lines:
+// PedSpeech sends the line, not the voice.
+const std::vector<Players::Voice>& Players::Voices() {
+    static const std::vector<Voice> list = {
+        {"VOICE_GNG_SWEET", "Sweet"},           {"VOICE_GNG_SMOKE", "Big Smoke"},
+        {"VOICE_GNG_RYDER", "Ryder"},           {"VOICE_GNG_CESAR", "Cesar"},
+        {"VOICE_GNG_FAM2", "Grove Street 1"},   {"VOICE_GNG_FAM3", "Grove Street 2"},
+        {"VOICE_GNG_FAM5", "Grove Street 3"},   {"VOICE_GNG_BALLAS2", "Ballas 1"},
+        {"VOICE_GNG_BALLAS5", "Ballas 2"},      {"VOICE_GNG_LSV1", "Vagos 1"},
+        {"VOICE_GNG_LSV3", "Vagos 2"},          {"VOICE_GNG_VLA2", "Aztecas 1"},
+        {"VOICE_GNG_VLA5", "Aztecas 2"},        {"VOICE_GNG_SFR1", "Rifa 1"},
+        {"VOICE_GNG_SFR2", "Rifa 2"},           {"VOICE_GNG_DNB1", "Da Nang 1"},
+        {"VOICE_GNG_DNB5", "Da Nang 2"},        {"VOICE_GFD_DENISE", "Denise"},
+        {"VOICE_GFD_MICHELLE", "Michelle"},     {"VOICE_GFD_BARBARA", "Barbara"},
+        {"VOICE_GFD_HELENA", "Helena"},         {"VOICE_GFD_KATIE", "Katie"},
+        {"VOICE_GFD_MILLIE", "Millie"},
+    };
+    return list;
+}
+
+void Players::ApplyOurVoice(CPlayerPed* ped) {
+    if (!ped) ped = core::IsPlayerReady() ? FindPlayerPed(0) : nullptr;
+    if (!ped) return;
+    auto& index = Field<int16_t>(ped, 0x22);  // CEntity::m_nModelIndex
+    int16_t model = index;
+    auto* speech = (uint8_t*)ped + kSpeech;
+    CallMethod<0x4E3FB0>(speech);  // StopCurrentSpeech: its slot freed
+    const std::string& choice = Cfg().voice;
+    g_ourVoice = {};
+    if (choice == "skin" && model != 0) {
+        CallMethod<0x4E68D0>(speech, (void*)ped);  // CAEPedSpeechAudioEntity::Initialise from the model
+        if (Field<uint8_t>(speech, 0x90) && Field<int16_t>(speech, 0x92) != 2)  // m_IsInitialized, not a player's
+            g_ourVoice = {Field<int16_t>(speech, 0x92), Field<int16_t>(speech, 0x94), Field<int16_t>(speech, 0x96)};
+    } else if (int16_t type = VoiceType(choice); type >= 0) {
+        int16_t voice = Call<0x4E3CD0, int16_t>(choice.c_str(), (int)type);  // GetVoice: -1 for none
+        if (voice >= 0) g_ourVoice = {type, voice, (int16_t)(type == 4)};  // the girlfriends' are women's
+    }
+    index = 0;  // the speech CJ's, as the constructor made it
+    CallMethod<0x4E68D0>(speech, (void*)ped);
+    index = model;
+    LOGI("Our voice: %s in model %d (type %d, voice %d)", g_ourVoice.type < 0 ? "CJ's" : choice.c_str(), model,
+         g_ourVoice.type, g_ourVoice.voice);
 }
 
 void Players::OnSessionStart() { m_lastSend = m_markSentMs = 0; }
@@ -1867,6 +1899,7 @@ void Players::HandleTeleport(uint8_t from, Reader& r) {
     // but a boat, which ComeOverInVehicle set on the sea bed under it
     bool swims = by && (by->state.flags & OnFootState::F_SWIMMING);
     if (CVector mid = pos + CVector{0.0f, 0.0f, 1.0f}; by && UpToSurface(by->state, mid)) pos = mid - CVector{0.0f, 0.0f, 1.0f};
+    if (area != 0 && me->InVehicle()) Cmd(0x0362).I(handle).F(pos.x).F(pos.y).F(pos.z).Run();  // WARP_CHAR_FROM_CAR_TO_COORD: into a building on foot
     CVehicle* v = me->InVehicle() ? me->Vehicle() : nullptr;
     Cmd(0x04BB).I(area).Run();                 // SET_AREA_VISIBLE
     Cmd(0x0860).I(handle).I(area).Run();       // SET_CHAR_AREA_VISIBLE
@@ -3150,27 +3183,9 @@ bool Players::OnCommand(const std::string& cmd, const std::vector<std::string>& 
 }
 
 bool Players::TeleportAllowed(const RemotePlayer& other, bool bring) {
-    CPlayerPed* me = FindPlayerPed(0);
-    // into a building only through its door: one teleported in skipped the game's entry (the interior's people, its
-    // light, the door), and the two games saw that interior differently. The host's story mission is the exception: it
-    // takes the host to places with no door at all (a plane's hold in "Stowaway"), and the partner belongs there.
-    if (!bring && other.state.area != 0) {
-        if (other.id != Net().HostId() || !HostMissionRecent(0)) {
-            ui::TheChat().AddError(TR("Нельзя переместиться к напарнику, пока он в здании.",
-                                      "You cannot go over to your partner while they are inside a building."));
-            return false;
-        }
-        if (me->InVehicle()) {
-            ui::TheChat().AddError(TR("Выйдите из машины, чтобы переместиться к напарнику в здание.",
-                                      "Get out of the vehicle to go over to your partner inside a building."));
-            return false;
-        }
-    }
-    if (bring && PlayerArea(me) != 0) {
-        ui::TheChat().AddError(TR("Нельзя позвать напарника к себе, пока вы в здании.",
-                                  "You cannot bring your partner over while you are inside a building."));
-        return false;
-    }
+    // Into a building too (the user's word of 09.12): on foot, as through its door (UseStreetDoor), as the host's story
+    // mission took the partner to places with no door at all (a plane's hold in "Stowaway"). The one moved gets out of
+    // its vehicle first (GoToPlayer, HandleTeleport).
     if (bring && OwnCarFrozen()) {
         ui::TheChat().AddError(TR("Сейчас позвать напарника к себе нельзя: миссия держит вас на месте.",
                                   "You cannot bring your partner over now: the mission holds you in place."));
@@ -3186,7 +3201,8 @@ bool OwnCarFrozen() {
 }
 
 void Players::GoToPlayer(const RemotePlayer& other) {
-    GoTo(other, other.state.pos + CVector{1.0f, Net().Peers().size() > 1 ? (float)Net().MyId() : 0.0f, 0});  // two going at once
+    // two going at once; into a building on foot
+    GoTo(other, other.state.pos + CVector{1.0f, Net().Peers().size() > 1 ? (float)Net().MyId() : 0.0f, 0}, other.state.area != 0);
     ui::TheChat().AddSystem(Format(TR("Вы переместились к %s.", "You went over to %s."), Net().PeerName(other.id).c_str()));
 }
 
@@ -3328,20 +3344,6 @@ Players::Ride Players::RideWith(const RemotePlayer& leader, bool asSeat) {
 extern "C" __attribute__((used)) bool __cdecl CoopDriverDriveBy(game::CPed* ped) { return coop::DriverDriveBy(ped); }
 extern "C" __attribute__((used)) bool __cdecl CoopDriveByWeaponOk(void* info, game::CPed* ped) {
     return coop::DriveByWeaponOk(info, ped);
-}
-extern "C" __attribute__((used)) bool __cdecl CoopUsesModelWalk(game::CPed* ped) { return coop::UsesModelWalk(ped); }
-
-// at 0x609A1F in CPlayerPed::ProcessAnimGroups for "cmp [esi+0x598], 1; jne" (esi: the player): "test al, al; jz" after it
-extern "C" __attribute__((naked)) void CoopModelWalkStub() {
-    __asm__ volatile(
-        "pushl %ecx\n\t"
-        "pushl %edx\n\t"
-        "pushl %esi\n\t"
-        "calll _CoopUsesModelWalk\n\t"
-        "addl $4, %esp\n\t"
-        "popl %edx\n\t"
-        "popl %ecx\n\t"
-        "ret\n\t");
 }
 
 // at 0x6446B6 for "mov al, [cheat]", with the driver (esi); the code after it tests al

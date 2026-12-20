@@ -1,17 +1,23 @@
-// Side activities as contests of two players (Contest.h).
+// Side activities as contests of 2 to 4 players (Contest.h).
 //  * A run: this player plays a contest's activity in its own game, from its start to its end: a thread (BBCHAL, a
 //    casino table's while its table is in use, DANCE), a side mission (POOL2, KICKSTA, BLOOD, CPRACE, TRIA) or the
 //    lowrider meet's contest (LOWGAME in LOWR). Its result is the game's own: basketball's points ($7696), the dance's
 //    ($21184), the lowrider contest's ($4072), Kickstart's ($33048), the money a table game won or lost, the time a
 //    race, a triathlon or Blood Ring took to its end and the place there. main.scm's globals are read by byte offset, a
 //    mission's locals in CTheScripts::LocalVariablesForCurrentMission (wiped at its launch).
-//  * The challenge (G_CONTEST) is made in a run's first 20 s and binds it. The other's yes binds its run of the same
-//    activity (and race): the one it plays now, or the next one it starts within 3 minutes. Each game sends its run's
-//    state, and with both done each game tells who won. A table game left with no bet made does not count.
+//  * The challenge (G_CONTEST) is made in a run's first 20 s and binds it. Its caller owns the contest: each yes that
+//    comes within the 20 s (and 3 s more) joins it, up to 4 players, and the caller tells all who joined (OP_JOINED).
+//    A yes binds that player's run of the same activity (and race): the one it plays now, or the next one it starts
+//    within 3 minutes. Each joined game sends its run's state to all, every game keeps those of its own contest (the
+//    caller's id in each message), and with all done each game ranks them. A table game left with no bet made does not
+//    count. One who leaves, or calls its part off, drops out; the others play on, and with none left it is off.
 #include "features/story/contest/Contest.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <map>
+#include <vector>
 
 #include "common/api/protocol/Protocol.h"
 #include "common/lib/log/Log.h"
@@ -33,11 +39,12 @@ namespace coop::contest {
 namespace {
 using namespace game;
 
-enum : uint8_t { OP_CALL = 1, OP_ACCEPT = 2, OP_DECLINE = 3, OP_STATE = 4, OP_CANCEL = 5 };
+enum : uint8_t { OP_CALL = 1, OP_ACCEPT = 2, OP_DECLINE = 3, OP_STATE = 4, OP_CANCEL = 5, OP_JOINED = 6 };
 enum : uint8_t { BASKET = 1, POOL, BLACKJACK, ROULETTE, WHEEL, DANCE, LOWRIDER, KICKSTART, BLOODRING, RACE, TRIATHLON, KINDS };
 enum : uint8_t { WAITING = 0, PLAYING = 1, DONE = 2 };
-// WHY_TOGETHER: the activity is played together instead (Drop), nothing to tell the player
-enum : uint8_t { WHY_NO = 0, WHY_BUSY = 1, WHY_LATE = 2, WHY_MISSION = 3, WHY_TAKEN = 4, WHY_TOGETHER = 5 };
+// WHY_TOGETHER: the activity is played together instead (Drop), nothing to tell the player. WHY_FULL: the yes came after
+// the caller's 20 s, or with 4 players in it already (pool: 2)
+enum : uint8_t { WHY_NO = 0, WHY_BUSY = 1, WHY_LATE = 2, WHY_MISSION = 3, WHY_TAKEN = 4, WHY_TOGETHER = 5, WHY_FULL = 6 };
 enum class Metric { POINTS, MONEY, TIME };
 
 constexpr uint64_t kCallMs = 20000, kAnswerMs = 20000, kStartMs = 180000, kResultMs = 10000;
@@ -129,17 +136,24 @@ struct Run {
     uint64_t callUntil = 0;   // its challenge can be made until then
     bool bound = false;       // the contest's
 } g_run;
+struct TestPlay {
+    uint8_t kind = 0;
+    int32_t value = 0;
+} g_test;  // TestRun
 
 // ---------------------------------------------------------------- the contest
 enum class Phase { OFF, CALLING, CALLED, ON };
 struct Contest {
     Phase phase = Phase::OFF;
-    uint8_t with = 0xFF;      // the other player (CALLING: none yet)
+    uint8_t owner = 0xFF;     // its caller (ourselves when we called it): the contest's name in every message
     uint8_t kind = 0;
     int32_t variant = 0;
     uint64_t until = 0;       // CALLING, CALLED: the answer's time; ON: our run's start's
+    uint64_t joinUntil = 0;   // the owner: a yes is taken till then
+    bool joined = false;      // the owner took our yes (the owner: always): only then our state goes to the others
     int declines = 0;         // CALLING: the other players who said no
-    Result me, them;
+    Result me;
+    std::map<uint8_t, Result> others;  // the other players in it, by id (1 to 3)
     uint64_t sentMs = 0;
     int32_t sentValue = INT32_MIN;
     uint8_t sentState = 0xFF;
@@ -173,8 +187,19 @@ void Send(uint8_t op, uint8_t to, uint8_t why = WHY_NO) {
     w.I32(g_c.me.value);
     w.I32(g_c.me.place);
     w.U8(why);
+    w.U8(g_c.owner);
     Net().Send(proto::CH_RELIABLE, w);
 }
+// an answer about a contest that is not ours (busy, or one we no longer take): its own fields, ours left empty
+void SendAbout(uint8_t op, uint8_t to, uint8_t kind, int32_t variant, uint8_t why, uint8_t owner) {
+    Writer w(proto::G_CONTEST);
+    w.U8(op), w.U8(to), w.U8(kind), w.I32(variant), w.U8(0), w.U8(0), w.I32(0), w.I32(0), w.U8(why), w.U8(owner);
+    Net().Send(proto::CH_RELIABLE, w);
+}
+// the only other player in it (pool for two, the texts of a contest of two)
+uint8_t Other() { return g_c.others.empty() ? g_c.owner : g_c.others.begin()->first; }
+size_t Count() { return g_c.others.size() + 1; }
+size_t MaxPlayers() { return g_c.kind == POOL ? 2 : (size_t)proto::kMaxPlayers; }
 
 // The activity this game plays now (0: none) and its variant (the race, the triathlon): its own, never a story's, and
 // none while it takes part in another's joint activity (its game runs nothing of it)
@@ -243,38 +268,96 @@ void Reset() {
     g_c = {};
 }
 
+// All the players in it, ranked: by the activity's measure (the most points or money, the shortest time, a time with no
+// result last), and the same result the same place (1, 1, 3). Ours first among equals
+struct Ranked {
+    uint8_t id;  // 0xFF: our player
+    Result r;
+    int place = 0;
+};
+std::vector<Ranked> Ranking() {
+    std::vector<Ranked> all{{0xFF, g_c.me}};
+    for (auto& [id, r] : g_c.others) all.push_back({id, r});
+    std::stable_sort(all.begin(), all.end(), [](const Ranked& a, const Ranked& b) { return Compare(g_c.kind, a.r, b.r) > 0; });
+    for (Ranked& x : all) {
+        x.place = 1;
+        for (const Ranked& y : all) x.place += Compare(g_c.kind, y.r, x.r) > 0;
+    }
+    return all;
+}
+std::string RowName(uint8_t id) { return id == 0xFF ? std::string(TR("Вы", "You")) : Who(id); }
+
+bool AllDone() {
+    if (g_c.phase != Phase::ON || !g_c.joined || g_c.others.empty() || g_c.me.state != DONE) return false;
+    return std::all_of(g_c.others.begin(), g_c.others.end(), [](const auto& o) { return o.second.state == DONE; });
+}
+
 void Settle() {
-    std::string name = Who(g_c.with), kind = KindName(g_c.kind, g_c.variant);
-    int c = Compare(g_c.kind, g_c.me, g_c.them);
-    std::string verdict = c > 0 ? TR("побеждаете вы", "you win") : c < 0 ? Format(TR("побеждает %s", "%s wins"), name.c_str())
-                                                                        : TR("ничья", "a draw");
-    std::string scores = Format(TR("Вы - %s, %s - %s.", "You: %s, %s: %s."), ValueText(g_c.kind, g_c.me).c_str(), name.c_str(),
-                                ValueText(g_c.kind, g_c.them).c_str());
+    std::string kind = KindName(g_c.kind, g_c.variant);
+    std::vector<Ranked> all = Ranking();
+    int mine = 0, firsts = 0;
+    for (const Ranked& x : all) {
+        if (x.id == 0xFF) mine = x.place;
+        firsts += x.place == 1;
+    }
+    int n = (int)all.size();
+    std::string verdict;
+    if (n == 2) {  // as a contest of two always said it
+        uint8_t other = all[0].id == 0xFF ? all[1].id : all[0].id;
+        verdict = firsts == 2 ? std::string(TR("ничья", "a draw"))
+                  : mine == 1 ? std::string(TR("побеждаете вы", "you win"))
+                              : Format(TR("побеждает %s", "%s wins"), Who(other).c_str());
+    } else {
+        verdict = mine == 1 ? std::string(firsts > 1 ? TR("вы делите первое место", "you share the first place") : TR("побеждаете вы", "you win"))
+                            : Format(TR("вы на %d-м месте из %d", "you are placed %d of %d"), mine, n);
+    }
+    std::string scores;  // "1. Ana: 120 · 2. You: 95 · 3. Leo: 80"
+    for (const Ranked& x : all)
+        scores += Format("%s%d. %s: %s", scores.empty() ? "" : " · ", x.place, RowName(x.id).c_str(), ValueText(g_c.kind, x.r).c_str());
     ui::TheChat().AddSystem(Format(TR("Соревнование (%s): %s. %s", "Contest (%s): %s. %s"), kind.c_str(), verdict.c_str(), scores.c_str()));
     g_result = {};
     g_result.title = kind;
-    g_result.verdict = c > 0 ? 1 : c < 0 ? -1 : 2;
-    g_result.me = {TR("Вы", "You"), ValueText(g_c.kind, g_c.me), c > 0};
-    g_result.them = {name, ValueText(g_c.kind, g_c.them), c < 0};
+    g_result.verdict = mine != 1 ? -1 : firsts > 1 ? 2 : 1;
+    g_result.place = mine, g_result.of = n;
+    for (const Ranked& x : all)
+        g_result.rows.push_back({Format("%d. %s", x.place, RowName(x.id).c_str()), ValueText(g_c.kind, x.r), x.place == 1, x.id == 0xFF, x.place});
     g_resultUntil = NowMs() + kResultMs;
-    LOGI("Contest %u with %s over: ours %d (%d), theirs %d (%d), %s", g_c.kind, name.c_str(), g_c.me.value, g_c.me.ok,
-         g_c.them.value, g_c.them.ok, c > 0 ? "we won" : c < 0 ? "they won" : "a draw");
+    LOGI("Contest %u of %d players over: ours %d (%d), our place %d", g_c.kind, n, g_c.me.value, g_c.me.ok, mine);
+    for (const Ranked& x : all)
+        if (x.id != 0xFF) LOGI("  %s: %d (%d), place %d", Who(x.id).c_str(), x.r.value, x.r.ok, x.place);
     Reset();
 }
 
-// our run's state to the other, on a change and twice a second while it goes on (its line shows our points)
+// That player is out of our contest (left, its game restarted, it called its part off): the others play on; with none
+// left it is off. `line`: what a contest of two said then (empty: nothing to say)
+void DropOut(uint8_t id, const std::string& line) {
+    if (!g_c.others.erase(id)) return;
+    LOGI("Contest %u: %s is out, %u other players stay", g_c.kind, Who(id).c_str(), (unsigned)g_c.others.size());
+    if (g_c.others.empty()) {
+        if (!line.empty()) ui::TheChat().AddSystem(line);
+        return Reset();
+    }
+    if (!line.empty())
+        ui::TheChat().AddSystem(Format(TR("%s выбывает из соревнования, остальные продолжают.", "%s is out of the contest; the others play on."),
+                                       Who(id).c_str()));
+    if (AllDone()) Settle();
+}
+
+// our run's state to the others, on a change and twice a second while it goes on (their lines show our points). To all:
+// each game keeps the states of its own contest
 void SendState(bool force) {
-    if (g_c.phase != Phase::ON) return;
+    if (g_c.phase != Phase::ON || !g_c.joined) return;
     uint64_t now = NowMs();
     bool changed = g_c.me.state != g_c.sentState || (g_c.me.value != g_c.sentValue && now - g_c.sentMs >= 500);
     if (!force && !changed) return;
     g_c.sentState = g_c.me.state, g_c.sentValue = g_c.me.value, g_c.sentMs = now;
-    Send(OP_STATE, g_c.with);
-    if (g_c.me.state == DONE && g_c.them.state == DONE) Settle();
+    Send(OP_STATE, 0xFF);
+    if (AllDone()) Settle();
 }
 
 void Cancel(uint8_t why, const std::string& line) {
-    if (g_c.phase == Phase::ON || g_c.phase == Phase::CALLED) Send(g_c.phase == Phase::ON ? OP_CANCEL : OP_DECLINE, g_c.with, why);
+    if (g_c.phase == Phase::ON) Send(OP_CANCEL, 0xFF, why);  // all in it: each drops us
+    else if (g_c.phase == Phase::CALLED) Send(OP_DECLINE, g_c.owner, why);
     if (!line.empty()) ui::TheChat().AddSystem(line);
     LOGI("Contest %u called off (%u)", g_c.kind, why);
     Reset();
@@ -294,7 +377,7 @@ void StartRun(uint8_t kind, int32_t variant) {
                                                          "This is another race. The contest is the same one as %s's.")
                                                     : TR("Это другой триатлон. Нужен тот же, что и у игрока %s.",
                                                          "This is another triathlon. The contest is the same one as %s's."),
-                                       Who(g_c.with).c_str()));
+                                       Who(g_c.owner).c_str()));
         return;
     }
     g_run.bound = true;
@@ -328,6 +411,7 @@ void UpdateRun() {
             break;
         default: break;  // the triathlon's line: AfterCommand
     }
+    if (g_test.kind && g_run.kind == g_test.kind) g_run.value = g_test.value, g_run.finished = true, g_run.moneyMoved = true;
     if (g_run.bound) {
         g_c.me = RunResult(PLAYING);
         SendState(false);
@@ -354,7 +438,7 @@ void EndRun() {
 
 void Track() {
     int32_t variant = 0;
-    uint8_t kind = core::IsPlayerReady() && flow::InSharedWorld() ? Playing(variant) : 0;
+    uint8_t kind = core::IsPlayerReady() && flow::InSharedWorld() ? (g_test.kind ? g_test.kind : Playing(variant)) : 0;
     if (g_run.kind && (kind != g_run.kind || variant != g_run.variant)) EndRun();
     if (kind && !g_run.kind) StartRun(kind, variant);
     if (g_run.kind) UpdateRun();
@@ -364,8 +448,10 @@ void Track() {
 void Call() {
     g_c = {};
     g_c.phase = Phase::CALLING;
+    g_c.owner = Net().MyId(), g_c.joined = true;
     g_c.kind = g_run.kind, g_c.variant = g_run.variant;
     g_c.until = NowMs() + kAnswerMs;
+    g_c.joinUntil = g_c.until + 3000;  // the others' own 20 s end a moment later
     g_c.me = RunResult(PLAYING);
     g_run.bound = true;
     g_run.callUntil = 0;
@@ -375,7 +461,7 @@ void Call() {
 }
 
 void Answer(bool yes) {
-    uint8_t from = g_c.with;
+    uint8_t from = g_c.owner;
     std::string name = Who(from), kind = KindName(g_c.kind, g_c.variant);
     if (!yes) {
         Send(OP_DECLINE, from, WHY_NO);
@@ -383,7 +469,7 @@ void Answer(bool yes) {
         Reset();
         return;
     }
-    g_c.phase = Phase::ON;
+    g_c.phase = Phase::ON;  // our state goes out once the caller took our yes (OP_JOINED)
     g_c.until = NowMs() + kStartMs;
     g_c.me = {};
     Send(OP_ACCEPT, from);
@@ -413,7 +499,7 @@ void Answer(bool yes) {
         how = Format(TR("Партия вдвоём за столом игрока %s начнётся, когда он сделает ставку.",
                         "A game for two at %s's table starts once they make the bet."),
                      name.c_str());
-        pool::Expect(g_c.with);  // no game of our own at our table meanwhile
+        pool::Expect(g_c.owner);  // no game of our own at our table meanwhile
     }
     ui::TheChat().AddSystem(Format(TR("Вы приняли вызов: %s. %s На начало игры есть 3 минуты.",
                                       "You took the challenge: %s. %s You have 3 minutes to start."),
@@ -435,57 +521,77 @@ void Handle(uint8_t from, Reader& r) {
     res.value = r.I32();
     res.place = r.I32();
     uint8_t why = r.U8();
+    // the contest's caller, sent since contests of 2 to 4 players (12.09); an older game names none: its call and its yes
+    // are its own, its other messages count from one already in our contest
+    uint8_t owner = r.Remaining() ? r.U8() : (op == OP_CALL || op == OP_ACCEPT ? from : 0xFF);
     if (!r.Ok() || (to != 0xFF && to != Net().MyId()) || from == Net().MyId() || !kind || kind >= KINDS || res.state > DONE) return;
     std::string name = Who(from);
+    bool ours = g_c.phase != Phase::OFF && kind == g_c.kind && (owner == g_c.owner || (owner == 0xFF && g_c.others.count(from)));
     if (op == OP_CALL) {
         bool busy = g_c.phase != Phase::OFF || !core::IsPlayerReady() || !flow::InSharedWorld() || StoryRuns() || SideLeader() != 0xFF ||
                     pool::Playing();  // at the table with another player: the call took us out of the game
         if (busy) {
-            Writer w(proto::G_CONTEST);  // our own contest's fields are not this one's
-            w.U8(OP_DECLINE), w.U8(from), w.U8(kind), w.I32(variant), w.U8(0), w.U8(0), w.I32(0), w.I32(0), w.U8(WHY_BUSY);
-            Net().Send(proto::CH_RELIABLE, w);
+            SendAbout(OP_DECLINE, from, kind, variant, WHY_BUSY, from);  // our own contest's fields are not this one's
             LOGI("Contest %u of %s declined: busy", kind, name.c_str());
             return;
         }
         g_c = {};
         g_c.phase = Phase::CALLED;
-        g_c.with = from, g_c.kind = kind, g_c.variant = variant;
+        g_c.owner = from, g_c.kind = kind, g_c.variant = variant;
         g_c.until = NowMs() + kAnswerMs;
-        g_c.them = res;
+        g_c.others[from] = res;
         LOGI("Contest %u (%d) offered by %s", kind, variant, name.c_str());
     } else if (op == OP_ACCEPT) {
-        if (g_c.phase != Phase::CALLING || kind != g_c.kind) {  // over, or another took it first
-            Writer w(proto::G_CONTEST);
-            w.U8(OP_CANCEL), w.U8(from), w.U8(kind), w.I32(variant), w.U8(0), w.U8(0), w.I32(0), w.I32(0);
-            w.U8(g_c.phase == Phase::OFF ? WHY_NO : WHY_TAKEN);
-            Net().Send(proto::CH_RELIABLE, w);
+        // ours to take: called by us, within its 20 s (and the others' 3 s more), with room in it
+        bool mine = (g_c.phase == Phase::CALLING || g_c.phase == Phase::ON) && g_c.owner == Net().MyId() && kind == g_c.kind;
+        if (!mine || NowMs() > g_c.joinUntil || Count() >= MaxPlayers() || g_c.others.count(from)) {
+            SendAbout(OP_CANCEL, from, kind, variant, !mine ? WHY_NO : WHY_FULL, owner);
+            LOGI("Contest %u: the yes of %s not taken (%u players in it)", kind, name.c_str(), (unsigned)Count());
             return;
         }
-        g_c.phase = Phase::ON;
-        g_c.with = from;
-        g_c.until = NowMs() + kStartMs;
-        g_c.them = res;
+        if (g_c.phase == Phase::CALLING) g_c.phase = Phase::ON, g_c.until = NowMs() + kStartMs;
+        g_c.others[from] = res;
         ui::TheChat().AddSystem(Format(TR("%s принимает вызов: %s.", "%s takes the challenge: %s."), name.c_str(),
                                        KindName(kind, variant).c_str()));
-        LOGI("Contest %u accepted by %s", kind, name.c_str());
+        LOGI("Contest %u accepted by %s: %u players", kind, name.c_str(), (unsigned)Count());
+        Send(OP_JOINED, 0xFF, from);  // to all: those in it send it their state, it starts sending its own
         SendState(true);
         if (kind == POOL) pool::Ask(from);  // our table for two, while its bet screen is up (Pool.cpp)
+    } else if (op == OP_JOINED) {
+        // the caller took a yes (`why`: whose). Ours: we are in it. Another's: one more player in our contest
+        if (!ours || from != g_c.owner || g_c.phase != Phase::ON) return;
+        if (why == Net().MyId()) {
+            g_c.joined = true;
+            LOGI("Contest %u of %s: our yes is taken", g_c.kind, name.c_str());
+        } else if (g_c.joined && !g_c.others.count(why) && Count() < MaxPlayers()) {
+            g_c.others[why] = {};
+            ui::TheChat().AddSystem(Format(TR("%s тоже участвует в соревновании.", "%s joins the contest too."), Who(why).c_str()));
+        }
+        SendState(true);  // the one who joined gets ours, and we get its own
     } else if (op == OP_DECLINE) {
-        if (g_c.phase != Phase::CALLING || kind != g_c.kind) return;
-        ui::TheChat().AddSystem(Format(why == WHY_BUSY   ? TR("%s сейчас не может соревноваться.", "%s cannot play a contest now.")
-                                       : why == WHY_LATE ? TR("Нет ответа на вызов от игрока %s.", "No answer to the challenge from %s.")
-                                                         : TR("%s отказывается от соревнования.", "%s declines the contest."),
-                                       name.c_str()));
-        if (++g_c.declines >= (int)Net().Peers().size()) Reset();
+        if (g_c.phase == Phase::OFF || g_c.owner != Net().MyId() || kind != g_c.kind) return;
+        if (g_c.phase == Phase::CALLING)
+            ui::TheChat().AddSystem(Format(why == WHY_BUSY   ? TR("%s сейчас не может соревноваться.", "%s cannot play a contest now.")
+                                           : why == WHY_LATE ? TR("Нет ответа на вызов от игрока %s.", "No answer to the challenge from %s.")
+                                                             : TR("%s отказывается от соревнования.", "%s declines the contest."),
+                                           name.c_str()));
+        if (g_c.phase == Phase::CALLING && ++g_c.declines >= (int)Net().Peers().size()) Reset();
     } else if (op == OP_STATE) {
-        if (g_c.phase != Phase::ON || from != g_c.with || kind != g_c.kind) return;
-        g_c.them = res;
-        if (g_c.me.state == DONE && g_c.them.state == DONE) Settle();
+        // from one in our contest: one we know, or (we joined after it) one more we had not heard of
+        if (!ours || g_c.phase != Phase::ON || !g_c.joined) return;
+        bool fresh = !g_c.others.count(from);
+        if (fresh && Count() >= MaxPlayers()) return;
+        g_c.others[from] = res;
+        if (fresh) SendState(true);  // it learns of ours the same way
+        if (AllDone()) Settle();
     } else if (op == OP_CANCEL) {
-        if (from != g_c.with || (g_c.phase != Phase::ON && g_c.phase != Phase::CALLED)) return;
-        if (why == WHY_TOGETHER) {  // its game goes on with us or with another player in it: ours ends the same way
-            LOGI("Contest %u of %s is played together instead", g_c.kind, name.c_str());
-            return Reset();
+        if (g_c.phase != Phase::ON && g_c.phase != Phase::CALLED) return;
+        bool aboutUs = to == Net().MyId() && from == g_c.owner && !g_c.joined;  // the caller did not take our yes
+        if (!aboutUs && (!ours || !g_c.others.count(from))) return;
+        if (why == WHY_TOGETHER) {  // its game goes on with another player in it: out of ours, nothing to say
+            LOGI("Contest %u: %s plays together instead", g_c.kind, name.c_str());
+            if (g_c.phase == Phase::CALLED || aboutUs) return Reset();
+            return DropOut(from, "");
         }
         // no verb in the past after a nick: it does not tell who plays behind it
         const char* line = why == WHY_LATE      ? TR("Соревнование отменено: за 3 минуты игра у игрока %s не началась.",
@@ -493,10 +599,14 @@ void Handle(uint8_t from, Reader& r) {
                            : why == WHY_MISSION ? TR("Соревнование отменено: у игрока %s началась миссия.",
                                                      "The contest is off: %s is on a mission now.")
                            : why == WHY_TAKEN   ? TR("Игрок %s уже участвует в другом соревновании.", "%s is in another contest already.")
+                           : why == WHY_FULL    ? TR("Соревнование игрока %s уже началось или набрано.", "%s's contest has started or is full.")
                                                 : TR("Игрок %s отменяет соревнование.", "%s calls the contest off.");
-        ui::TheChat().AddSystem(Format(line, name.c_str()));
         LOGI("Contest %u called off by %s (%u)", g_c.kind, name.c_str(), why);
-        Reset();
+        if (g_c.phase == Phase::CALLED || aboutUs) {
+            ui::TheChat().AddSystem(Format(line, name.c_str()));
+            return Reset();
+        }
+        DropOut(from, Format(line, name.c_str()));
     }
 }
 
@@ -505,7 +615,7 @@ void Update() {
     uint64_t now = NowMs();
     if (g_c.phase == Phase::CALLED && now > g_c.until) {
         Cancel(WHY_LATE, "");
-    } else if (g_c.phase == Phase::CALLING && now > g_c.until + 3000) {  // the other's own 20 s end a moment later
+    } else if (g_c.phase == Phase::CALLING && now > g_c.joinUntil) {  // the others' own 20 s end a moment later
         ui::TheChat().AddSystem(Format(TR("Нет ответа на вызов от %s.", "No answer to the challenge from %s."), Others().c_str()));
         Reset();
     } else if (g_c.phase == Phase::ON && g_c.me.state == WAITING) {
@@ -524,21 +634,19 @@ public:
         if (!Net().Online()) return;
         Update();
     }
+    // One who leaves drops out, the others play on (the caller too: the contest keeps its name). A call not answered
+    // yet, or a yes not yet taken, from a caller who left is off
     void OnPeerLeave(uint8_t id) override {
-        if (g_c.phase != Phase::OFF && (g_c.with == id || (g_c.phase == Phase::CALLING && Net().Peers().empty()))) {
-            if (g_c.phase == Phase::ON)
-                ui::TheChat().AddSystem(Format(TR("Соревнование отменено: игрока %s больше нет в игре.", "The contest is off: %s left."),
-                                               Who(id).c_str()));
-            Reset();
-        }
+        if (g_c.phase == Phase::OFF) return;
+        if ((g_c.phase == Phase::CALLED || !g_c.joined) && g_c.owner == id) return Reset();
+        if (g_c.phase == Phase::CALLING && Net().Peers().empty()) return Reset();
+        if (g_c.phase == Phase::ON)
+            DropOut(id, Format(TR("Соревнование отменено: игрока %s больше нет в игре.", "The contest is off: %s left."), Who(id).c_str()));
     }
     void OnPeerResync(uint8_t id) override {
-        if (g_c.with == id && g_c.phase == Phase::ON) {
-            ui::TheChat().AddSystem(Format(TR("Соревнование отменено: игра игрока %s перезапустилась.",
-                                              "The contest is off: %s's game restarted."),
-                                           Who(id).c_str()));
-            Reset();
-        }
+        if (g_c.phase == Phase::ON && g_c.others.count(id))
+            DropOut(id, Format(TR("Соревнование отменено: игра игрока %s перезапустилась.", "The contest is off: %s's game restarted."),
+                               Who(id).c_str()));
     }
     void OnSessionEnd() override { g_run = {}, g_c = {}, g_resultUntil = 0; }
     void OnGameStarted() override { g_run = {}, g_c = {}, g_resultUntil = 0; }
@@ -554,7 +662,7 @@ std::string Text(std::string& hint) {
     if (!Net().Online()) return "";
     if (g_c.phase == Phase::CALLED) {
         hint = ui::AnswerHint(TR("принять", "accept"), TR("отказаться", "decline"));
-        return Format(TR("%s вызывает вас на соревнование: %s", "%s challenges you: %s"), Who(g_c.with).c_str(),
+        return Format(TR("%s вызывает вас на соревнование: %s", "%s challenges you: %s"), Who(g_c.owner).c_str(),
                       KindName(g_c.kind, g_c.variant).c_str());
     }
     // pool: the bet screen takes the other player as its second player once our bet is made (Pool.cpp), a bet made
@@ -567,7 +675,7 @@ std::string Text(std::string& hint) {
     if (g_c.phase == Phase::ON && g_c.kind == POOL && pool::Betting())
         return Format(TR("%s принимает вызов. Сделайте ставку: проигравший отдаст её победителю.",
                          "%s takes the challenge. Make your bet: the loser gives it to the winner."),
-                      Who(g_c.with).c_str());
+                      Who(Other()).c_str());
     if (CanCall() && !SideCallOpen()) {  // with a call to play together it is in that box
         hint = TR("U - вызвать", "U: challenge");
         if (g_run.kind == POOL)
@@ -603,17 +711,23 @@ bool Board(BoardView& out) {
     };
     out = {};
     out.title = KindName(g_c.kind, g_c.variant);
-    out.me = {TR("Вы", "You"), shown(g_c.me, true)};
-    out.them = {Who(g_c.with), shown(g_c.them, false)};
-    // ahead: both playing (a time only once both are over the line)
-    if (g_c.me.state != WAITING && g_c.them.state != WAITING && (MetricOf(g_c.kind) != Metric::TIME || (g_c.me.ok && g_c.them.ok))) {
-        int c = Compare(g_c.kind, g_c.me, g_c.them);
-        out.me.leads = c > 0, out.them.leads = c < 0;
+    out.rows.push_back({TR("Вы", "You"), shown(g_c.me, true), false, true});
+    for (auto& [id, r] : g_c.others) out.rows.push_back({Who(id), shown(r, false)});
+    // ahead: all playing (a time only once all are over the line), and one better than each other one
+    bool all = g_c.me.state != WAITING && (MetricOf(g_c.kind) != Metric::TIME || g_c.me.ok);
+    for (auto& [id, r] : g_c.others) all = all && r.state != WAITING && (MetricOf(g_c.kind) != Metric::TIME || r.ok);
+    if (all) {
+        std::vector<Ranked> ranked = Ranking();
+        if (ranked.size() > 1 && ranked[1].place > 1) {
+            size_t at = 0;  // its row: ours first, then the others in the map's order
+            if (ranked[0].id != 0xFF) at = 1 + (size_t)std::distance(g_c.others.begin(), g_c.others.find(ranked[0].id));
+            out.rows[at].leads = true;
+        }
     }
     if (g_c.me.state == WAITING) {  // the 3 minutes to start our game, and how (it was in the chat only)
         uint64_t left = g_c.until > NowMs() ? (g_c.until - NowMs()) / 1000 : 0;
         out.wait = Format(TR("Начните свою игру: осталось %d:%02d", "Start your game: %d:%02d left"), (int)(left / 60), (int)(left % 60));
-        out.how = HowTo(g_c.kind, Who(g_c.with));
+        out.how = HowTo(g_c.kind, Who(g_c.owner));
     }
     return true;
 }
@@ -625,16 +739,23 @@ void Preview(int step, int kind) {
     int32_t unit = time ? 10000 : 1;  // a time in ms
     g_resultUntil = 0;
     g_c = {};
-    g_c.phase = Phase::ON, g_c.with = Net().Peers().begin()->first, g_c.kind = (uint8_t)kind, g_c.variant = 1;
+    g_c.phase = Phase::ON, g_c.owner = Net().MyId(), g_c.joined = true, g_c.kind = (uint8_t)kind, g_c.variant = 1;
     g_c.until = NowMs() + kStartMs - 19000;
-    g_c.them = {PLAYING, !time, 12 * unit, 0};
+    int32_t v = 12;
+    for (auto& [id, peer] : Net().Peers())  // all the others, a point (or ten seconds) apart
+        if (Count() < MaxPlayers()) g_c.others[id] = {PLAYING, !time, (v--) * unit, 0};
     if (step >= 2) g_c.me = {PLAYING, !time, 18 * unit, 0};
-    if (step >= 3) {
-        g_c.me = {DONE, true, 24 * unit, time ? 2 : 0};
-        g_c.them = {DONE, true, 16 * unit, time ? 1 : 0};
-        if ((Compare(g_c.kind, g_c.me, g_c.them) > 0) != (step == 3)) std::swap(g_c.me, g_c.them);
+    if (step >= 3) {  // 3: we win (the best result), 4: we come last
+        for (auto& [id, r] : g_c.others) r.state = DONE, r.ok = true;
+        int32_t best = time ? 1 : 30, worst = time ? 30 : 1;
+        g_c.me = {DONE, true, (step == 3 ? best : worst) * unit, 0};
         Settle();
     }
+}
+
+void TestRun(int kind, int32_t value) {
+    g_test.kind = kind > 0 && kind < KINDS ? (uint8_t)kind : 0;
+    g_test.value = value;
 }
 
 bool CanCall() {

@@ -9,23 +9,32 @@
 
 namespace coop::skins {
 
-enum Group : uint8_t { MEN, WOMEN, GANGS, SERVICE, PACKS, OWN, GROUPS };
+enum Group : uint8_t { MEN, WOMEN, GANGS, SERVICE, STORY, PACKS, OWN, PLAYERS, FAVOURITES, GROUPS };  // PLAYERS: the others', here for the
+// session (skin::Temporary); FAVOURITES: a tab, no skin's own group
 
 struct Skin {
     int model = 0;     // the game's ped model (0 for an own skin: its number is given when it loads)
     Group group = MEN;
-    std::string name;  // as the list shows it: the model's name in the game's files, an own skin's file name
+    std::string name;  // as the list shows it: the model's name in the game's files, an own skin's label or file name
     std::string file;  // an own skin's name (its files in coop\skins), a pack's "pack/name", empty for the game's
-    std::string pack;  // a pack's skin: the title over its pack's rows (its name and its authors)
+    std::string pack;  // the title over its rows: a pack's name and authors, an own skin's category
+    std::wstring portrait;  // an own skin's picture (skin::OwnAbout), empty for none
+    std::string special;    // a story character's file in gta3.img (STORY: loaded into a special slot, 290-299)
 };
 
 const char* GroupName(Group g);
-// the game's ordinary people (7-288: no CJ, no story characters), by model, then the packs' skins and the player's own
+// the game's ordinary people (7-288: no CJ), by model, the story's characters, then the packs' skins and the player's own
 const std::vector<Skin>& List();
 // the own skins' and the packs' folders read anew (the window opens)
 void Rescan();
-// the model it is in, an own skin loaded now; -1: it would not load (why says why)
-int ModelOf(const Skin& s, std::string* why = nullptr);
+// true: skins that came from another player (features/skin-share) are in the list now, the rows moved
+bool Refresh();
+// the model it is in, an own skin loaded now; -1: it would not load (why says why). A story character only if it is in
+// memory already (load: it is loaded now, into a free special slot)
+int ModelOf(const Skin& s, std::string* why = nullptr, bool load = false);
+// the player's favourites, kept in coop.ini
+bool IsFavourite(const Skin& s);
+void SetFavourite(const Skin& s, bool on);
 // the one our player wears by choice
 bool IsChosen(const Skin& s);
 bool AnyChosen();

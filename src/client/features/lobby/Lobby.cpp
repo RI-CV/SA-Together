@@ -70,7 +70,7 @@ void Announce() {
     lobby::Game g = g_session.game;
     g.players = Players();
     g.max = Cfg().maxPlayers;
-    g.language = Cfg().english ? "en" : "ru";
+    g.language = Cfg().language == RUSSIAN ? "ru" : "en";
     g.version = Format("%s/%u", COOP_VERSION_STR, (unsigned)kProtocolVersion);
     g.host = Cfg().nickname;
     g.mission = g_mission;

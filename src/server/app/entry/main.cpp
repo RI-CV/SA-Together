@@ -3,6 +3,7 @@
 //   coop-server.exe [--port N] [--name "..."] [--password X] [--world <save file> | --new-game] [--host <nick>]
 //                   [--host-token <the starting game's own word: who shows it in its hello is the host>]
 //                   [--friendly-fire 0|1] [--partner-teleport 0|1] [--shared-life 0|1] [--partner-cheats 0|1]
+//                   [--vehicle-spawner 0|1]
 //                   [--config server.ini]
 //                   [--data <dir>]
 #include <windows.h>
@@ -36,9 +37,9 @@ static BOOL WINAPI CtrlHandler(DWORD type) {
 
 static void WriteDefaultConfig(const std::wstring& path) {
     const char* text =
-        "; Настройки сервера SA:COOP\r\n"
+        "; Настройки сервера SA:Together\r\n"
         "[server]\r\n"
-        "name = SA:COOP server\r\n"
+        "name = SA:Together server\r\n"
         "port = 7788\r\n"
         "; Оставьте пустым, если пароль не нужен.\r\n"
         "password =\r\n"
@@ -55,6 +56,8 @@ static void WriteDefaultConfig(const std::wstring& path) {
         "shared_life = 0\r\n"
         "; Поставьте 0, чтобы чит-коды не работали ни у кого, и у хоста тоже.\r\n"
         "partner_cheats = 1\r\n"
+        "; Поставьте 1, чтобы игроки могли вызвать любой транспорт (окно F5, вкладка «Весь транспорт»).\r\n"
+        "vehicle_spawner = 0\r\n"
         "; Игра через интернет (UPnP, код приглашения, пробивка NAT). Если поставить 0, останется только локальная сеть.\r\n"
         "internet = 1\r\n"
         "; Ретранслятор на случай, если друг не может подключиться по коду. Если пусто, берётся встроенный (если он есть в сборке).\r\n"
@@ -121,7 +124,7 @@ int wmain(int argc, wchar_t** argv) {
     if (argc == 2 && !wcscmp(argv[1], L"--probe-audio")) return ProbeAudio();
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
-    SetConsoleTitleW(L"SA:COOP server");
+    SetConsoleTitleW(L"SA:Together server");
 
     std::wstring dir = ModuleDir();
     std::wstring configPath = dir + L"server.ini";
@@ -138,7 +141,7 @@ int wmain(int argc, wchar_t** argv) {
     if (!Writable(dataDir))
         if (std::wstring own = UserDataDir(dataDir); !own.empty()) dataDir = own;
     log::Open(dataDir + L"server.log", true);
-    if (dataDir != wantedDir) LOGW("Нет записи в %s: данные сервера в %s", WideToUtf8(wantedDir).c_str(), WideToUtf8(dataDir).c_str());
+    if (dataDir != wantedDir) LOGW("Cannot write to %s: the server data is in %s", WideToUtf8(wantedDir).c_str(), WideToUtf8(dataDir).c_str());
 
     if (!FileExists(configPath)) WriteDefaultConfig(configPath);
     Ini ini;
@@ -154,6 +157,7 @@ int wmain(int argc, wchar_t** argv) {
     cfg.partnerTeleport = ini.GetBool("server", "partner_teleport", true);
     cfg.sharedLife = ini.GetBool("server", "shared_life", false);
     cfg.partnerCheats = ini.GetBool("server", "partner_cheats", true);
+    cfg.vehicleSpawner = ini.GetBool("server", "vehicle_spawner", false);
     cfg.internet = ini.GetBool("server", "internet", true);
     cfg.turn = Trim(ini.Get("server", "turn", ""));
     if (cfg.turn.empty()) cfg.turn = server::kBuiltInTurn;  // the build's own relay, when it has one
@@ -175,12 +179,13 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--partner-teleport") cfg.partnerTeleport = next() == "1";
         else if (a == L"--shared-life") cfg.sharedLife = next() == "1";
         else if (a == L"--partner-cheats") cfg.partnerCheats = next() == "1";
+        else if (a == L"--vehicle-spawner") cfg.vehicleSpawner = next() == "1";
         else if (a == L"--config" || a == L"--data") ++i;
     }
 
-    LOGI("%s сервер %s (протокол %u)", COOP_NAME, COOP_VERSION_STR, kProtocolVersion);
+    LOGI("%s server %s (protocol %u)", COOP_NAME, COOP_VERSION_STR, kProtocolVersion);
     if (!g_server.Start(cfg)) {
-        LOGE("Сервер не запущен. Нажмите Enter для выхода.");
+        LOGE("The server did not start. Press Enter to exit.");
         getchar();
         return 1;
     }
@@ -194,7 +199,7 @@ int wmain(int argc, wchar_t** argv) {
             WaitForSingleObject(stop, INFINITE);
             g_server.Stop();
         }).detach();
-    LOGI("Команды консоли: players, kick <ник или номер> [причина], say <текст>, quit");
+    LOGI("Console commands: players, kick <nickname or number> [reason], say <text>, quit");
 
     std::thread input([] {
         HANDLE in = GetStdHandle(STD_INPUT_HANDLE);

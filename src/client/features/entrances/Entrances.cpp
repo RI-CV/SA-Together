@@ -128,6 +128,45 @@ void LogDoorsInside(CPoolHeader* pool) {
          Ref<int8_t>(0x96A7C8), GetPad(0)->DisablePlayerControls, Ref<int32_t>(0xB72914));  // ms_bDisabled, CGame::currArea
 }
 
+// Online, the places open at some hours only (bars, clubs, night shops) are open at any hour, in every game: one player
+// may go in as another waits at the door, with the host or not. Their hours come back at the session's end. The burglary
+// houses (0x1000) keep theirs: shut is how the game rolls a house with no burglary (features/story/jobs).
+struct Opened {
+    int slot;
+    float x, y;  // its door's middle: a slot streamed out takes another door later
+    uint8_t on, off;
+};
+std::vector<Opened> g_opened;
+uint64_t g_hoursMs = 0;
+uint8_t* Hours(CPoolHeader* pool, int i) { return &Ref<uint8_t>(Entry(pool, i) + 0x34); }  // m_nTimeOn, m_nTimeOff
+
+void OpenAtAnyHour(CPoolHeader* pool) {
+    if (NowMs() - g_hoursMs < 1000) return;
+    g_hoursMs = NowMs();
+    size_t was = g_opened.size();
+    for (int i = 0; i < pool->size; ++i) {
+        uint8_t* h = Hours(pool, i);
+        if (pool->byteMap[i] < 0 || (*Flags(pool, i) & 0x1000) || h[0] == h[1] || (h[0] == 0 && h[1] == 24)) continue;
+        Opened o{i, 0.0f, 0.0f, h[0], h[1]};
+        Center(Entry(pool, i), o.x, o.y);
+        g_opened.push_back(o);
+        h[0] = 0, h[1] = 24;
+    }
+    if (g_opened.size() != was) LOGI("Entrances: %zu with hours of their own open at any hour", g_opened.size() - was);
+}
+
+void HoursBack() {
+    CPoolHeader* pool = Pool();
+    for (const Opened& o : g_opened) {
+        float x, y;
+        if (!pool || o.slot >= pool->size || pool->byteMap[o.slot] < 0) continue;
+        uint8_t* h = Hours(pool, o.slot);
+        Center(Entry(pool, o.slot), x, y);
+        if (h[0] == 0 && h[1] == 24 && std::fabs(x - o.x) < 1.0f && std::fabs(y - o.y) < 1.0f) h[0] = o.on, h[1] = o.off;
+    }
+    g_opened.clear();
+}
+
 class Entrances : public Module {
 public:
     const char* Name() const override { return "Entrances"; }
@@ -171,8 +210,12 @@ public:
     void OnSessionEnd() override {
         g_sent.clear();
         g_hostFlags.clear();
+        HoursBack();
     }
-    void OnGameStarted() override { g_sent.clear(); }
+    void OnGameStarted() override {
+        g_sent.clear();
+        g_opened.clear();  // the entrances made anew with their own hours
+    }
     void OnPeerResync(uint8_t) override { g_sent.clear(); }  // the next scan sends them all
 
     void OnPostProcess() override {
@@ -181,6 +224,7 @@ public:
         if (!Net().Online() || Net().IsHost()) OpenLockedHouse(pool);  // a partner's: KeepWayOut
         if (!Net().Online()) return;
         LogDoorsInside(pool);
+        OpenAtAnyHour(pool);
         if (!Net().IsHost() && g_restarts != overlay::Restarts()) {  // a load of ours beside a phone host: its flags again
             g_restarts = overlay::Restarts();
             for (auto& [i, flags] : g_hostFlags)

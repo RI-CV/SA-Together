@@ -383,6 +383,23 @@ void Renderer::Image(void* texture, float x, float y, float w, float h, uint32_t
     Quad(x, y, w, h, 0.0f, 0.0f, 1.0f, 1.0f, argb);
 }
 
+void* Renderer::CreateImage(const uint8_t* rgba, int w, int h) {
+    IDirect3DTexture9* tex = nullptr;
+    if (!m_dev || FAILED(m_dev->CreateTexture((UINT)w, (UINT)h, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &tex, nullptr))) return nullptr;
+    D3DLOCKED_RECT lr;
+    if (FAILED(tex->LockRect(0, &lr, nullptr, 0))) return tex->Release(), nullptr;
+    for (int y = 0; y < h; ++y) {
+        auto* to = (uint32_t*)((uint8_t*)lr.pBits + y * lr.Pitch);
+        for (int x = 0; x < w; ++x, rgba += 4) to[x] = Argb(rgba[3], rgba[0], rgba[1], rgba[2]);
+    }
+    tex->UnlockRect(0);
+    return tex;
+}
+
+void Renderer::FreeImage(void* texture) {
+    if (texture) ((IDirect3DTexture9*)texture)->Release();
+}
+
 void Renderer::RectOutline(float x, float y, float w, float h, uint32_t argb, float t) {
     Rect(x, y, w, t, argb);
     Rect(x, y + h - t, w, t, argb);

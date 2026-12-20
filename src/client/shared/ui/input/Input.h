@@ -37,10 +37,17 @@ public:
     void SetMouseCapture(bool on);
     bool KeyboardCaptured() const { return m_kbCapture; }
     bool MouseCaptured() const { return m_mouseCapture; }
-    // Captured while the game holds the mouse exclusively (its fullscreen play): our cursor moves by the game's own
-    // reading of the mouse, fed here from CPad::UpdateMouse (Patches)
+    // Captured while the game holds the mouse exclusively (its fullscreen play, unless Windows' cursor is seen moving, or
+    // the game's reading moving while Windows' cursor stands): our cursor moves by the game's own reading of the mouse
     bool CursorFromGameMouse() const;
+    // While captured, CPad::UpdateMouse (Patches) gives the game's reading of the mouse here every frame
     void FeedGameMouse(float dx, float dy, bool lmb, int wheel);
+    // The mouse's side buttons as keys of the F9 window's keys page (VK_XBUTTON1 back, VK_XBUTTON2 forward). The game's
+    // DirectInput holding the mouse exclusively keeps them from Windows (no message, no GetAsyncKeyState), and its own
+    // reading has them: CPad::UpdateMouse (Patches) gives that reading here every frame, a press of either one goes to
+    // core::OnKeyDown, and the answer is the buttons it took (bit 0 back, bit 1 forward), kept from the game till let go.
+    uint8_t FeedSideButtons(bool gameBack, bool gameForward);
+    bool SideButtonHeld(int vk) const;  // VK_XBUTTON1 or 2 down, by Windows or the game's reading; false for other keys
 
     InputState& State() { return m_state; }
     void EndFrame();  // clears per-frame events
@@ -70,6 +77,16 @@ private:
     bool m_fromGame = false;          // the cursor below is ours (CursorFromGameMouse)
     float m_gameX = 0, m_gameY = 0;  // in client pixels
     bool m_gameLmb = false;
+    // Windows' cursor stands still while the game reads the mouse moving: DirectInput holds it exclusively, whatever the
+    // game says of its fullscreen (UpdateMouse)
+    bool m_heldByGame = false;
+    // Windows' cursor moves under our windows though the game says it is in fullscreen (a borderless window of
+    // WidescreenFix's), and the game's reading may stand still meanwhile: ours follows Windows' (UpdateMouse)
+    bool m_osMoving = false;
+    float m_gameMotion = 0;     // how far the game's reading moved since Windows' cursor last did, in client pixels
+    long m_osX = 0, m_osY = 0;  // Windows' cursor at the last frame, in client pixels
+    bool m_osKnown = false;     // false: the next frame only takes its place (we put it somewhere ourselves)
+    bool m_sideDown[2] = {}, m_sideTaken[2] = {};  // back and forward: held, and their press taken by a key of ours
     InputState m_state;
     Typed m_typed;
 };

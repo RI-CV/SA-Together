@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "common/lib/log/Log.h"
+#include "shared/game/Anim.h"
 #include "shared/lib/memory/Memory.h"
 
 namespace game {
@@ -12,6 +13,15 @@ namespace game {
 CPoolHeader* PedPool() { return Ref<CPoolHeader*>(addr::PedPool); }
 CPoolHeader* VehiclePool() { return Ref<CPoolHeader*>(addr::VehiclePool); }
 CPoolHeader* ObjectPool() { return Ref<CPoolHeader*>(addr::ObjectPool); }
+CPoolHeader* TaskPool() { return Ref<CPoolHeader*>(addr::TaskPool); }
+CPoolHeader* EventPool() { return Ref<CPoolHeader*>(addr::EventPool); }
+
+int PoolUsed(CPoolHeader* pool) {
+    if (!pool) return 0;
+    int used = 0;
+    for (int i = 0; i < pool->size; ++i) used += pool->byteMap[i] >= 0;
+    return used;
+}
 
 int GetPedRef(CPed* ped) { return ped ? Call<0x54FF60, int>(ped) : -1; }
 CPed* GetPed(int handle) { return handle < 0 ? nullptr : Call<0x54FF90, CPed*>(handle); }
@@ -369,5 +379,48 @@ void LightArea(int area, const CVector& pos) {
     if (sky) Call<0x55FEC0>(sky - 1, false);  // CTimeCycle::StartExtraColour
     else Call<0x55FF20>(false);              // CTimeCycle::StopExtraColour
 }
+
+namespace anim {
+namespace {
+int g_tailUsed = 0;  // places of the table's end the mod's blocks hold
+}
+
+int LoadTailBlock(std::vector<uint8_t>& bytes, const std::string& name, int anims) {
+    if (bytes.size() < 36 || name.empty() || name.size() > 15 || anims <= 0) return -1;
+    if (kTailStart + g_tailUsed + anims > kTailEnd || Ref<int32_t>(0xB4EA30) + 3 >= 180)  // CAnimManager::ms_numAnimBlocks
+        return -2;
+    // our block with its places at the end of the table, given before the load: the loader keeps a known block's places
+    // (0x4D520A) and only moves the table's count on, set back after it
+    int index = Call<0x4D3E50, int>(name.c_str());  // CAnimManager::RegisterAnimBlock
+    uintptr_t b = Block(index);
+    Ref<int32_t>(b + 0x14) = kTailStart + g_tailUsed;  // FirstAnimIdx
+    Ref<int32_t>(b + 0x18) = anims;                    // NumAnims
+    memset(bytes.data() + 8, 0, 24);
+    memcpy(bytes.data() + 8, name.c_str(), name.size());
+    int count = Ref<int32_t>(0xB4EA2C);  // CAnimManager::ms_numAnimations
+    struct RwMemory {
+        uint8_t* start;
+        uint32_t length;
+    } mem{bytes.data(), (uint32_t)bytes.size()};
+    static const char kNoneUncompressed[1][32] = {""};
+    if (void* stream = Call<0x7ECEF0, void*>(3, 1, (void*)&mem)) {  // RwStreamOpen(rwSTREAMMEMORY, rwSTREAMREAD)
+        Call<0x4D47F0>(stream, false, kNoneUncompressed);           // CAnimManager::LoadAnimFile
+        Call<0x7ECE20, int>(stream, (void*)&mem);                   // RwStreamClose
+    }
+    Ref<int32_t>(0xB4EA2C) = count;
+    if (!BlockLoaded(index)) return -1;
+    g_tailUsed += anims;
+    return index;
+}
+
+// CAnimManager::Shutdown shuts the animations below ms_numAnimations, then frees its cache of uncompressed ones; ours are
+// past it, and one played (U's menu, the living world) kept its link into the freed cache: the table's destructor at the
+// process' end read it (0x4D42AB, CAnimManager::RemoveFromUncompressedCache: "crashed while closing", 12.12)
+void ShutdownTail() {
+    uintptr_t table = AnimationsTable();
+    for (int i = kTailStart; i < kTailStart + g_tailUsed; ++i)
+        CallMethod<0x4CF980>((void*)(table + (uintptr_t)i * 0x18));  // CAnimBlendHierarchy::Shutdown
+}
+}  // namespace anim
 
 }  // namespace game

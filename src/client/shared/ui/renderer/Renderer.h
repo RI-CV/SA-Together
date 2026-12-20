@@ -49,6 +49,10 @@ public:
     void RectOutline(float x, float y, float w, float h, uint32_t argb, float t = 1.0f);
     // a picture of the game's (an IDirect3DTexture9*: a RenderWare raster's texture), stretched over the rectangle
     void Image(void* texture, float x, float y, float w, float h, uint32_t argb = 0xFFFFFFFF);
+    // a picture of our own for Image from w x h pixels of RGBA (null: it could not be made), and its end: not in the frame
+    // that drew it
+    void* CreateImage(const uint8_t* rgba, int w, int h);
+    static void FreeImage(void* texture);
     // Text in UTF-8. Supports inline colour codes {RRGGBB}.
     void Text(FontId f, float x, float y, std::string_view utf8, uint32_t argb, uint32_t flags = TEXT_SHADOW);
     void TextW(FontId f, float x, float y, std::wstring_view text, uint32_t argb, uint32_t flags = TEXT_SHADOW);
@@ -142,6 +146,9 @@ Renderer& Gfx();
 // The microphone's picture among the fonts' characters (Voice reads it from ui/microphone.svg), and in UTF-8
 constexpr wchar_t kMicIcon = 0xE000;
 constexpr const char* kMicIconUtf8 = "\xEE\x80\x80";
+// A favourite's star, the same way (Skins gives it)
+constexpr wchar_t kStarIcon = 0xE001;
+constexpr const char* kStarIconUtf8 = "\xEE\x80\x81";
 // "talking" before a name: the microphone in yellow ("((•))" while the picture is not in the fonts)
 std::string TalkingMark();
 

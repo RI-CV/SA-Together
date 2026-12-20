@@ -139,6 +139,12 @@ void MakeWay(int model, const char* name) {
             rp->lookStale = true;
             LOGI("Player %d's special character makes way for %s", id, name);
         }
+    // our own skin of the story (features/skins): CJ meanwhile, and it is put on again in another slot
+    if (CPlayerPed* me = FindPlayerPed(0); me && me->ModelIndex() == model) {
+        Players::SetModel(me, 0);
+        Call<0x5A82C0>(me, false);  // CClothes::RebuildPlayer
+        LOGI("Our story character makes way for %s", name);
+    }
 }
 
 void __cdecl HookRequestSpecialModel(int model, const char* name, int flags) {
@@ -381,6 +387,30 @@ void Peds::RememberSpecialModel(int model, const char* name) {
 // Loc) waited for a cutscene to free one. Worn by a copy, the model is kept by its reference, and goes with the last one.
 void Peds::SpecialWorn(int model) {
     if (m_ourSpecials.erase(model)) MarkModelNotNeeded(model);
+}
+
+int Peds::SpecialLoaded(const std::string& name) const {
+    for (int m = kSpecialFirst; m <= kSpecialLast && !name.empty(); ++m)
+        if (!_stricmp(SpecialName(m).c_str(), name.c_str()) && IsModelLoaded(m)) return m;
+    return -1;
+}
+
+int Peds::SpecialNow(const std::string& name) {
+    int m = SpecialModelFor(name);
+    if (m >= 0 || SpecialLoaded(name) >= 0) return m;
+    bool asked = false;
+    for (int s = kSpecialFirst; s <= kSpecialLast; ++s) asked |= !_stricmp(SpecialName(s).c_str(), name.c_str()) && ModelLoadState(s) != 0;
+    if (!asked) return -1;  // missing from this game's archives, or no slot free
+    LoadAllRequestedModels(false);
+    return SpecialModelFor(name);
+}
+
+void Peds::LetSpecialGo(int model) {
+    if (!m_ourSpecials.erase(model)) return;
+    void* info = ModelInfoOf(model);
+    if (info && Field<uint16_t>(info, 0x08) == 0) Call<0x4089A0>(model);  // CBaseModelInfo::m_nRefCount, CStreaming::RemoveModel
+    else MarkModelNotNeeded(model);
+    LOGI("Special slot %d let go", model);
 }
 
 std::string Peds::SpecialName(int model) const {
@@ -1518,8 +1548,12 @@ void Peds::OnPostProcess() {
             aiming += np.gunMode != 0 && IsAlive(np) && !IsPedDead(np.ped);  // the dead keep their last aim
             gunTasks += IsAlive(np) && (FindTask(np.ped, TASK_SIMPLE_USE_GUN) || FindTask(np.ped, TASK_SIMPLE_GANG_DRIVEBY));
         }
-        LOGI("Peds: %d announced, %d mirrors (%d spawned, %d animated, %d aiming, %d with a gun task, %d shots)", owned,
-             mirrors, spawned, acting, aiming, gunTasks, m_mirrorShots);
+        CPoolHeader* tasks = TaskPool();
+        CPoolHeader* events = EventPool();
+        LOGI("Peds: %d announced, %d mirrors (%d spawned, %d animated, %d aiming, %d with a gun task, %d shots). "
+             "Tasks: %d/%d, Events: %d/%d",
+             owned, mirrors, spawned, acting, aiming, gunTasks, m_mirrorShots, PoolUsed(tasks), tasks ? tasks->size : 0,
+             PoolUsed(events), events ? events->size : 0);
         m_mirrorShots = 0;
     }
 }

@@ -6,7 +6,9 @@
 // animations than their owners (a gym and a clothes shop, 03.11).
 #include <cctype>
 #include <cstdint>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "shared/game/Game.h"
 
@@ -108,5 +110,17 @@ inline void* Main(void* clump) {
     }
     return named ? named : body;
 }
+
+// The mod's own IFP files (the players' own animations, the mod's packs, the ambient life's) take the end of the game's
+// animation table (CAnimManager::ms_aAnimations, 2500 places): the game gives each of its blocks its places from the
+// start as the block first loads (1871 in all, our COOPCS 36, a cutscene's 18 at most), and a block loaded after ours
+// took places after them (the table ran past its end).
+constexpr int kTailStart = 2150, kTailEnd = 2500;
+// An IFP's bytes (ANP3; the block's name is written into them) loaded as block `name` with its `anims` animations in the
+// next free places of the table's end. Its block index; -2: no room left (places or blocks), -1: the game did not take
+// it. Once, before any cutscene loads its block: a cutscene's end removes the last block (RemoveLastAnimFile).
+int LoadTailBlock(std::vector<uint8_t>& bytes, const std::string& name, int anims);
+// The game closing, before CAnimManager::Shutdown: our places shut as it shuts its own (see the .cpp).
+void ShutdownTail();
 
 }  // namespace game::anim

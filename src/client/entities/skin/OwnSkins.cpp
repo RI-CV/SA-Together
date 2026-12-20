@@ -23,8 +23,10 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <cwchar>
 #include <map>
 
+#include "common/lib/ini/Ini.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
 #include "entities/skin/SkinWeights.h"
@@ -36,7 +38,7 @@ namespace coop::skin {
 namespace {
 using namespace game;
 
-constexpr size_t kMaxSkins = 64, kMaxPacked = 512;  // the mod's packs hold 266 since 12.11
+constexpr size_t kMaxSkins = 512, kMaxPacked = 512;  // the mod's packs hold 266 since 12.11
 constexpr size_t kMaxFileBytes = 64u << 20;
 constexpr int kTemplate = 7;  // male01
 // pelvis, spine, spine1, neck, head, jaw, both arms from the clavicle to the hand, both legs from the thigh to the foot
@@ -50,7 +52,9 @@ struct Own {
     std::string failed;       // why it did not load: not tried again until the folder is read anew
 };
 std::map<std::string, Own> g_own;  // by key: an own skin's name, a pack's "pack/name"
-std::vector<std::string> g_names, g_packed;
+std::vector<std::string> g_names, g_packed, g_temp;
+std::map<uint8_t, std::string> g_worn;
+int g_arrivals = 0;
 bool g_scanned = false;
 
 // A skin's own line of the game's peds.ide (its folder's peds.ide): who it is, as its authors gave it
@@ -67,10 +71,18 @@ struct RwMemory {
 std::wstring Folder() { return Cfg().coopDir + L"skins\\"; }
 std::wstring PacksFolder() { return Cfg().coopDir + L"skinpacks\\"; }
 
+bool In(const std::vector<std::string>& sorted, const std::string& name) { return std::binary_search(sorted.begin(), sorted.end(), name); }
+void Put(std::vector<std::string>& sorted, const std::string& name) {
+    auto at = std::lower_bound(sorted.begin(), sorted.end(), name);
+    if (at == sorted.end() || *at != name) sorted.insert(at, name);
+}
+// where an own skin's files are: ours go before another player's of that name
+std::wstring FolderOf(const std::string& name) { return !In(g_names, name) && In(g_temp, name) ? TemporaryFolder() : Folder(); }
+
 // a key's files without the extension
 std::wstring PathOf(const std::string& key) {
     size_t slash = key.find('/');
-    return slash == std::string::npos ? Folder() + Utf8ToWide(key)
+    return slash == std::string::npos ? FolderOf(key) + Utf8ToWide(key)
                                       : PacksFolder() + Utf8ToWide(key.substr(0, slash)) + L"\\" + Utf8ToWide(key.substr(slash + 1));
 }
 std::string NameOf(const std::string& key) { return key.substr(key.find('/') + 1); }  // npos + 1: all of it
@@ -149,6 +161,7 @@ void Scan() {
         LOGW("Own skins: %zu in the folder, the first %zu are listed", g_names.size(), kMaxSkins);
         g_names.resize(kMaxSkins);
     }
+    std::erase_if(g_temp, [](const std::string& name) { return In(g_names, name); });  // the player put it there
     if (g_packed.size() > kMaxPacked) {
         LOGW("Skin packs: %zu skins, the first %zu are listed", g_packed.size(), kMaxPacked);
         g_packed.resize(kMaxPacked);
@@ -199,6 +212,19 @@ bool TxdRoom() {
 // the game's collision plugin reads it into the scratch pad and gives it to the model being loaded
 // (CCollisionPlugin::ms_currentModel), none here: a car's file crashed the stand writing to address 0x14 (10.11). A
 // person's file has none. Empty: the first clump is fine to read.
+
+// A "locked" model: the size of its clump's first chunk, always 12 bytes, has a wrong high byte (0x0100000C), against
+// editors. The game's streaming takes such a file. Put right in the bytes read, the rest is checked as any file's.
+void UnlockClump(std::vector<uint8_t>& b) {
+    uint32_t h[6];  // the clump's header, then its struct's
+    if (b.size() < sizeof h + 12) return;
+    memcpy(h, b.data(), sizeof h);
+    if (h[0] != 0x10 || h[3] != 1 || h[4] == 12 || (h[4] & 0xFFFFFF) != 12) return;
+    uint32_t next = 0, size = 12;
+    memcpy(&next, b.data() + sizeof h + 12, 4);
+    if (next == 0x0E) memcpy(b.data() + 16, &size, 4);  // rwID_FRAMELIST follows those 12 bytes
+}
+
 std::string ChunkTrouble(const std::vector<uint8_t>& b) {
     auto at32 = [&](size_t at) {
         uint32_t v;
@@ -276,9 +302,10 @@ int PedTypeOf(const std::string& name) {  // CPedType::FindPedType's names but t
     return -1;
 }
 
-// The skin's own line over the copied ped's (11.11, the players' wish: a girl walked and spoke as male01): its sex and
-// voice, which CAEPedSpeechAudioEntity::Initialise reads, and its walk set (CPlayerPed::ProcessAnimGroups), each made a
-// number as CFileLoader::LoadPedObject makes it. A word this game does not know keeps the copied ped's.
+// The skin's own line over the copied ped's (11.11, the players' wish: a girl spoke as male01): its sex and voice, which
+// CAEPedSpeechAudioEntity::Initialise reads, and its walk set, each made a number as CFileLoader::LoadPedObject makes it.
+// A player walks with CJ's set in any skin (CPlayerPed::ProcessAnimGroups), at CJ's speed: the walk set is the model's
+// alone. A word this game does not know keeps the copied ped's.
 void Define(uint8_t* info, const std::string& name) {
     auto it = g_defs.find(name);
     if (it == g_defs.end()) return;
@@ -312,6 +339,7 @@ bool Load(const std::string& name, Own& o, std::string& why) {
     if (!ReadFileBytes(base + L".dff", dff) || !ReadFileBytes(base + L".txd", txd) || dff.empty() || txd.empty())
         return why = TR("Файлы скина не читаются.", "The skin's files cannot be read."), false;
     if (dff.size() > kMaxFileBytes || txd.size() > kMaxFileBytes) return why = TR("Файлы скина слишком большие.", "The skin's files are too big."), false;
+    UnlockClump(dff);
     if (std::string trouble = ChunkTrouble(dff); !trouble.empty()) {
         LOGW("Own skin %s: not a person's (%s)", name.c_str(), trouble.c_str());
         return why = TR("Это не скин персонажа.", "This is not a person's skin."), false;
@@ -368,16 +396,100 @@ void Unload(const std::string& name, Own& o) {
     if (o.model < 1000) o.model = -1;  // a number under 290 (FreeModel): few, the next skin takes it
 }
 
+}  // namespace
+
 bool Listed(const std::string& key) {
     if (!g_scanned) Scan();
-    const auto& v = key.find('/') == std::string::npos ? g_names : g_packed;
-    return std::binary_search(v.begin(), v.end(), key);
+    return key.find('/') == std::string::npos ? In(g_names, key) || In(g_temp, key) : In(g_packed, key);
 }
-}  // namespace
+
+const std::map<uint8_t, std::string>& Worn() { return g_worn; }
+
+void SetWorn(uint8_t id, const std::string& name) {
+    if (name.empty()) g_worn.erase(id);
+    else g_worn[id] = name;
+}
+
+bool SafeName(const std::string& name) {
+    std::wstring w = Utf8ToWide(name);
+    if (w.empty() || name.size() > 64 || WideToUtf8(w) != name || ToLower(name) != name || ReservedFileName(name)) return false;
+    for (wchar_t c : w)
+        if (c < 0x20 || c == 0x7F || wcschr(L"<>:\"/\\|?*{}", c)) return false;
+    return w.front() != L'.' && w.front() != L' ' && w.back() != L'.' && w.back() != L' ';
+}
+
+std::array<std::wstring, kFiles> FilesOf(const std::string& name) {
+    std::wstring base = PathOf(name), ini = base + L".ini", picture = AboutOwn(name).portrait;
+    return {base + L".dff", base + L".txd", FileExists(ini) ? ini : L"", !picture.empty() && FileExists(picture) ? picture : L""};
+}
+
+std::wstring OwnFolder() { return Folder(); }
+
+std::wstring TemporaryFolder() { return Cfg().coopDir + L"skins-temp\\"; }
+
+const std::vector<std::string>& Temporary() { return g_temp; }
+
+void Arrived(const std::string& name, bool temporary) {
+    if (!g_scanned) Scan();
+    Put(temporary ? g_temp : g_names, name);
+    if (!temporary) std::erase(g_temp, name);
+    if (auto it = g_own.find(name); it != g_own.end()) it->second.failed.clear();
+    ++g_arrivals;
+}
+
+// On the game's thread, where the models are read: a skin half moved is never loaded. A rename in one drive takes no time.
+bool Keep(const std::string& name, std::string& why) {
+    if (!In(g_temp, name)) return why = TR("Этого скина уже нет.", "That skin is gone."), false;
+    if (g_names.size() >= kMaxSkins) return why = TR("В папке coop\\skins уже 512 скинов.", "coop\\skins already has 512 skins."), false;
+    std::wstring from = TemporaryFolder() + Utf8ToWide(name), to = Folder() + Utf8ToWide(name);
+    CreateDirectoryW(Folder().c_str(), nullptr);
+    for (const wchar_t* ext : {L".ini", L".rgba"}) MoveFileExW((from + ext).c_str(), (to + ext).c_str(), MOVEFILE_COPY_ALLOWED);  // an old one of ours stays
+    bool txd = MoveFileExW((from + L".txd").c_str(), (to + L".txd").c_str(), MOVEFILE_COPY_ALLOWED);
+    if (!txd || !MoveFileExW((from + L".dff").c_str(), (to + L".dff").c_str(), MOVEFILE_COPY_ALLOWED)) {
+        DWORD error = GetLastError();
+        if (txd) MoveFileExW((to + L".txd").c_str(), (from + L".txd").c_str(), MOVEFILE_COPY_ALLOWED);
+        LOGW("Skin %s could not be kept (error %lu)", name.c_str(), error);
+        return why = Format(TR("Скин %s не записался в папку coop\\skins (ошибка %lu).", "Skin %s could not be written to coop\\skins (error %lu)."),
+                            name.c_str(), error), false;
+    }
+    LOGI("Skin %s kept", name.c_str());
+    Arrived(name, false);
+    return true;
+}
+
+void ForgetPlayers() {
+    g_worn.clear();
+    if (!g_temp.empty()) ++g_arrivals;
+    g_temp.clear();
+}
+
+int Arrivals() { return g_arrivals; }
 
 const std::vector<std::string>& OwnNames(bool fresh) {
     if (fresh || !g_scanned) Scan();
     return g_names;
+}
+
+OwnAbout AboutOwn(const std::string& name) {
+    OwnAbout a;
+    Ini ini;
+    WIN32_FILE_ATTRIBUTE_DATA at;
+    std::wstring path = PathOf(name) + L".ini";
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &at) || at.nFileSizeHigh || at.nFileSizeLow > 64 * 1024 || !ini.Load(path))
+        return a;
+    auto text = [](const std::string& v) {  // a line of the list: short, and no colour codes of the interface's
+        std::wstring w = Utf8ToWide(v).substr(0, 48);
+        std::erase_if(w, [](wchar_t c) { return c < 0x20 || c == L'{' || c == L'}'; });
+        return Trim(WideToUtf8(w));
+    };
+    std::string ru = ini.Get("skin", "label_ru");
+    a.label = text(Cfg().language != RUSSIAN || ru.empty() ? ini.Get("skin", "label") : ru);
+    a.category = text(ini.Get("skin", "category"));
+    std::string picture = ini.Get("skin", "portrait");
+    // a file of this folder and no other
+    if (picture.size() > 5 && ToLower(picture.substr(picture.size() - 5)) == ".rgba" && picture.find_first_of("\\/:") == std::string::npos)
+        a.portrait = FolderOf(name) + Utf8ToWide(picture);
+    return a;
 }
 
 const std::vector<std::string>& PackSkins() {

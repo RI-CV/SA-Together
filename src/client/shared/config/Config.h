@@ -1,14 +1,23 @@
 #pragma once
+#include <array>
+#include <map>
 #include <string>
 
 namespace coop {
 
 // Client settings, coop\coop.ini (written by the launcher, editable by hand).
+enum Language : uint8_t { RUSSIAN, ENGLISH, SPANISH };
+
 struct ClientConfig {
     // [player]
     std::string nickname = "Player";
-    bool english = false;             // language = en: the interface in English instead of Russian
+    Language language = RUSSIAN;      // ru, en or es: the interface's
     std::string skin;                 // worn instead of CJ (features/skins): a model's number or an own skin's file, empty: CJ
+
+    std::string favouriteSkins;       // the F4 window's favourites, as skin above, with | between them
+
+    // [skins]
+    bool skinShare = true;            // the own skins the other players wear are downloaded for the session, and ours given
 
     // [connect]
     bool autoConnect = false;  // the F9 menu by default; launchers and test setups switch it on
@@ -21,6 +30,10 @@ struct ClientConfig {
     bool partnerTeleport = true;  // host: the partners may use /tp and /tphere
     bool sharedLife = false;      // host: a partner's death fails the host's story mission
     bool partnerCheats = true;    // host: cheat codes work (0 bans everyone's, the host's too)
+    bool vehicleSpawner = false;  // host: every player may call any vehicle (the F5 window)
+    int modCheck = 2;             // host: a partner without our modloader vehicles and textures 2: does not get in, 1: is
+                                  // told what it lacks, 0: no check
+    bool reconnect = true;        // a lost connection: the game gets back in by itself
     int maxPlayers = 2;           // host: how many play, 2 to 4
     bool lobbyPublic = false;     // host: [lobby] public, the game is in the launcher's list of open games (features/lobby)
     // partner: the last game it got into (F9's «Вернуться»): the host's name and what the join took. Apart from host and
@@ -44,9 +57,18 @@ struct ClientConfig {
     bool partnerBlip = true;          // the other players' marks on the radar and the map
     std::string markColour;           // our own mark's colour there, as the other players see it: white, red, green,
                                       // blue, yellow or RRGGBB (empty: the allies' blue)
+    bool partnerCars = true;          // the other players' personal vehicles on the radar and the map
     bool partnerArrow = true;         // ...drawn as an arrow turned with their heading, as the game draws its player
     bool nameTags = true;             // their names, health and armour over their heads (off for a blind shoot-out)
+    bool partyHud = true;             // the other players' health and armour in a panel at the left edge
     bool gps = true;                  // the road route to the map target on the radar while driving
+    std::string voice = "skin";       // our player's voice (Players::ApplyOurVoice): "skin", "cj" or a game voice of Players::Voices
+    int livingWorld = 2;              // ambient life of the random people (features/living-world): 0 off, 1 low, 2 medium, 3 high
+
+    float menuOpacity = 1.0f;         // how solid the mod's windows are: 0.25 to 1, the background only
+    bool project2dfx = true;          // features/project2dfx: the distant lights at night and the longer view
+    float project2dfxDrawDistance = 2.0f;    // 1 to 4: the view's length (objects' distance and far clip), 1 the game's
+    float project2dfxCoronaDistance = 2.5f;  // 1 to 4: how far the distant lights are seen, 2.5 Project2DFX's own
 
     // [voice]
     bool voiceEnabled = true;
@@ -58,6 +80,14 @@ struct ClientConfig {
     int voiceProximity = 1;           // 0 one volume, 1 fades with distance to a floor, 2 silent past 60 m or in another interior
     int micDevice = -1;               // WAVE_MAPPER
     int speakerDevice = -1;
+    std::string micName, speakerName;  // the devices chosen in the F9 window, by name (a number moves when one is plugged in);
+                                       // empty: the numbers above
+    struct PlayerVolume {
+        float volume = 1.0f;  // on top of voiceVolume
+        bool muted = false;
+    };
+    std::map<std::string, PlayerVolume> voicePlayers;  // by nickname, the F2 window; only those that differ from the default
+    std::string VoicePlayersText() const;              // as coop.ini has them: name:80|name:100m
 
     // [discord]
     bool discordStatus = true;        // enabled: the player's status in Discord (features/discord)
@@ -70,6 +100,14 @@ struct ClientConfig {
     int passengerKey = 0x47;          // G
     int playerListKey = 0x71;         // F2
     int skinsKey = 0x73;              // F4: not a letter, a cheat code being typed never opens the skins
+
+    int vehiclesKey = 0x74;           // F5: the personal vehicles
+    int wheelKey = 0x79;              // F10: the emote wheel
+    int animsKey = 0x55;              // U: the animations window
+    // Any key above may be a side button of the mouse, VK_XBUTTON1 (back) or VK_XBUTTON2 (forward): Input::FeedSideButtons
+
+    // [wheel]
+    std::array<int, 8> wheel{1, 6, 14, 11, 10, 18, 2, 301};  // slot1-slot8: the emotes' numbers (/anims), clockwise from the top
 
     // [debug]
     bool debugOverlay = false;
@@ -88,7 +126,14 @@ struct ClientConfig {
 
 ClientConfig& Cfg();
 
+// the Spanish of an English text of the interface, the text itself when there is none
+const char* Spanish(const char* en) __attribute__((format_arg(1)));
+const wchar_t* Spanish(const wchar_t* en);
+// a text of the server's, sent in Russian and English (en empty: one for all), in the interface's language
+std::string ServerText(const std::string& ru, const std::string& en);
+
 }  // namespace coop
 
-// A text of the interface in both languages, where it is used: TR("Подключиться", "Connect").
-#define TR(ru, en) (::coop::Cfg().english ? (en) : (ru))
+// A text of the interface in Russian and English, where it is used: TR("Подключиться", "Connect"). The Spanish one is in
+// Spanish.cpp, by the English.
+#define TR(ru, en) (::coop::Cfg().language == ::coop::RUSSIAN ? (ru) : ::coop::Cfg().language == ::coop::ENGLISH ? (en) : ::coop::Spanish(en))

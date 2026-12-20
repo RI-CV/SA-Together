@@ -14,6 +14,7 @@
 #include "common/lib/util/Util.h"
 #include "features/waypoint/Waypoint.h"
 
+#include "entities/personal-car/PersonalCars.h"
 #include "entities/player/Players.h"
 #include "features/waypoint/Gps.h"
 #include "shared/api/net-session/Session.h"
@@ -148,6 +149,7 @@ void __cdecl HookDrawBlips() {
         if (void* tinted = TintedWaypoint(MarkRgba(Cfg().markColour))) sprite = tinted;
     g_origDrawBlips();
     sprite = stock;
+    cars::DrawMarks();  // the personal vehicles, under the players' arrows
     Players::Instance().DrawRadarArrows();
     bool many = Net().Peers().size() > 1;  // more than one partner
     for (auto& [id, w] : g_remote) {

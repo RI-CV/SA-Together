@@ -138,6 +138,16 @@ bool VehicleLook::operator==(const VehicleLook& o) const {
 
 bool IsSyncableVehicle(CVehicle* v) { return !v->IsTrain(); }
 
+VehicleLook LookOf(CVehicle* v) { return CaptureLook(v); }
+void ShowDamage(CVehicle* v, const VehicleLook& look) {
+    uint16_t& temp = Ref<uint16_t>(0xBB4A70);  // CObject::nNoTempObjects
+    uint16_t kept = temp;
+    temp = 150;  // what it lost long ago does not fall off it once more (ApplyDamage)
+    if (HasDamageManager(v)) ApplyDamage(v, look.damage);
+    else if (v->VehicleSubClass() == VEHICLE_TYPE_BIKE) memcpy((uint8_t*)v + kBikeTyres, look.bikeTyres, 2);
+    temp = kept;
+}
+
 // A mirror has the AI-driven status (STATUS_PHYSICS), so every physics step ran its AI steering
 // (CCarCtrl::SteerAICarWithPhysics): with no mission it brakes and pulls the handbrake, and the next frame's
 // network speed pushed it on, so a mirror lurched like a car that keeps braking. Mirrors are driven by the network.
@@ -225,6 +235,12 @@ NetVehicle* Vehicles::Find(CVehicle* v) {
 }
 
 bool Vehicles::IsMirror(const NetVehicle& nv) const { return nv.owner != Net().MyId(); }
+
+void Vehicles::ExpectGone(uint16_t netId) {
+    for (auto it = m_goneOnPurpose.begin(); it != m_goneOnPurpose.end();)  // its removal never came: forgotten
+        it = NowMs() - it->second > 30000 ? m_goneOnPurpose.erase(it) : std::next(it);
+    m_goneOnPurpose[netId] = NowMs();
+}
 
 NetVehicle* Vehicles::EnsureNetworked(CVehicle* v) {
     // a train is the Trains module's (CREATE_CAR made a train off its rails in the other game): a player getting into its
@@ -727,6 +743,7 @@ void Vehicles::HandleRemove(uint8_t from, Reader& r) {
     m_pending.erase(id);
     NetVehicle* nv = Find(id);
     if (!nv || nv->owner != from) return;
+    bool purpose = m_goneOnPurpose.erase(id) > 0;  // ExpectGone
     CPlayerPed* me = FindPlayerPed(0);
     // gone from its owner's game inside a safe house's garage: the host's store holds it now (a door shut on it, or the
     // host kept the partner's car). Kept here as this game's own, it stood there twice, filled the garage and came back
@@ -739,7 +756,7 @@ void Vehicles::HandleRemove(uint8_t from, Reader& r) {
         }
     }
     if (gaveWay) LOGI("Vehicle %04X (model %d): it gave way to the copy of another player's car there: gone", id, nv->model);
-    else if (KeepsWhenDeleted(*nv)) {
+    else if (!purpose && KeepsWhenDeleted(*nv)) {
         LOGI("Vehicle %04X (model %d): its owner deleted it by us: kept", id, nv->model);
         return TakeOver(*nv, from);
     }
@@ -754,6 +771,8 @@ void Vehicles::HandleRemove(uint8_t from, Reader& r) {
         Cmd(0x0362).I(GetPedRef(me)).F(p.x).F(p.y).F(p.z - 1.0f).Run();  // WARP_CHAR_FROM_CAR_TO_COORD (feet)
         LOGI("Vehicle %04X: its owner deleted it with us inside: out by its player", id);
     }
+    // gone on purpose: its copy here goes too, whoever made it (a personal vehicle's own game made it, not this sync)
+    if (purpose) return Forget(id, true);
     Drop(id);
 }
 
@@ -1232,6 +1251,10 @@ void Vehicles::KeepLocal(CVehicle* v) {
     LOGD("Vehicle %d (model %d) of the police impound or another mod's script stays this game's", GetVehicleRef(v), (int)v->ModelIndex());
 }
 
+void Vehicles::ReleaseLocal(CVehicle* v) {
+    if (v && m_local.erase(GetVehicleRef(v))) LOGI("Vehicle %d (model %d) taken by our player: networked as any other", GetVehicleRef(v), (int)v->ModelIndex());
+}
+
 // The car the player came in waits outside while the player is in an interior. An interior lies kilometres from its
 // door (CCarCtrl::PossiblyRemoveVehicle measures on the map), so the game dropped the car, or handed it to the other
 // player's game as an ordinary car that went as soon as that player got far too: both found nothing outside.
@@ -1359,16 +1382,19 @@ void Vehicles::OnPostProcess() {
         // A car of the host's mission (its id has the host's prefix) the partner drove was the partner's game's from then
         // on, and the host's mission moving, freezing, mending or deleting it only touched its copy there, which the
         // owner's states undid. Left standing empty for 2 s, it goes back to the host.
-        if (nv.script && !Net().IsHost() && (nv.netId >> 12) == Net().HostId() + 1 && !nv.veh->Driver() &&
-            !HasPlayerInside(nv.veh) && now - nv.lastChangeMs > 2000) {
-            nv.owner = Net().HostId();
+        // Another player's personal vehicle goes back to that player the same way: its own game keeps its state.
+        uint8_t home = nv.personalOf != 0xFF && Net().Peers().count(nv.personalOf)            ? nv.personalOf
+                       : nv.script && (nv.netId >> 12) == Net().HostId() + 1 ? Net().HostId()
+                                                                             : Net().MyId();
+        if (home != Net().MyId() && !nv.veh->Driver() && !HasPlayerInside(nv.veh) && now - nv.lastChangeMs > 2000) {
+            nv.owner = home;
             nv.hasState = false;
             Protect(nv);
             Writer w(proto::G_VEH_OWNER);
             w.U16(nv.netId);
             w.U8(nv.owner);
             Net().Send(proto::CH_RELIABLE, w);
-            LOGI("Vehicle %04X of the host's mission goes back to the host", nv.netId);
+            LOGI("Vehicle %04X goes back to player %d (%s)", nv.netId, home, nv.personalOf != 0xFF ? "its personal one" : "the host's mission");
             continue;
         }
         float speed = nv.veh->MoveSpeed().Length() * 50.0f;
@@ -1437,6 +1463,7 @@ void Vehicles::OnPeerLeave(uint8_t id) {
 bool Vehicles::KeptOnLeave(const NetVehicle& nv, uint8_t leaver) const {
     CPlayerPed* me = FindPlayerPed(0);
     if (me && me->InVehicle() && me->Vehicle() == nv.veh) return true;
+    // its personal vehicle stays as the others' cars do: open to all (entities/personal-car)
     if (!WeInherit(leaver)) return false;
     if (!IsVehicleValid(nv.veh)) return true;
     for (auto& [pid, rp] : Players::Instance().All()) {

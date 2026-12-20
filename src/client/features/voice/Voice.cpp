@@ -33,6 +33,7 @@
 #include "shared/game/Game.h"
 #include "shared/lib/core/Core.h"
 #include "shared/ui/chat/Chat.h"
+#include "shared/ui/input/Input.h"
 #include "shared/ui/renderer/Renderer.h"
 
 namespace coop {
@@ -165,6 +166,7 @@ public:
     }
 
     void OnSessionStart() override {
+        DevicesChosen();
         m_micWarned = m_silenceWarned = false;
         if (Cfg().voiceEnabled && !m_testTone) {
             m_wantMic = true;
@@ -219,6 +221,7 @@ public:
                    0xFFFFFFFF, ui::TEXT_OUTLINE);
             y += g.LineHeight(ui::FONT_SMALL);
         }
+        if (Cfg().partyHud && !game::cam::WideScreenOn()) return;  // the group's panel marks who talks (widgets/party)
         for (auto& [id, heard] : m_heard)  // who is heard now, wherever they are (the name tag needs them in sight)
             if (Speaking(id)) {
                 g.Text(ui::FONT_SMALL, 24 * s, y, ui::TalkingMark() + Net().PeerName(id), 0xFFFFFFFF, ui::TEXT_OUTLINE);
@@ -231,6 +234,21 @@ public:
         return it != m_heard.end() && NowMs() - it->second.lastHeardMs < 300;
     }
     bool Transmitting() const { return m_transmitting; }
+
+    void AskDevices() {
+        m_askDevices = true;
+        StartAudioThread();
+    }
+    VoiceDevices Devices() {
+        std::lock_guard<std::mutex> lock(m_mx);
+        return m_devices;
+    }
+    void DevicesChosen() {
+        std::lock_guard<std::mutex> lock(m_mx);
+        if (m_micName != Cfg().micName) m_micName = Cfg().micName, m_micChanged = true;
+        if (m_speakerName != Cfg().speakerName) m_speakerName = Cfg().speakerName, m_speakerChanged = true;
+    }
+    float Level() const { return m_micPeak < 0 ? -1.0f : std::min(m_micPeak / 32768.0f * Cfg().micGain, 1.0f); }
 
     static Voice& Instance() {
         static Voice v;
@@ -245,6 +263,7 @@ private:
             m_audioOk = ProbeAudio() ? 1 : -1;
             while (m_audioOk > 0) {
                 Sleep(5);
+                DeviceWork();
                 CaptureWork();
                 PlaybackWork();
             }
@@ -276,9 +295,52 @@ private:
     }
 
     // ---- the audio thread
+    static std::vector<std::string> Names(bool microphones) {
+        std::vector<std::string> out;
+        UINT n = microphones ? waveInGetNumDevs() : waveOutGetNumDevs();
+        for (UINT i = 0; i < n; ++i) {
+            WAVEINCAPSW in{};
+            WAVEOUTCAPSW speaker{};
+            bool ok = microphones ? waveInGetDevCapsW(i, &in, sizeof in) == MMSYSERR_NOERROR
+                                  : waveOutGetDevCapsW(i, &speaker, sizeof speaker) == MMSYSERR_NOERROR;
+            out.push_back(ok ? Trim(WideToUtf8(microphones ? in.szPname : speaker.szPname)) : std::string());
+        }
+        return out;
+    }
+
+    // the device of that name; unplugged now, or none chosen: the number of coop.ini, which is Windows' default one
+    UINT Device(bool microphone) {
+        std::string name;
+        {
+            std::lock_guard<std::mutex> lock(m_mx);
+            name = microphone ? m_micName : m_speakerName;
+        }
+        if (!name.empty()) {
+            std::vector<std::string> names = Names(microphone);
+            for (size_t i = 0; i < names.size(); ++i)
+                if (names[i] == name) return (UINT)i;
+            LOGW("Voice: the %s chosen is not there: the default one", microphone ? "microphone" : "speakers");
+        }
+        int number = microphone ? Cfg().micDevice : Cfg().speakerDevice;
+        return number < 0 || !name.empty() ? WAVE_MAPPER : (UINT)number;
+    }
+
+    void DeviceWork() {
+        if (m_askDevices.exchange(false)) {
+            VoiceDevices d{Names(true), Names(false)};
+            std::lock_guard<std::mutex> lock(m_mx);
+            m_devices = std::move(d);
+        }
+        if (m_micChanged.exchange(false)) {
+            CloseMic();
+            m_micTriedMs = 0;  // opened again at once (CaptureWork)
+        }
+        if (m_speakerChanged.exchange(false)) m_outputs.clear();  // each opens again with the next frame to play
+    }
+
     bool OpenMic() {
         WAVEFORMATEX f = Format16k();
-        UINT dev = Cfg().micDevice < 0 ? WAVE_MAPPER : (UINT)Cfg().micDevice;
+        UINT dev = Device(true);
         MMRESULT r = waveInOpen(&m_hin, dev, &f, 0, 0, CALLBACK_NULL);
         if (r != MMSYSERR_NOERROR) {
             m_hin = nullptr;
@@ -310,6 +372,7 @@ private:
             if (h.dwFlags & WHDR_PREPARED) waveInUnprepareHeader(m_hin, &h, sizeof(h));
         waveInClose(m_hin);
         m_hin = nullptr;
+        m_micPeak = -1;
     }
 
     void CaptureWork() {
@@ -335,6 +398,9 @@ private:
             WAVEHDR& h = m_inHdr[m_nextIn];
             if (!(h.dwFlags & WHDR_DONE)) break;
             m_inMs = NowMs();
+            int peak = 0;
+            for (DWORD k = 0; k < h.dwBytesRecorded / 2; ++k) peak = std::max(peak, std::abs((int)m_inBuf[m_nextIn][k]));
+            m_micPeak = std::max(peak, m_micPeak * 9 / 10);  // falls slowly, for the eye
             {
                 std::lock_guard<std::mutex> lock(m_mx);
                 if (h.dwBytesRecorded == sizeof(m_inBuf[m_nextIn])) {
@@ -392,7 +458,7 @@ private:
             if (!o.out) {
                 if (take.empty()) continue;
                 WAVEFORMATEX f = Format16k();
-                UINT dev = Cfg().speakerDevice < 0 ? WAVE_MAPPER : (UINT)Cfg().speakerDevice;
+                UINT dev = Device(false);
                 if (waveOutOpen(&o.out, dev, &f, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) {
                     o.out = nullptr;
                     continue;  // what came is dropped, the next try comes with the next talk
@@ -430,7 +496,9 @@ private:
     bool PushToTalk() {
         if (Cfg().voiceAlwaysOn || m_testTone) return true;
         // only while our window is active and nobody types in the chat
-        bool down = game::IsForeground() && !ui::TheChat().IsOpen() && (GetAsyncKeyState(Cfg().voiceKey) & 0x8000);
+        int key = Cfg().voiceKey;  // a side button of the mouse too, which the game may hold from Windows (Input)
+        bool down = game::IsForeground() && !ui::TheChat().IsOpen() &&
+                    ((GetAsyncKeyState(key) & 0x8000) || ui::In().SideButtonHeld(key));
         bool pressed = down && !m_keyWasDown;
         m_keyWasDown = down;
         if (!Cfg().voiceToggle) return m_toggledOn = false, down;
@@ -551,6 +619,10 @@ private:
     bool m_captureGap = false;     // a buffer came back short: the encoder starts over
     std::map<uint8_t, Incoming> m_incoming;
     std::atomic<bool> m_wantMic{false}, m_keyHeld{false}, m_micFailed{false};
+    std::string m_micName, m_speakerName;  // the devices chosen: Cfg()'s strings are the game's thread's
+    VoiceDevices m_devices;
+    std::atomic<bool> m_askDevices{false}, m_micChanged{false}, m_speakerChanged{false};
+    std::atomic<int> m_micPeak{-1};  // the microphone's loudest sample of late, -1: not open
     std::atomic<int> m_audioOk{0};  // the sound check: 0 not yet, 1 the devices may be used, -1 they crash
     bool m_micIcon = false;          // the icon is in the fonts
     bool m_audioOffTold = false;
@@ -616,5 +688,19 @@ void SetVoiceMutedOf(const std::string& nick, bool muted) {
     MixerChanged();
     LOGI("Voice: %s %s", nick.c_str(), muted ? "muted" : "heard again");
 }
+
+float VoicePlayerVolume(uint8_t id) { return (float)VoiceVolumeOf(Net().PeerName(id)) / 100.0f; }
+bool VoicePlayerMuted(uint8_t id) { return VoiceMutedOf(Net().PeerName(id)); }
+void SetVoicePlayer(uint8_t id, float volume, bool muted) {
+    std::string name = Net().PeerName(id);
+    if (std::fabs(volume - 1.0f) < 0.03f) volume = 1.0f;  // a slider hardly stops at 100 exactly
+    SetVoiceVolumeOf(name, (int)std::lround(volume * 100.0f));
+    SetVoiceMutedOf(name, muted);
+}
+
+void VoiceAskDevices() { Voice::Instance().AskDevices(); }
+VoiceDevices VoiceKnownDevices() { return Voice::Instance().Devices(); }
+void VoiceDevicesChosen() { Voice::Instance().DevicesChosen(); }
+float VoiceMicLevel() { return Voice::Instance().Level(); }
 
 }  // namespace coop

@@ -1,17 +1,17 @@
 @echo off
 chcp 65001 >nul
-rem SA:COOP: installs the ASI loader when the game has none. Run it from the game folder.
+rem SA:Together: installs the ASI loader when the game has none. Run it from the game folder.
 cd /d "%~dp0"
 rem the game's own files, not its exe: some builds name it otherwise (gta-sa.exe), issue #54
 if not exist models\gta3.img (
-    echo Здесь нет файлов игры. Распакуйте архив SA-COOP прямо в папку игры и запустите install.bat оттуда.
-    echo The game's files are not here. Unpack the SA-COOP archive into the game folder and run install.bat from there.
+    echo Здесь нет файлов игры. Распакуйте архив SA:Together прямо в папку игры и запустите install.bat оттуда.
+    echo The game's files are not here. Unpack the SA:Together archive into the game folder and run install.bat from there.
     pause
     exit /b 1
 )
 if not exist coop.asi (
-    echo Не хватает coop.asi. Распакуйте архив SA-COOP в папку игры целиком.
-    echo coop.asi is missing. Unpack the whole SA-COOP archive into the game folder.
+    echo Не хватает coop.asi. Распакуйте архив SA:Together в папку игры целиком.
+    echo coop.asi is missing. Unpack the whole SA:Together archive into the game folder.
     pause
     exit /b 1
 )
@@ -39,9 +39,9 @@ if not exist vorbisFile.dll (
 findstr /m /c:"vorbisfile.dll" vorbisFile.dll >nul
 if errorlevel 1 (
     echo В игре уже стоит загрузчик ASI: vorbisFile.dll не оригинальный, например из Widescreen Fix.
-    echo Он сам загрузит SA:COOP, ничего менять не нужно. Можно запускать игру.
+    echo Он сам загрузит SA:Together, ничего менять не нужно. Можно запускать игру.
     echo The game already has an ASI loader: its vorbisFile.dll is another one, for example from Widescreen Fix.
-    echo It loads SA:COOP by itself, there is nothing to change. You can start the game.
+    echo It loads SA:Together by itself, there is nothing to change. You can start the game.
     pause
     exit /b 0
 )
@@ -64,7 +64,7 @@ exit /b 0
 rem vorbisHooked.dll is another loader the old install.bat renamed, and vorbisFile.dll is ours: that one comes back
 del vorbisFile.dll
 if exist vorbisFile.dll (
-    echo Не получилось убрать загрузчик SA-COOP. Закройте игру и запустите install.bat ещё раз. Если игра лежит
+    echo Не получилось убрать загрузчик SA:Together. Закройте игру и запустите install.bat ещё раз. Если игра лежит
     echo в Program Files, запустите install.bat от имени администратора.
     echo Could not remove the loader of SA-COOP. Close the game and run install.bat again. If the game is in
     echo Program Files, run install.bat as administrator.
@@ -79,7 +79,7 @@ if not exist vorbisFile.dll (
     exit /b 1
 )
 echo Ваш загрузчик ASI ^(например, из Widescreen Fix^) возвращён на место: прежний install.bat переименовал его
-echo в vorbisHooked.dll, и игра закрывалась с ошибкой «This library isn't supported». Он сам загрузит SA:COOP.
+echo в vorbisHooked.dll, и игра закрывалась с ошибкой «This library isn't supported». Он сам загрузит SA:Together.
 echo Можно запускать игру.
 echo Your ASI loader is back in place: an older install.bat had renamed it to vorbisHooked.dll, and the game closed
 echo with the error "This library isn't supported". It loads SA:COOP by itself. You can start the game.

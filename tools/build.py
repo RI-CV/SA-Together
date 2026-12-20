@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-SA:COOP build script (llvm-mingw, i686).
+SA:Together build script (llvm-mingw, i686).
 
     python tools/build.py              build everything (release)
     python tools/build.py client       build only coop.dll
+    python tools/build.py launcher     build only sa_together.exe
     python tools/build.py --debug      build with -O0
     python tools/build.py --clean      remove the build output (build/release, build/debug)
     python tools/build.py dist         build everything and assemble dist/ (ready-to-play package)
@@ -221,7 +222,7 @@ def compile_target(t, debug, pool, compdb):
 
 
 def file_version():
-    """COOP_VERSION_STR of Version.h as the four numbers of a version resource: "0.2.7" -> "0,2,7,0"."""
+    """COOP_VERSION_STR of Version.h as the four numbers of a version resource: "1.0.0" -> "1,0,0,0"."""
     text = (ROOT / "src" / "common" / "config" / "version" / "Version.h").read_text(encoding="utf-8")
     nums = re.search(r'#define\s+COOP_VERSION_STR\s+"([\d.]+)"', text).group(1).split(".")
     return ",".join((nums + ["0"] * 4)[:4])
@@ -288,21 +289,35 @@ def assemble_dist(debug):
     shutil.rmtree(dist, ignore_errors=True)
     (dist / "coop").mkdir(parents=True)
     shutil.copy2(src / "coop.dll", dist / "coop.asi")  # any ASI loader picks up *.asi
-    for name in ("coop.pdb", "coop-server.exe"):
-        if (src / name).exists():
-            shutil.copy2(src / name, dist / "coop" / name)
+    shutil.copy2(src / "sa_together.exe", dist / "sa_together.exe")  # the launcher, next to gta_sa.exe
+    if (src / "coop-server.exe").exists():
+        shutil.copy2(src / "coop-server.exe", dist / "coop" / "coop-server.exe")
     (dist / "coop" / "loader").mkdir()
     shutil.copy2(src / "vorbisFile.dll", dist / "coop" / "loader" / "vorbisFile.dll")  # install.bat puts it in place
-    # the launcher: in the archive it updates itself with the mod, beside it it is the first install's download
-    shutil.copy2(src / "sa_together.exe", dist / "sa_together.exe")
-    shutil.copy2(src / "sa_together.exe", ROOT / "dist" / "sa_together.exe")
-    for f in (ROOT / "package").rglob("*"):
-        if f.is_file():
-            dst = dist / f.relative_to(ROOT / "package")
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(f, dst)
+    shutil.copy2(src / "sa_together.exe", ROOT / "dist" / "sa_together.exe")  # beside the archive: the first install's download
+    package = ROOT / "package"
+    default_configs = {"coop/coop.ini", "coop/server.ini"}
+    for f in package.rglob("*"):
+        if not f.is_file():
+            continue
+        rel = f.relative_to(package)
+        if f.suffix.lower() in {".log", ".pdb", ".md", ".pdf", ".doc", ".docx", ".html", ".htm"}:
+            continue
+        if rel.name.lower() in {"инструкция.txt", "historial.md"}:
+            continue
+        if f.suffix.lower() == ".ini" and rel.as_posix().lower() not in default_configs:
+            continue
+        dst = dist / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(f, dst)
+    living = ROOT / "assets" / "living"  # the ambient life's props and animations (features/living-world)
+    if living.is_dir():
+        shutil.copytree(living, dist / "coop" / "assets" / "living")
+    (dist / "coop" / "data").mkdir(exist_ok=True)  # Project2DFX's lights (features/project2dfx)
+    shutil.copy2(ROOT / "third_party" / "project2dfx" / "lodlights.dat", dist / "coop" / "data" / "lodlights.dat")
     licenses = dist / "coop" / "licenses"  # the binaries carry ENet and MinHook: their notices go along
     licenses.mkdir()
+    shutil.copy2(ROOT / "third_party" / "project2dfx" / "LICENSE.txt", licenses / "Project2DFX.txt")
     shutil.copy2(ROOT / "LICENSE", licenses / "SA-COOP.txt")
     shutil.copy2(ROOT / "third_party" / "enet" / "LICENSE", licenses / "ENet.txt")
     shutil.copy2(ROOT / "third_party" / "minhook" / "LICENSE.txt", licenses / "MinHook.txt")

@@ -19,7 +19,8 @@ public:
     virtual void OnHostChanged(uint8_t newHost) {}
     virtual void OnGameStarted() {}             // a game (new or loaded) became playable
     virtual void OnGameShutdown() {}            // restarting / loading another save
-    virtual void OnGameExit() {}                // the game closes: its world is gone, RenderWare is still up
+    virtual void OnGameExit() {}                // the game closes: its world is gone, RenderWare is still up. May come twice
+    virtual void OnFrame() {}                   // each frame, in the menus too, after the network's messages
     virtual void OnPreProcess() {}              // before CGame::Process
     virtual void OnPostProcess() {}             // after CGame::Process
     virtual void OnRender() {}                  // HUD overlay (renderer is active)

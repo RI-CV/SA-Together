@@ -23,7 +23,7 @@ volatile LONG g_heartbeat = 0;
 volatile LONG g_watchAll = 0;  // WatchAllModules
 uintptr_t g_exeBase = 0, g_exeEnd = 0, g_selfBase = 0, g_selfEnd = 0;
 DWORD g_mainThreadId = 0;
-unsigned g_hangSeconds = 15;
+unsigned g_hangSeconds = 8;
 
 bool DescribeAddress(uintptr_t addr, char* out, size_t outSize) {
     HMODULE mod = nullptr;
@@ -130,7 +130,19 @@ LONG WINAPI UnhandledFilter(EXCEPTION_POINTERS* ep) {
     // a plugin's filter put over ours may call ours as its previous one (ReclaimCrashFilter): no loop
     if (InterlockedExchange(&g_inFilter, 1)) return EXCEPTION_CONTINUE_SEARCH;
     if (Quitting()) {
-        LOGW("The game crashed while closing (exception %08X): it was closing anyway", (unsigned)ep->ExceptionRecord->ExceptionCode);
+        // where, for the plugin or function behind it: module and offset, as crash.log tells them
+        const EXCEPTION_RECORD* er = ep->ExceptionRecord;
+        char where[MAX_PATH + 32];
+        if (!DescribeAddress((uintptr_t)er->ExceptionAddress, where, sizeof where))
+            snprintf(where, sizeof where, "%08X (in no module: one let go already?)", (unsigned)(uintptr_t)er->ExceptionAddress);
+        char access[48] = "";
+        if (er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && er->NumberParameters >= 2) {
+            ULONG_PTR kind = er->ExceptionInformation[0];
+            snprintf(access, sizeof access, ", %s %08X", kind == 0 ? "reading" : kind == 1 ? "writing" : "running",
+                     (unsigned)er->ExceptionInformation[1]);
+        }
+        LOGW("The game crashed while closing (exception %08X at %s%s): it was closing anyway", (unsigned)er->ExceptionCode,
+             where, access);
         TerminateProcess(GetCurrentProcess(), 0);
     }
     WriteReport(ep, false);
@@ -286,8 +298,16 @@ void StartHangDetector(unsigned seconds) {
     CreateThread(nullptr, 0, HangThread, nullptr, 0, nullptr);
 }
 
+constexpr DWORD kCrashLogMax = 128 * 1024;  // about the last ten reports; past it, the older ones move aside
+
 void InstallCrashHandler(const std::wstring& coopDir) {
     g_crashPath = coopDir + L"crash.log";
+    // crash.log grows by a report per fault or freeze, written only then: by size, not each run as coop.log (a report
+    // would go after the game was opened twice). The older ones stay as crash.old.log.
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (GetFileAttributesExW(g_crashPath.c_str(), GetFileExInfoStandard, &data) &&
+        (data.nFileSizeHigh || data.nFileSizeLow > kCrashLogMax))
+        MoveFileExW(g_crashPath.c_str(), (coopDir + L"crash.old.log").c_str(), MOVEFILE_REPLACE_EXISTING);
     ModuleRange(GetModuleHandleW(nullptr), g_exeBase, g_exeEnd);
     HMODULE self = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,

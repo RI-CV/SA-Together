@@ -2,20 +2,22 @@
 
 #include <windows.h>
 
+#include "common/config/version/Version.h"
 #include "common/lib/util/Util.h"
 
 namespace coop::coopini {
 
 void WriteDefault(const std::wstring& path) {
-    bool ru = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN;  // a new install speaks the language of Windows
+    WORD windows = PRIMARYLANGID(GetUserDefaultUILanguage());  // a new install speaks the language of Windows
+    bool ru = windows == LANG_RUSSIAN, es = windows == LANG_SPANISH;
     std::string text =
-        std::string("; Настройки SA:COOP (файл в кодировке UTF-8). Ник, адрес и пароль проще менять в игре, в окне F9.\r\n"
+        std::string("; Настройки " COOP_NAME " (файл в кодировке UTF-8). Ник, адрес и пароль проще менять в игре, в окне F9.\r\n"
                     "\r\n"
                     "[player]\r\n"
                     "; Ник: до 20 символов (буквы, цифры, знаки _-.[])\r\n") +
-        (ru ? "name = Игрок\r\n" : "name = Player\r\n") +
-        "; Язык окна F9, чата и подсказок: ru или en. Переключается и в окне F9.\r\n"
-        "language = " + (ru ? "ru" : "en") + "\r\n"
+        (ru ? "name = Игрок\r\n" : es ? "name = Jugador\r\n" : "name = Player\r\n") +
+        "; Язык окна F9, чата и подсказок: ru, en или es. Переключается и в окне F9.\r\n"
+        "language = " + (ru ? "ru" : es ? "es" : "en") + "\r\n"
         "\r\n"
         "[connect]\r\n"
         "; Поставьте 1, чтобы подключаться сразу при запуске игры, без окна F9.\r\n"
@@ -36,6 +38,8 @@ void WriteDefault(const std::wstring& path) {
         "shared_life = 0\r\n"
         "; Для хоста: поставьте 0, чтобы чит-коды не работали ни у кого, и у хоста тоже. Это галочка в окне F9.\r\n"
         "partner_cheats = 1\r\n"
+        "; Для хоста: поставьте 1, чтобы игроки могли вызвать любой транспорт. Это галочка в окне F9.\r\n"
+        "vehicle_spawner = 0\r\n"
         "\r\n"
         "[game]\r\n"
         "; Поставьте 1, чтобы играть в окне.\r\n"
