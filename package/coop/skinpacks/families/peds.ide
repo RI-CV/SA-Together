@@ -1,4 +1,4 @@
-# SA:COOP reads this file for the skins of this folder: a line of the game's peds.ide each, by the skin's name
+# SA:Together reads this file for the skins of this folder: a line of the game's peds.ide each, by the skin's name
 # (the second word). Of it the ped type (its sex), the walk set and the voices are used for a player wearing it.
 # CSGROVE: its authors say it may replace FAM3, whose line it has.
 6849, FAM4, FAM4, GANG2, STAT_GANG2, gang2, 110F,1, null,5,5,PED_TYPE_GANG,VOICE_GNG_FAM2 ,VOICE_GNG_FAM2
@@ -14,5 +14,5 @@
 6839, GFAM1, GFAM1, CIVFEMALE,  STAT_STREET_GIRL, woman,1983,1, null,0,3,PED_TYPE_GEN,VOICE_GEN_BFYST ,VOICE_GEN_BFYST
 6838, GFAM2, GFAM2, CIVFEMALE,  STAT_STREET_GIRL, woman,1983,1, null,0,3,PED_TYPE_GEN,VOICE_GEN_BFYST ,VOICE_GEN_BFYST
 6837, GFAM3, GFAM3, CIVFEMALE, STAT_STREET_GIRL, woman,1983,1, null,0,3,PED_TYPE_GEN,VOICE_GEN_BFYST ,VOICE_GEN_BFYST
-# SA:COOP's, for the skins that came with no line: as the game's people they look like
+# SA:Together's, for the skins that came with no line: as the game's people they look like
 0, CSGROVE, CSGROVE, GANG2, STAT_GANG2, gang2, 110F, 1, null, 5, 5, PED_TYPE_GANG, VOICE_GNG_FAM5, VOICE_GNG_FAM5

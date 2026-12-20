@@ -87,7 +87,7 @@ bool ZtGate::Welcome(Friend& f) {
 
 void ZtGate::Close(Friend& f, const char* why) {
     if (f.fromCount)  // only one that ENet used: a joiner that took another way probed and went
-        LOGI("ZeroTier: %s ушёл (%s): датаграмм ему %u, от него %u", nat::ZtForLog(f.node).c_str(), why, f.toCount, f.fromCount);
+        LOGI("ZeroTier: %s left (%s): %u datagrams to it, %u from it", nat::ZtForLog(f.node).c_str(), why, f.toCount, f.fromCount);
     if (f.udp != INVALID_SOCKET) closesocket(f.udp);
     f.udp = INVALID_SOCKET;
 }
@@ -120,7 +120,7 @@ void ZtGate::OnMessage(uint64_t from, uint64_t type, const uint8_t* data, size_t
         Friend* f = Find(from);
         if (!f) return;
         send(f->udp, (const char*)data, (int)len, 0);
-        if (!f->fromCount) LOGI("ZeroTier: %s подключается через ZeroTier", nat::ZtForLog(from).c_str());
+        if (!f->fromCount) LOGI("ZeroTier: %s connects through ZeroTier", nat::ZtForLog(from).c_str());
         ++f->fromCount;
         f->heardMs = NowMs();
     }

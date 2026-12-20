@@ -52,8 +52,8 @@ void Accepted(const steam::Invite& invite) {
     nat::Endpoint ep;
     uint64_t secret;
     if (invite.protocol != (int)kProtocolVersion) {
-        chat.AddError(TR("Друг играет на другой версии SA:COOP. Нужна одна версия у обоих.",
-                         "The friend plays another SA:COOP version. You both need the same one."));
+        chat.AddError(TR("Друг играет на другой версии мода. Нужна одна версия у обоих.",
+                         "The friend plays another version of the mod. You both need the same one."));
         steam::LeaveFriendsLobby();
         return;
     }

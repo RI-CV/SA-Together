@@ -30,12 +30,12 @@ BUILD = ROOT / "build"
 CC = TC / "i686-w64-mingw32-clang.exe"
 CXX = TC / "i686-w64-mingw32-clang++.exe"
 # The exes' imports come from System32 alone (DependentLoadFlags = LOAD_LIBRARY_SEARCH_SYSTEM32, Windows 10 1607 and newer):
-# a version.dll put beside SA-COOP.exe in Downloads loaded into it (the security check of 09.12.2026). Not for coop.asi:
+# a version.dll put beside the launcher in Downloads loaded into it (the security check of 09.12.2026). Not for coop.asi:
 # mods put their own DLLs in the game's folder on purpose.
 DLLS_FROM_SYSTEM32 = "-Wl,--dependent-load-flag=0x800"
 # coop/steam_api.dll of the package (the Steam way, src/client/shared/lib/steam): Valve's file as Valve signed it
 STEAMWORKS_NOTE = ("coop\\steam_api.dll is the Steam Client API of Valve Corporation (Steamworks SDK), as Valve ships and\n"
-                   "signs it. It is not part of SA:COOP and not under its license. SA:COOP loads it to invite and join\n"
+                   "signs it. It is not part of SA:Together and not under its license. SA:Together loads it to invite and join\n"
                    "friends through Steam (as Valve's test application Spacewar, AppID 480).\n")
 WINDRES = TC / "i686-w64-mingw32-windres.exe"
 
@@ -283,9 +283,9 @@ def link_target(t, debug, objs, dep_objs):
 
 
 def assemble_dist(debug):
-    """dist/SA-COOP mirrors the install layout (copied over the game folder) + a zip of it."""
+    """dist/SA-Together mirrors the install layout (copied over the game folder) + a zip of it."""
     src = BUILD / ("debug" if debug else "release") / "bin"
-    dist = ROOT / "dist" / "SA-COOP"
+    dist = ROOT / "dist" / "SA-Together"
     shutil.rmtree(dist, ignore_errors=True)
     (dist / "coop").mkdir(parents=True)
     shutil.copy2(src / "coop.dll", dist / "coop.asi")  # any ASI loader picks up *.asi
@@ -318,7 +318,7 @@ def assemble_dist(debug):
     licenses = dist / "coop" / "licenses"  # the binaries carry ENet and MinHook: their notices go along
     licenses.mkdir()
     shutil.copy2(ROOT / "third_party" / "project2dfx" / "LICENSE.txt", licenses / "Project2DFX.txt")
-    shutil.copy2(ROOT / "LICENSE", licenses / "SA-COOP.txt")
+    shutil.copy2(ROOT / "LICENSE", licenses / "SA-Together.txt")
     shutil.copy2(ROOT / "third_party" / "enet" / "LICENSE", licenses / "ENet.txt")
     shutil.copy2(ROOT / "third_party" / "minhook" / "LICENSE.txt", licenses / "MinHook.txt")
     shutil.copy2(ROOT / "third_party" / "fontawesome" / "LICENSE.txt", licenses / "FontAwesome.txt")  # the microphone icon
@@ -326,12 +326,13 @@ def assemble_dist(debug):
     # MPL 2.0 asks to tell where the source of the binaries' ZeroTier is
     zt = ROOT / "third_party" / "zerotier"
     (licenses / "ZeroTier.txt").write_text(
-        "coop.asi, coop-server.exe and SA-COOP.exe carry the core of ZeroTier One 1.16.2 (c) ZeroTier, Inc., under the Mozilla Public "
-        "License 2.0. Its source: third_party/zerotier of https://github.com/Karimov-Akbar/sa-coop\n\n" +
+        "coop.asi, coop-server.exe and sa_together.exe carry the core of ZeroTier One 1.16.2 (c) ZeroTier, Inc., under the Mozilla Public "
+        "License 2.0. Its source: third_party/zerotier of https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op "
+        "and of https://github.com/Karimov-Akbar/sa-coop\n\n" +
         (zt / "LICENSE-MPL.txt").read_text(encoding="utf-8"), encoding="utf-8")
     shutil.copy2(zt / "ext" / "prometheus-cpp-lite-1.0" / "LICENSE", licenses / "prometheus-cpp-lite.txt")
     shutil.copy2(zt / "ext" / "nlohmann" / "LICENSE.MIT", licenses / "nlohmann-json.txt")
-    archive = shutil.make_archive(str(ROOT / "dist" / "SA-COOP"), "zip", dist)
+    archive = shutil.make_archive(str(ROOT / "dist" / "SA-Together"), "zip", dist)
     print(f"dist assembled in {dist.relative_to(ROOT)} and {Path(archive).relative_to(ROOT)}")
 
 

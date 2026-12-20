@@ -149,7 +149,7 @@ std::string PacketChangers() {
 bool AllowElevated(const std::wstring& program) {
     std::wstring which = L"program=\"" + program + L"\"";
     std::wstring params = L"/s /c \"netsh advfirewall firewall delete rule name=all " + which +
-                          L" & netsh advfirewall firewall add rule name=\"SA-COOP server\" dir=in action=allow " + which +
+                          L" & netsh advfirewall firewall add rule name=\"SA-Together server\" dir=in action=allow " + which +
                           L" enable=yes profile=any\"";
     wchar_t sys[MAX_PATH];
     UINT n = GetSystemDirectoryW(sys, MAX_PATH);

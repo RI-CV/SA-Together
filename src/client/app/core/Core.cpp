@@ -878,7 +878,7 @@ void Init(void* hModule) {
          WideToUtf8(coopDir).c_str(), WideToUtf8(cfg.iniPath).c_str());
     if (!cfg.verboseLog) log::SetMinLevel(log::Level::Info);
     if (RunBySamp()) {  // nothing of ours in SA-MP's game: not even the crash filter
-        LOGI("The game is started by SA-MP or open.mp: SA:COOP stays off");
+        LOGI("The game is started by SA-MP or open.mp: " COOP_NAME " stays off");
         return;
     }
     // Under modloader the mod's own files are the game's to it: the peds.ide of the skin packs took the place of
@@ -889,7 +889,7 @@ void Init(void* hModule) {
     // 18.11). Ended at once: this is DllMain at the game's start, nothing is there to save yet, and the other plugins'
     // leaving code is not run under the loader's lock.
     if (std::wstring under = ModuleDir() + L"modloader\\"; !_wcsnicmp(coopDir.c_str(), under.c_str(), under.size())) {
-        LOGE("SA:COOP lies in the modloader folder (%s): modloader takes its files for the game's. The game is closed.",
+        LOGE(COOP_NAME " lies in the modloader folder (%s): modloader takes its files for the game's. The game is closed.",
              WideToUtf8(coopDir).c_str());
         wchar_t text[1024];
         swprintf(text, std::size(text),
@@ -917,7 +917,7 @@ void Init(void* hModule) {
     LOGI("gta_sa.exe size: %u", (unsigned)fad.nFileSizeLow);
     // 1.0 US signature (both HOODLUM and "compact" executables share all addresses)
     if (*(uint32_t*)0x82457C != 0x94BF) {
-        LOGE("Unsupported gta_sa.exe (size %u). SA:COOP requires GTA SA 1.0 US.", (unsigned)fad.nFileSizeLow);
+        LOGE("Unsupported gta_sa.exe (size %u). " COOP_NAME " requires GTA SA 1.0 US.", (unsigned)fad.nFileSizeLow);
         wchar_t text[1024];
         swprintf(text, std::size(text),
                     TR(L"%hs работает только с GTA San Andreas версии 1.0 US.\n"

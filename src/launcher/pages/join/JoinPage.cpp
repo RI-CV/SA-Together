@@ -186,7 +186,7 @@ private:
             tx += mission;
             g.Text(style::kCard, tx, ty, std::to_wstring(game.players) + TR(L" из ", L" of ") + std::to_wstring(game.max), c);
             tx += kCols[2];
-            g.Text(style::kCard, tx, ty, game.language == "en" ? L"EN" : L"RU", c);
+            g.Text(style::kCard, tx, ty, game.language == "en" ? L"EN" : game.language == "es" ? L"ES" : L"RU", c);
             if (chosen && game.Compatible() && games::Asked() != games::Answer::Waiting) {
                 if (game.players >= game.max) m_error = TR(L"В этой игре нет мест.", L"This game is full.");
                 else Ask(game);

@@ -1,6 +1,6 @@
 # Historial de SA:Together
 
-Registro de versiones del mod y reglas para publicarlas. SA:Together es un fork de SA:COOP 0.3.5 para GTA San Andreas 1.0 US, con un máximo de 4 jugadores.
+Registro de versiones del mod y reglas para publicarlas. SA:Together es un fork de SA:COOP (0.3.6 desde la 2.0.0, 0.3.5 antes) para GTA San Andreas 1.0 US, con un máximo de 4 jugadores.
 
 ## Reglamento de Versionado y Releases (Merge a main)
 
@@ -30,10 +30,29 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 6. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 
-## Sin publicar
+## 2.0.0 — sin publicar (MAJOR)
+
+La base pasa de SA:COOP 0.3.5 a la 0.3.6, con todo lo propio de SA:Together encima. El protocolo sube de 67 a 68: **las versiones 1.x no se conectan con la 2.0.0**, así que todos los jugadores deben actualizar.
 
 ### Novedades y cambios
-- Lanzador, pestaña Mods: se quita la sub-sección "Mods recomendados" y la lista de mods recupera ese espacio. "Añadir mod…" sigue copiando el `.ini` de cada `.asi`, y SkyGfx sigue sin marcarse como conflicto.
+- Conexión cifrada: cada conexión acuerda sus claves, y la contraseña, los mods del host y las skins compartidas viajan cifrados.
+- Más caminos hasta el host: directo, TCP y, si nada más funciona, ZeroTier integrado, sin instalar nada.
+- Invitaciones por Steam desde F9. Steam muestra "Spacewar" mientras se juega. Se apaga en F9, Ajustes, Juego.
+- F9: "Back to <host>" vuelve a la última partida sin el código, y "Open games" muestra las partidas abiertas. La lista es propia de SA:Together, separada de la de SA:COOP, y aparecer en ella es opcional.
+- F2: el volumen de cada jugador se mueve también con la rueda y las flechas, tiene una marca en el 100 % y se ve junto al altavoz cuando no es 100 %.
+- Lanzador nuevo, con el estilo de los menús de San Andreas: crear partidas o unirse, skins en 3D, mods, versiones, opciones, prueba de conexión y arte propio para el menú.
+- `/tp` combinado: con el auto en la calle, a pie hacia un interior y a la superficie si el compañero está nadando.
+- "Prohibir trucos" afecta también al host.
+- El lanzador ya no tiene la sección "Mods recomendados".
+- No incluye el enlace de invitación ni el estado en Discord de SA:COOP 0.3.6: dependen de su página web y de su aplicación de Discord.
+
+### Problemas conocidos resueltos
+- Los volúmenes por jugador guardados con la 1.x (`[voice] players`) se convierten solos al formato nuevo.
+- Con el volumen de un jugador por encima del 100 %, la voz ya no se distorsiona.
+- Los registros del servidor están completos en inglés.
+
+### Problemas conocidos
+- Los textos nuevos de la 0.3.6 todavía salen en inglés con el juego en español.
 
 ## 1.5.2 — 2026-12-14 (PATCH; etiqueta `v1.5.2`)
 

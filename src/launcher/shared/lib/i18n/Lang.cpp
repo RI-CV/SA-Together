@@ -29,7 +29,7 @@ bool LanguageFromCode(const std::string& code, Language& out) {
 }
 
 const wchar_t* LanguageName(Language language) {
-    return language == Language::Spanish ? L"Español" : language == Language::Russian ? L"Русский" : L"English";
+    return language == Language::Spanish ? L"Español" : language == Language::Russian ? L"\u0420\u0443\u0441\u0441\u043A\u0438\u0439" : L"English";
 }
 
 const wchar_t* Text(const wchar_t* ru, const wchar_t* en) {

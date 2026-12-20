@@ -1,6 +1,6 @@
 # Qué agrega este fork a SA:COOP
 
-Este repositorio es un fork de [SA:COOP 0.3.5](https://github.com/Karimov-Akbar/sa-coop), el mod cooperativo para
+Este repositorio es un fork de [SA:COOP 0.3.6](https://github.com/Karimov-Akbar/sa-coop), el mod cooperativo para
 GTA San Andreas. Mantiene todo lo del original (misiones de la historia juntos, sincronización de vehículos, peatones,
 voz, chat) y agrega lo siguiente. Las imágenes son capturas de las pruebas automáticas con dos juegos en el mismo PC.
 

@@ -1,12 +1,10 @@
-SA:COOP - how to play together
-==============================
-
-Эта же инструкция на русском: Инструкция.txt
+SA:Together - how to play together
+==================================
 
 With this mod two, three or four players go through the story of GTA San Andreas together.
 One player creates the game. That is the host: the story runs on their save, and they start
 the missions. The others join over the internet. Everyone has their own CJ, money, weapons
-and skills. There is also a version for Android phones. Phones and PCs play together.
+and skills.
 
 In short:
   Host: F9, "Host a game", "Start the server", "Copy". Send the code to your friend.
@@ -36,11 +34,11 @@ Every player needs the mod, and everyone needs the same version of it.
   2) Unpack the archive into the game folder. The files coop.asi, install.bat and the coop
      folder must lie next to gta_sa.exe.
   3) Run install.bat. It installs a plugin loader if the game has none.
-  4) Start the game. The SA:COOP window opens in the main menu. Type your nickname there.
+  4) Start the game. The SA:Together window opens in the main menu. Type your nickname there.
      Later you open this window with F9.
 
-The archive has a launcher, SA-COOP.exe. It updates the mod, hosts and joins games, changes
-the settings, checks the network and collects the logs. It can also install the mod instead
+The archive has a launcher, sa_together.exe. It updates the mod, hosts and joins games,
+changes the settings, shows your skins and mods, checks the network and collects the logs. It can also install the mod instead
 of steps 2 and 3. You can play without the launcher too.
 
 To update the mod by hand, unpack the new archive over the old files. Your settings and your
@@ -57,7 +55,7 @@ Good to know:
   * If you use Widescreen Fix, put the line CarSpeedDependantFOV = 0.0 into
     GTASA_widescreen_fix.ini. Without it the camera of a passenger keeps swaying.
   * In SA-MP the mod turns itself off.
-  * The language is switched at the top of the F9 window: RU or EN.
+  * The language is switched at the top of the F9 window: ES, EN or RU.
 
 
 2. HOST A GAME
@@ -74,14 +72,10 @@ How to invite a friend:
 
   Code      Press "Copy" and send the code to your friend. With the code they get in at
             once. Your IP address is written in it, so do not show it to strangers.
-  Link      Press "Copy the link" and send it to your friend. When they open it, the game
-            asks you whether to let them in. Y lets them in, N refuses. There is no code
-            and no address in the link. It opens on a PC and on an Android phone.
   Steam     If Steam is running for both of you, press "Invite through Steam".
 
-  The code and the link change every time you create a game. The old ones stop working.
-  If you set a password, your friend types it along with the code. The link and Steam need
-  no password.
+  The code changes every time you create a game. The old one stops working. If you set a
+  password, your friend types it along with the code. Steam needs no password.
 
 Checkboxes above the "Start the server" button:
 
@@ -93,6 +87,10 @@ Checkboxes above the "Start the server" button:
   for partners
   No cheat codes for      Cheats work for nobody, you included.
   anyone
+  Any vehicle can be      Everyone may call any vehicle in the F5 window.
+  called
+  My mods are required    Without it a friend who lacks your modloader mods gets in with a
+                          warning.
   In the games list       Everyone sees the game in the list of open games. Only the ones
                           you let in can join.
 
@@ -116,14 +114,6 @@ By code:
   1) Press F9 and open the "Join a game" tab.
   2) Press "Paste", then "Connect". Leave the port as it is.
   3) Wait up to 20 seconds. The host's world loads.
-
-By link:
-  1) Open the link and press "Open in SA:COOP" on the page. The browser asks whether to open
-     the program. Agree.
-  2) Wait for the host to let you in. The game starts by itself. If you are already playing,
-     the host's world loads instead of your game, so save first.
-  If nothing opens, run the launcher SA-COOP.exe once and try again. Or copy the link and
-  paste it instead of the code.
 
 Through Steam:
   1) Open the launcher or the game. Steam must be running.
@@ -153,8 +143,7 @@ Check these first:
   4) The host's antivirus has not deleted coop\coop-server.exe.
 
 If that did not help:
-  * Join through Steam. With the code and with the link the game connects the same way, and
-    through Steam it goes another way.
+  * Join through Steam: it finds another way to the host.
   * If you are both behind one router, paste the address from the line "In the same network"
     instead of the code. It is under the code in the host's window.
   * Turn on a relay. How to do it is written below.
@@ -165,7 +154,7 @@ there is no direct way, the game goes through the servers of ZeroTier. It is bui
 mod. The ping is higher then.
 
 If the connection drops in the middle of the game, do not press anything. Your friend's game
-connects again within a minute.
+connects again by itself for up to 3 minutes, in the same place and with the same weapons.
 
 Relay metered.ca. It gives 20 GB a month for free. That is enough for hundreds of hours. The
 host turns it on:
@@ -190,7 +179,7 @@ is off, forward port 7788 (UDP and TCP) to the host's computer in the router.
 
 5. KEYS AND COMMANDS
 --------------------
-  F9                  the SA:COOP window
+  F9                  the SA:Together window
   T                   chat: Enter sends, Esc closes
   B                   talk into the microphone while the key is held
   G                   get in as a passenger. If you stand on a car, hold on to it
@@ -198,6 +187,8 @@ is off, forward port 7788 (UDP and TCP) to the host's computer in the router.
   F2                  players: money, giving money or a weapon, voice volume
   U                   animations
   F4                  skins
+  F5                  personal vehicles
+  F10                 the emote wheel
   F7                  hide the interface and bring it back
   Right mouse button  in a car with a gun: lean out and aim, fire with the left button
   Enter and Esc       in a cutscene: skip it or keep watching
@@ -208,7 +199,7 @@ is off, forward port 7788 (UDP and TCP) to the host's computer in the router.
   On a gamepad: hold Triangle for half a second to get in as a passenger, D-pad right is yes,
   D-pad left is no.
 
-  The keys T, G, F2 and B are changed in the F9 window, button "Keys". There you also choose
+  The keys T, G, F2 and B are changed in the F9 window, button "Settings". There you also choose
   how the microphone works: while the key is held, by a press, always or never. The farther
   away your friend is, the quieter you hear them.
 
@@ -221,8 +212,13 @@ Chat commands:
   /kick nickname      kick a player (host only)
   /help               list of commands
 
+  /tpm                go to the mark on the map
+  /tpq                quick places: the number or the word goes after it
+  /goto x y z         go to a point of the map
+
   With more than two players add the number of the player: /tp 2. The numbers are in the F2
-  window. You cannot teleport into a building or bring anyone out of one.
+  window. Outdoors you go with your car. Into a building you go on foot, and to a swimmer you
+  come out at the surface of the water.
 
 
 6. MISSIONS
@@ -345,8 +341,8 @@ F2, players:
     yours comes back to you.
   * With more than two players the arrow to the right asks to teleport to a player, the arrow
     to the left brings the player to you.
-  * The speaker button opens the volume of that player's voice: a slider from 0 to 200% and
-    "Mute". Each player has a volume of their own, and it is kept for next time.
+  * The speaker button opens the volume of that player's voice: a slider from 0 to 200% (the
+    mouse wheel and the arrows move it too) and "Mute". Each player has a volume of their own, and it is kept for next time.
 
 U, animations:
   * Choose an animation and press "Play" or Enter. Space or F stops it.
@@ -361,7 +357,7 @@ F4, skins:
   * A skin has its own voice and walk. The voices are in the coop\voices folder. Without it you
     hear CJ's voice.
   * Put your own skins into the coop\skins folder. You need two files with one name, for
-    example myskin.dff and myskin.txd. Your friend sees your skin if they have the same files.
+    example myskin.dff and myskin.txd. Your friend's game downloads the skin you wear by itself.
   * The voice and the walk of your own skin come from its line in peds.ide. Put this line into
     coop\skins\peds.ide.
 
@@ -381,16 +377,13 @@ line is not there, add it.
   [voice]
   proximity = 2         do not hear a friend farther than 60 m or in another building
 
-  [discord]
-  enabled = 0           do not show your Discord friends that you are playing
-
   [steam]
   enabled = 0           turn off joining through Steam
 
 
 12. WHEN SOMETHING DOES NOT WORK
 --------------------------------
-F9 does not open the SA:COOP window.
+F9 does not open the SA:Together window.
   Run install.bat. Check that the mod's files lie next to gta_sa.exe.
 
 Your friend sees "The server does not answer".
@@ -423,8 +416,8 @@ Wanted stars do not go away.
   Pay 'n' Spray, a bribe or saving the game.
 
 The game crashed.
-  Write about it at https://github.com/Karimov-Akbar/sa-coop/issues and attach the logs. The
-  launcher collects them: "Help", then "Collect the logs". Without the launcher take
+  Write about it at https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/issues
+  and attach the logs. The launcher collects them: "Help", then "Collect the logs". Without the launcher take
   coop.log, coop.old.log and crash.log from the coop folder.
 
 

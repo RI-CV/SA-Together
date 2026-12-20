@@ -123,6 +123,7 @@ const Pair kTexts[] = {
     // ConnectMenu.cpp: the vehicles
     {"Partners' vehicles", "Vehículos de otros"},
     {"on the map", "en el mapa"},
+    {"invites (from the next start)", "invitaciones (al reiniciar)"},
     {"Any vehicle can be called", "Permitir sacar cualquier vehículo"},
     {"Any vehicle can be called here: the vehicles window, the \"Every vehicle\" tab.", "Aquí puedes sacar cualquier vehículo: ventana de vehículos, pestaña «Todos los vehículos»."},
     {"The host let anyone call any vehicle: the vehicles window, the \"Every vehicle\" tab.", "El host permitió sacar cualquier vehículo: ventana de vehículos, pestaña «Todos los vehículos»."},

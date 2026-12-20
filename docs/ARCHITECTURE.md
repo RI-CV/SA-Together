@@ -1,6 +1,6 @@
 # Arquitectura de SA:Together
 
-Este documento describe cómo está construido SA:Together 1.0 (protocolo 67): los programas que lo forman, cómo se
+Este documento describe cómo está construido SA:Together 2.0 (protocolo 68): los programas que lo forman, cómo se
 comunican, quién decide qué en el mundo compartido y dónde está cada cosa en `src/`. Está pensado para quien va a
 modificar el código. Lo que el mod hace para el jugador está en el [README](../README.md) y en [FORK.md](FORK.md).
 
@@ -35,12 +35,12 @@ coincide con el código, el código manda.
 | Juego | GTA San Andreas 1.0 US (`gta_sa.exe`, se comprueba la firma en `0x82457C`) |
 | Lenguaje | C++ (llvm-mingw, i686) y Python para las herramientas |
 | Plataforma | Windows de 32 bits: cliente, servidor y cargador |
-| Transporte | [ENet](http://enet.bespin.org) sobre UDP, 4 canales |
+| Transporte | [ENet](http://enet.bespin.org) sobre UDP, 4 canales, con los paquetes cifrados por conexión |
 | Hooks | [MinHook](https://github.com/TsudaKageyu/minhook) y redirección de llamadas `call rel32` |
 | Interfaz | Renderizador 2D propio sobre `IDirect3DDevice9`, con fuentes rasterizadas por GDI |
 | Voz | WinMM, 16 kHz mono, IMA ADPCM |
 | Jugadores | 2 a 4 (`proto::kMaxPlayers = 4`) |
-| Puerto por defecto | 7788/UDP (`kDefaultPort`) |
+| Puerto por defecto | 7788, UDP y TCP (`kDefaultPort`) |
 | Versión del protocolo | `kProtocolVersion` en `src/common/config/version/Version.h` |
 
 La idea central: **el juego del host es el dueño de la historia**. Su partida guardada es el mundo de todos, y solo
@@ -53,12 +53,13 @@ los demás.
 
 ## 2. Programas y estructura del código
 
-El repositorio produce tres programas:
+El repositorio produce cuatro programas:
 
 | Programa | Origen | Qué es |
 |---|---|---|
 | `coop.asi` (`coop.dll` al compilar) | `src/client` | El cliente. Lo carga un cargador ASI dentro de `gta_sa.exe` |
 | `coop-server.exe` | `src/server` | El servidor. Lo lanza el juego del host al crear la partida |
+| `sa_together.exe` | `src/launcher` | El lanzador e instalador. No comparte proceso con el juego: lee y escribe `coop.ini` |
 | `vorbisFile.dll` | `src/loader` | Cargador ASI mínimo para un juego sin cargador; reenvía las funciones reales a `vorbisHooked.dll` |
 
 El código sigue Feature-Sliced Design. Cada programa es una aplicación con las capas
@@ -67,10 +68,12 @@ El código sigue Feature-Sliced Design. Cada programa es una aplicación con las
 
 ```
 src/
-├── common/                    código de los tres programas (solo se incluye a sí mismo)
+├── common/                    código de los cuatro programas (solo se incluye a sí mismo)
 │   ├── api/protocol/          Protocol.h: canales, ids de mensaje, Hello y Welcome
 │   ├── api/net/               ENet: MTU, límites de paquetes, envío por canal
-│   ├── api/nat-traversal/     UPnP, STUN, códigos de invitación, canal de señalización
+│   ├── api/net/Kex.h          intercambio de claves de cada conexión
+│   ├── api/nat-traversal/     UPnP, STUN, códigos de invitación, canal de señalización, TCP y ZeroTier
+│   ├── api/lobby/             lista de partidas abiertas y solicitudes para entrar
 │   ├── config/version/        nombre, versión, versión del protocolo, puerto, tamaño del exe
 │   └── lib/                   buffer (Writer/Reader), ini, log, util
 │
@@ -78,6 +81,8 @@ src/
 │   ├── app/entry/             main.cpp: argumentos, server.ini, carpeta de datos
 │   ├── app/server/            Server: conexiones, jugadores, mundo, perfiles, comandos, retransmisión
 │   ├── features/internet/     UPnP, STUN, código de invitación, perforación de NAT
+│   ├── shared/api/tcp-gate/   amigos que entran por TCP
+│   ├── shared/api/zt-gate/    amigos que entran por ZeroTier
 │   └── shared/api/turn-relay/ cliente TURN para amigos detrás de cualquier NAT
 │
 ├── loader/app/entry/          vorbisFile.dll
@@ -114,7 +119,7 @@ SCM, lista de misiones, referencias cruzadas, símbolos) que no forman parte de 
 
 ```
 powershell -ExecutionPolicy Bypass -File tools/get-toolchain.ps1   # descarga llvm-mingw en toolchain/
-python tools/build.py              # coop.dll, coop-server.exe y vorbisFile.dll en build/release/bin
+python tools/build.py              # coop.dll, coop-server.exe, vorbisFile.dll y sa_together.exe en build/release/bin
 python tools/build.py client       # solo el cliente
 python tools/build.py --debug      # -O0
 python tools/build.py dist         # además arma el paquete en dist/
@@ -152,7 +157,7 @@ Los textos se escriben en ruso en el código, como en el SA:COOP original, con s
 
 El juego del host lanza `coop-server.exe` sin ventana (`entities/session/Flow.cpp`) con su apodo, una clave de host
 (`--host-token`) y la partida elegida (`--world`), y luego se conecta a él como un cliente más. Cuando el host cierra
-su juego, el servidor se detiene y desconecta a todos con `kServerStops`; los compañeros no intentan reconectarse.
+su juego, el servidor se detiene y desconecta a todos con `kByeServerStops`; los compañeros no intentan reconectarse.
 
 ### Canales
 
@@ -184,8 +189,14 @@ juntos. La voz sí se reenvía.
    host con `S_INVITE` y la ventana F9 lo muestra. No se escribe en el log, porque los jugadores publican sus logs.
 4. **Perforación de NAT**: el compañero anuncia su dirección en un canal de señalización HTTP compatible con ntfy, y
    el servidor le envía paquetes para abrir el camino.
-5. **Relé TURN** opcional (`turn` en `server.ini`, RFC 8656 parcial): cada amigo recibe un socket local que habla con
+5. **TCP** por el mismo puerto (`tcp-gate`), para cuando las respuestas UDP del host no llegan.
+6. **ZeroTier** integrado (`zt-gate`): si no hay un camino directo, la partida pasa por sus servidores.
+7. **Relé TURN** opcional (`turn` en `server.ini`, RFC 8656 parcial): cada amigo recibe un socket local que habla con
    el puerto del juego, así que ENet lo ve como un par normal.
+
+TCP, ZeroTier y TURN dan a cada amigo un socket local propio hacia el puerto del juego, así que el resto del servidor no
+los distingue. Las invitaciones por Steam (`features/steam-join`) usan la mensajería de Steam del mismo modo. La lista de
+partidas abiertas usa su propio tema en los servidores ntfy (`lobby::kTopic`), distinto del de SA:COOP.
 
 Al crear la partida, el cliente revisa el Firewall de Windows (`shared/lib/firewall`) y pide permiso para permitir
 `coop-server.exe` si hace falta.
@@ -214,16 +225,21 @@ como antes (los comentarios lo indican: *"no new protocol version"*).
 
 ### Handshake
 
-1. El cliente envía `C_HELLO` (`proto::Hello`): versión del protocolo, versión del mod, apodo, contraseña, clave de
+1. Intercambio de claves (`common/api/net/Kex.h`): el primer paquete del cliente es un `C_HELLO` sin cifrar con la versión
+   del protocolo y su clave pública; el servidor responde `S_KEX` con la suya. Si el cliente llegó con un código de
+   invitación, el servidor demuestra además que lo conoce. Desde ahí, cada paquete va cifrado en las dos direcciones.
+2. El cliente envía, ya cifrado, otro `C_HELLO` (`proto::Hello`): versión del protocolo, versión del mod, apodo, contraseña, clave de
    host (solo el juego que lanzó el servidor la conoce) y el tamaño de su `gta_sa.exe`.
-2. El servidor responde `S_REJECT` (versión distinta, contraseña, sala llena, apodo en uso) o `S_WELCOME`
+3. El servidor responde `S_REJECT` (versión distinta, contraseña, sala llena, apodo en uso) o `S_WELCOME`
    (`proto::Welcome`): el id del jugador, el id del host, el mensaje de bienvenida, si hay mundo disponible, los demás
    jugadores y las opciones que eligió el host (fuego amigo, teletransporte, vida compartida, trucos, spawner de
    vehículos). El spawner lo puede cambiar el host durante la partida: `C_VEHICLE_SPAWNER` al servidor, que lo
    guarda para los `S_WELCOME` siguientes y lo reparte a todos con `S_VEHICLE_SPAWNER`. Las versiones anteriores a
    1.1.0 ignoran los dos mensajes.
-3. Un compañero recibe `S_MODS` (los mods del host), luego su perfil (`S_PROFILE`) y después el mundo
+4. Un compañero recibe `S_MODS` (los mods del host), luego su perfil (`S_PROFILE`) y después el mundo
    (`S_WORLD_BEGIN`, `S_WORLD_CHUNK`..., `S_WORLD_END`, con CRC).
+
+`S_MODS` es el mensaje 39 desde la 2.0.0; en la 1.x era el 37, que la 0.3.6 usa para `S_KEX`.
 
 Tres contraseñas incorrectas seguidas desde la misma dirección la bloquean un minuto.
 
@@ -516,9 +532,11 @@ que los drivers no crashean al cargarse; si crashean, se pierde ese proceso y no
 | Sección | Claves principales |
 |---|---|
 | `[player]` | `name` (el apodo), `language`, `skin` (un número de modelo, `nombre.dff` de una skin propia o `story:nombre` de un personaje de la historia), `favourite_skins` |
-| `[connect]` | `auto_connect`, `mode`, `host`, `port`, `password`, `load_slot`, `mod_check`, `friendly_fire`, `partner_teleport`, `shared_life`, `partner_cheats`, `vehicle_spawner` |
+| `[connect]` | `auto_connect`, `mode`, `host`, `port`, `password`, `load_slot`, `mod_check`, `friendly_fire`, `partner_teleport`, `shared_life`, `partner_cheats`, `vehicle_spawner`, `reconnect`; `last_*`: la última partida, para volver a ella |
+| `[lobby]` | `public`: aparecer en la lista de partidas abiertas |
+| `[steam]` | `enabled`, `overlay` |
 | `[game]` | `windowed`, `borderless`, `window_title`, `run_in_background`, `no_pause_menu`, `skip_intro`, `gps`, `partner_blip`, `name_tags`, `voice` (`skin`: la voz de la skin, `cj`: la de CJ, o una voz del juego de `Players::Voices`, como `VOICE_GNG_SWEET`; donde esa voz no tiene frase, habla CJ) |
-| `[voice]` | `enabled`, `push_to_talk_key`, `always_on`, `toggle`, `volume`, `mic_gain`, `proximity` |
+| `[voice]` | `enabled`, `push_to_talk_key`, `always_on`, `toggle`, `volume`, `mic_gain`, `proximity`, `volumes` y `muted` (por apodo; reemplazan a `players` de la 1.x) |
 | `[keys]` | `chat`, `enter_as_passenger`, `player_list`, `skins`, `vehicles`, `emote_wheel`, `anims` (códigos de tecla de Windows; 5 y 6 son los botones laterales del ratón, atrás y adelante) |
 | `[debug]` | `overlay`, `verbose_log`, `clean_screen` |
 
@@ -552,7 +570,7 @@ Si la carpeta del juego no admite escritura (por ejemplo, bajo `Program Files`),
 - **`crash.log`**: excepción, módulo y desplazamiento, registros y pila probable. También se registran, con límite,
   las violaciones de acceso de primera oportunidad, porque algunos mods las tragan y el crash real llega después.
   `ReclaimCrashFilter` vuelve a poner el filtro propio encima cuando otro plugin lo reemplaza.
-- **Detector de bloqueos**: si el hilo principal pasa 15 s sin latido, su pila se escribe en `crash.log`.
+- **Detector de bloqueos**: si el hilo principal pasa 8 s sin latido, su pila se escribe en `crash.log`.
 - **Cuadros largos**: los de más de 500 ms se registran con el módulo que más tardó.
 - **Estadísticas de red**: `NetClient` cuenta bytes enviados y recibidos y el RTT; el servidor envía los pings
   (`S_PINGS`) y registra el tráfico cada 30 s.

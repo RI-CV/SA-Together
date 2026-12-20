@@ -213,13 +213,14 @@ bool TxdRoom() {
 // (CCollisionPlugin::ms_currentModel), none here: a car's file crashed the stand writing to address 0x14 (10.11). A
 // person's file has none. Empty: the first clump is fine to read.
 
-// A "locked" model: the size of its clump's first chunk, always 12 bytes, has a wrong high byte (0x0100000C), against
-// editors. The game's streaming takes such a file. Put right in the bytes read, the rest is checked as any file's.
+// A "locked" model: the size of its clump's struct is wrong (0x0100000C), against editors. The game reads its 12 bytes
+// whatever the size says (RpClumpStreamRead, 0x74B493). Put right in the bytes read, once for all who walk them after
+// (ChunkTrouble, MendWeights).
 void UnlockClump(std::vector<uint8_t>& b) {
     uint32_t h[6];  // the clump's header, then its struct's
     if (b.size() < sizeof h + 12) return;
     memcpy(h, b.data(), sizeof h);
-    if (h[0] != 0x10 || h[3] != 1 || h[4] == 12 || (h[4] & 0xFFFFFF) != 12) return;
+    if (h[0] != 0x10 || h[3] != 1 || h[4] == 12) return;
     uint32_t next = 0, size = 12;
     memcpy(&next, b.data() + sizeof h + 12, 4);
     if (next == 0x0E) memcpy(b.data() + 16, &size, 4);  // rwID_FRAMELIST follows those 12 bytes
@@ -245,9 +246,6 @@ std::string ChunkTrouble(const std::vector<uint8_t>& b) {
     bool whole = walk(0, b.size(), [&](uint32_t type, size_t from, size_t to) {
         if (type != 0x10) return true;  // rwID_CLUMP: the first is read
         trouble.clear();
-        // its own struct is read as its 12 bytes whatever its size says (RpClumpStreamRead, 0x74B493): a skin of 14.12
-        // with 0x0100000C there, which the game reads well, was "broken" here
-        if (to - from >= 24 && at32(from) == 1) from += 24;  // rwID_STRUCT
         bool inside = walk(from, to, [&](uint32_t t, size_t f, size_t e) {
             bool ok = t != 3 || walk(f, e, [&](uint32_t et, size_t, size_t) {  // rwID_EXTENSION
                 if (et == 0x253F2FA) trouble = "collision";              // rwID_COLLISIONPLUGIN

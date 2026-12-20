@@ -163,7 +163,7 @@ void Server::OnConnect(ENetPeer* peer) {
     char ipText[64];
     enet_address_get_host_ip(&peer->address, ipText, sizeof(ipText));
     std::string ip = nat::IpForLog(ipText);  // the log is what players post: a public address without its last numbers
-    if (nat::Endpoint from; m_internet.TcpFriend(peer->address.host, peer->address.port, from)) ip = nat::IpForLog(from.ip) + " по TCP";
+    if (nat::Endpoint from; m_internet.TcpFriend(peer->address.host, peer->address.port, from)) ip = nat::IpForLog(from.ip) + " over TCP";
     else if (uint64_t node; m_internet.ZtFriend(peer->address.host, peer->address.port, node)) ip = "ZeroTier " + nat::ZtForLog(node);
     // three wrong passwords from this address a moment ago (HandleHello): it waits, and takes no slot meanwhile
     if (auto it = m_guesses.find(peer->address.host); it != m_guesses.end() && NowMs() < it->second.untilMs) {

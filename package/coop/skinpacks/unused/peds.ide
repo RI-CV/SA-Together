@@ -1,4 +1,4 @@
-# SA:COOP reads this file for the skins of this folder: a line of the game's peds.ide each, by the skin's name
+# SA:Together reads this file for the skins of this folder: a line of the game's peds.ide each, by the skin's name
 # (the second word). Of it the ped type (its sex), the walk set and the voices are used for a player wearing it.
 42, WMYTX2, WMYTX2, CIVMALE, STAT_TOUGH_GUY, man, 1983, 1, null, 2, 1, PED_TYPE_GEN, VOICE_GEN_WMYTX2, VOICE_GEN_WMYTX2
 65, WMYTX1, WMYTX1, CIVMALE, STAT_TOUGH_GUY, man, 1983, 1, null, 2, 1, PED_TYPE_GEN, VOICE_GEN_WMYTX1, VOICE_GEN_WMYTX1
