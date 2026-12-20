@@ -123,11 +123,20 @@ private:
         if (!m_message.empty()) g.Text(style::kBody, 90, ui.H - 208, widgets::Fit(ui, style::kBody, m_message, ui.W - 130), m_colour);
         float x = 30;
         const float y = ui.H - 180;
-        if (widgets::Next(ui, TR(L"Добавить", L"Add"), x, y)) Add(shell::PickFiles(TR(L"Картинки (.png, .jpg, .bmp)", L"Pictures (.png, .jpg, .bmp)"), L"*.png;*.jpg;*.jpeg;*.bmp"));
+        bool picked = false;
+        if (widgets::Next(ui, TR(L"Добавить", L"Add"), x, y)) picked = true;
+        const float second = x;
+        if (picked) Add(shell::PickFiles(TR(L"Картинки (.png, .jpg, .bmp)", L"Pictures (.png, .jpg, .bmp)"), L"*.png;*.jpg;*.jpeg;*.bmp"));
         if (widgets::Next(ui, TR(L"Удалить", L"Delete"), x, y, count > 0)) Delete(of[m_shown]);
         if (widgets::Next(ui, TR(L"Открыть папку", L"Open the folder"), x, y)) {
             art::Refresh();  // makes the folder
             shell::Open(art::Folder(m_kind));
+            return ui.Again();
+        }
+        if (ui.Item(TR(L"Скачать картинки игры", L"Get the original art"), second, ui.H - 110)) {
+            const int had = Count();
+            Originals();
+            ui.SetFocus(ui.Focus() + Count() - had);  // the cursor stays on this item under the longer list
             return ui.Again();
         }
         if (ui.Item(TR(L"Назад", L"Back"), 30, ui.H - 110)) ui.Back();
@@ -158,7 +167,7 @@ private:
         m_message.clear();
         if (r.count) {
             m_message = TR(L"Добавлено картинок: ", L"Pictures added: ") + std::to_wstring(r.count) + L".";
-            m_shown = (int)std::count_if(art::All().begin(), art::All().end(), [this](const art::Item& i) { return i.kind == m_kind; }) - 1;
+            m_shown = Count() - 1;
             if (art::Current() == art::Mode::Game) {  // else nothing would change in the menu
                 art::SetMode(art::Mode::Mixed);
                 m_message += TR(L" Теперь в меню они вместе с картинками игры.", L" The menu now shows them along with the game's.");
@@ -175,6 +184,21 @@ private:
         list(r.damaged, TR(L"Не читаются: ", L"Cannot be read: "));
         list(r.tooBig, TR(L"Слишком большие: ", L"Too big: "));
         if (r.error) m_message = Failed(), m_colour = colour::kError;
+    }
+
+    int Count() const {
+        return (int)std::count_if(art::All().begin(), art::All().end(), [this](const art::Item& i) { return i.kind == m_kind; });
+    }
+
+    void Originals() {
+        const art::Originals r = art::SaveOriginals();
+        m_colour = colour::kSelected;
+        if (r.error) m_message = Failed(), m_colour = colour::kError;
+        else if (r.full) m_message = TR(L"Не всё поместилось: в папках может быть до 60 картинок.", L"Not all of it fits: the folders hold up to 60 pictures."), m_colour = colour::kError;
+        else if (!r.written) m_message = TR(L"Все картинки игры уже лежат в папках.", L"All of the original art is in the folders already.");
+        else
+            m_message = TR(L"Картинок скопировано: ", L"Original pictures copied: ") + std::to_wstring(r.written) +
+                        TR(L". Они скрыты, чтобы не повторять картинки игры.", L". They are hidden so as not to repeat the game's.");
     }
 
     void Delete(int index) {

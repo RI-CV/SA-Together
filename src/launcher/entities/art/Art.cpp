@@ -8,6 +8,7 @@
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
 #include "shared/lib/paths/Paths.h"
+#include "shared/lib/res/Resources.h"
 #include "shared/lib/shell/Shell.h"
 
 namespace coop::launcher::art {
@@ -232,6 +233,45 @@ Added Add(const std::vector<std::wstring>& files, Kind kind) {
         ++out.count;
     }
     if (out.count) Save();
+    return out;
+}
+
+Originals SaveOriginals() {
+    static constexpr struct {
+        const wchar_t *resource, *file;
+        Kind kind;
+    } kOfGame[] = {
+        {L"PIC_SCREEN01", L"screen01.png", Kind::Hero}, {L"PIC_SCREEN02", L"screen02.png", Kind::Hero}, {L"PIC_SCREEN04", L"screen04.png", Kind::Hero},
+        {L"PIC_SCREEN07", L"screen07.png", Kind::Hero}, {L"PIC_SCREEN09", L"screen09.png", Kind::Hero}, {L"PIC_SCREEN11", L"screen11.png", Kind::Hero},
+        {L"PIC_SCREEN14", L"screen14.png", Kind::Hero}, {L"PIC_SCREEN15", L"screen15.png", Kind::Hero}, {L"PIC_BACK2", L"back2.jpg", Kind::Back},
+        {L"PIC_BACK3", L"back3.jpg", Kind::Back},       {L"PIC_BACK4", L"back4.jpg", Kind::Back},       {L"PIC_BACK5", L"back5.jpg", Kind::Back},
+        {L"PIC_BACK6", L"back6.jpg", Kind::Back},       {L"PIC_BACK7", L"back7.jpg", Kind::Back},       {L"PIC_BACK8", L"back8.jpg", Kind::Back},
+        {L"PIC_GROVE", L"grove.jpg", Kind::Viewer},
+    };
+    Originals out;
+    Refresh();  // makes the folders
+    for (const auto& p : kOfGame) {
+        const std::wstring path = Folder(p.kind) + p.file;
+        if (FileExists(path)) {
+            ++out.kept;
+            continue;
+        }
+        if (g_items.size() >= kMost) {
+            out.full = true;
+            break;
+        }
+        const auto data = res::Bytes(p.resource);
+        if (data.empty() || !WriteFileBytes(path, data.data(), data.size(), false)) {
+            out.error = true;
+            break;
+        }
+        Item item;
+        item.file = p.file, item.kind = p.kind, item.hidden = true;
+        Reset(item);
+        g_items.push_back(std::move(item));
+        ++out.written;
+    }
+    if (out.written) Save();
     return out;
 }
 

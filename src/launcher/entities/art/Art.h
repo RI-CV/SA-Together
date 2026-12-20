@@ -50,6 +50,13 @@ struct Added {
     bool error = false;  // the copy could not be written
 };
 Added Add(const std::vector<std::wstring>& files, Kind kind);
+// Copies of the game's own pictures, each in the folder of its kind, for the player to change or take as a pattern. They
+// come hidden: the menu has them already. A file of that name there is left as it is.
+struct Originals {
+    int written = 0, kept = 0;
+    bool full = false, error = false;  // the folders would hold more than kMost; a file could not be written
+};
+Originals SaveOriginals();
 bool Remove(int index);  // the copy goes to the recycle bin
 
 // What the menu shows: own pictures not hidden and readable, as the mode says
