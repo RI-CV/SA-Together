@@ -1081,7 +1081,6 @@ const Pair kTexts[] = {
     {"Friendly fire", "Fuego amigo"},
     {"Shared life", "Vida compartida"},
     {"No /tp, /tphere and /goto for partners", "Sin /tp, /tphere ni /goto para los compañeros"},
-    {"No cheat codes for partners", "Compañeros sin trucos"},
     {"My mods are required", "Exigir mis mods"},
     {"Connect", "Conectar"},
     {"Start the server", "Iniciar servidor"},
@@ -1138,22 +1137,8 @@ const Pair kTexts[] = {
     {"Stop the pack", "Parar el pack"},
     {"Host's pack: %d (%d MB)", "Pack del host: %d (%d MB)"},
     // Session.cpp
-    {"The host ended the game.", "El host terminó la partida."},
     {"Could not start the network.", "No se pudo iniciar la red."},
     {"player %d", "jugador %d"},
-    {"Could not connect: ntfy.sh, through which the invite code opens the way to the host, cannot be reached. It may be "
-     "blocked in your network. Try a VPN, or ask the host to open the port on the router (UPnP or port forwarding).",
-     "No se pudo conectar: no hay acceso a ntfy.sh, que es por donde el código de invitación abre el camino hasta el "
-     "host. Puede que tu red lo bloquee. Prueba con una VPN, o pide al host que abra el puerto en su router (UPnP o "
-     "redirección de puertos)."},
-    {"The server does not answer. The invite code worked, but the way to the host did not open: usually a router or "
-     "mobile internet on one side is in the way. Radmin VPN or ZeroTier on both sides (then join by their address) or a "
-     "port forwarded on the host's router (UDP, 7788 by default) will help. The host's firewall and antivirus are worth a "
-     "check too.",
-     "El servidor no responde. El código de invitación funcionó, pero no se abrió el camino hasta el host: suele "
-     "impedirlo un router o el internet móvil de uno de los dos. Ayuda usar Radmin VPN o ZeroTier en ambos lados (y "
-     "conectarse con su dirección) o redirigir un puerto en el router del host (UDP, 7788 por defecto). Revisen también "
-     "el firewall y el antivirus del host."},
     {"The server does not answer. Most often the host's firewall or antivirus keeps you out: let the host create the game "
      "again and confirm the Windows prompt. Also check the address and the port.",
      "El servidor no responde. Lo más común es que el firewall o el antivirus del host no te deje entrar: que el host "
@@ -1165,7 +1150,6 @@ const Pair kTexts[] = {
      "El fuego amigo está activado: pueden herirse y matarse entre ustedes."},
     {"Shared life is on: if a partner dies, the host's mission fails.",
      "La vida compartida está activada: si un compañero muere, la misión del host falla."},
-    {"The host turned cheat codes off for partners.", "El host desactivó los trucos para los compañeros."},
     {"Could not join: %s.", "No se pudo entrar: %s."},
     {"You were kicked from the server.", "Te expulsaron del servidor."},
     {"You were kicked from the server: %s.", "Te expulsaron del servidor: %s."},
@@ -1196,6 +1180,149 @@ const Pair kTexts[] = {
     {"SHARED WIN", "VICTORIA COMPARTIDA"},
     {"Contest · %s", "Competencia · %s"},
     {"Contest", "Competencia"},
+    // the texts that came with 0.3.6
+    {"Windows Firewall has \"Block all incoming connections\" on. Friends cannot connect while it is set.",
+     "El firewall de Windows tiene activado «Bloquear todas las conexiones entrantes». Mientras siga así, tus "
+     "amigos no podrán conectarse."},
+    {"zapret runs on this PC. If a friend cannot connect, turn zapret off while you play.",
+     "En este PC está activo zapret. Si un amigo no puede conectarse, apágalo mientras juegan."},
+    {"The host's world cannot load: it does not fit your game. You both need the same game version and the same "
+     "mods that change its limits.",
+     "El mundo del host no se puede cargar porque no cabe en tu juego. Los dos necesitan la misma versión del "
+     "juego y los mismos mods que cambian sus límites."},
+    {"You hold on to the vehicle. The enter key lets go. The camera change key changes the view.",
+     "Vas sujeto al vehículo. Con la tecla de subir y bajar te sueltas, y con la de cambiar cámara cambias la "
+     "vista."},
+    {"In the main menu", "En el menú principal"},
+    {"Free roam", "Juego libre"},
+    {"Indoors", "En un interior"},
+    {"A passenger", "De pasajero"},
+    {"Riding a motorbike", "En moto"},
+    {"Riding a bicycle", "En bicicleta"},
+    {"Flying a helicopter", "Pilotando un helicóptero"},
+    {"Flying a plane", "Pilotando un avión"},
+    {"On a boat", "En barco"},
+    {"Driving a train", "Conduciendo un tren"},
+    {" in Los Santos", " en Los Santos"},
+    {" in San Fierro", " en San Fierro"},
+    {" in Las Venturas", " en Las Venturas"},
+    {" in the countryside", " en el campo"},
+    {"Mission: %s", "Misión: %s"},
+    {"On a mission", "En una misión"},
+    {"Playing alone", "Jugando solo"},
+    {"Hosting, %d of %d players", "Host, %d de %d jugadores"},
+    {"In %s's game, %d players", "En la partida de %s, %d jugadores"},
+    {"Last mission passed: %s", "Última misión superada: %s"},
+    {"let in", "aceptar"},
+    {"refuse", "rechazar"},
+    {"%s asks to join the game", "%s quiere entrar a la partida"},
+    {"%s got the code and joins now.", "%s recibió el código y está entrando."},
+    {"Could not join by the Steam invite. The friend may have closed the game or made it anew. Ask for a new "
+     "invite.",
+     "No se pudo entrar con la invitación de Steam. Puede que tu amigo haya cerrado la partida o la haya creado "
+     "de nuevo. Pídele otra invitación."},
+    {"The friend plays another version of the mod. You both need the same one.",
+     "Tu amigo juega con otra versión del mod. Los dos necesitan la misma."},
+    {"You are in a game already. Leave it (/disconnect) and accept the invite again.",
+     "Ya estás en una partida. Sal de ella (/disconnect) y vuelve a aceptar la invitación."},
+    {"Steam: joining %s's game...", "Steam: entrando a la partida de %s..."},
+    {"The game closed at its last start together with Steam's overlay. The mod now starts Steam without the "
+     "overlay. Invite friends from Steam's friends window.",
+     "La última vez, el juego se cerró al abrirse con la interfaz de Steam. Ahora el mod inicia Steam sin ella. "
+     "Invita a tus amigos desde la lista de amigos de Steam."},
+    {"The Steam overlay does not open here. Open your friends in Steam, right-click the friend and choose «Invite "
+     "to game».",
+     "La interfaz de Steam no se abre aquí. Abre la lista de amigos de Steam, haz clic derecho en tu amigo y "
+     "elige «Invitar a la partida»."},
+    {"You are on the train next to the host. Hold the fire key and let go to throw a box to Ryder. The enter key "
+     "takes you off.",
+     "Estás en el tren, junto al host. Mantén la tecla de disparo y suéltala para lanzarle una caja a Ryder. Con "
+     "la tecla de subir y bajar te bajas."},
+    {"%s wants to give you a weapon from a mod (number %d), but your game does not have it. The weapon went back.",
+     "%s quiere darte un arma de un mod (número %d), pero tu juego no la tiene. El arma volvió a su dueño."},
+    {"Weapon from a mod (number %d)", "Arma de un mod (número %d)"},
+    {"This link does not work. Ask the host for a new one.", "Este enlace no funciona. Pide al host uno nuevo."},
+    {"You are in a network game already. Disconnect and open the link again.",
+     "Ya estás en una partida en línea. Desconéctate y vuelve a abrir el enlace."},
+    {"Invite through Steam", "Invitar por Steam"},
+    {"Let in", "Aceptar"},
+    {"Join by a link", "Entrar con un enlace"},
+    {"The request is sent. Waiting for the host.", "Solicitud enviada. Esperando al host."},
+    {"The host did not let you in.", "El host no te dejó entrar."},
+    {"The host did not answer. Try again. If that does not help, ask for the code.",
+     "El host no respondió. Inténtalo otra vez. Si no funciona, pídele el código."},
+    {"Try again", "Reintentar"},
+    {"Open games", "Partidas abiertas"},
+    {"Refresh", "Actualizar"},
+    {"Host", "Host"},
+    {"Mission", "Misión"},
+    {"Language", "Idioma"},
+    {"Loading the list...", "Cargando la lista..."},
+    {"The list did not load. No connection to its server.", "No se cargó la lista. No hay conexión con su servidor."},
+    {"No open games yet.", "Todavía no hay partidas abiertas."},
+    {"Mod version ", "Mod versión "},
+    {"%d of %d", "%d de %d"},
+    {"This game is full.", "Esta partida está llena."},
+    {"The request is sent. Waiting for the host %s.", "Solicitud enviada. Esperando al host %s."},
+    {"%s did not let you in.", "%s no te dejó entrar."},
+    {"%s did not answer. Maybe the host is in a mission.", "%s no respondió. Puede que esté en una misión."},
+    {"Back to the last game", "Volver a la última partida"},
+    {"Back to %s", "Volver con %s"},
+    {"In the games list", "En la lista de partidas"},
+    {"No cheat codes for anyone", "Sin trucos para nadie"},
+    {"the server did not answer the secure handshake", "el servidor no respondió al establecer la conexión segura"},
+    {"the server did not prove the invite code. The code is old (the host made the game anew) or the server is "
+     "not the host's",
+     "el servidor no confirmó el código de invitación. El código es viejo (el host creó la partida de nuevo) o el "
+     "servidor no es el del host"},
+    {"Could not connect: none of the ntfy servers through which the invite code opens the way to the host can be "
+     "reached. They may be blocked in your network. Try Steam: both of you start it, and the host presses «Invite "
+     "through Steam» in F9. Or let the host open the port on the router (UPnP or port forwarding).",
+     "No se pudo conectar: no hay acceso a ninguno de los servidores ntfy, que es por donde el código de "
+     "invitación abre el camino hasta el host. Puede que tu red los bloquee. Prueben con Steam: ábranlo los dos, "
+     "y que el host pulse «Invitar por Steam» en F9. Otra opción es que el host abra el puerto en el router (UPnP "
+     "o redirección de puertos)."},
+    {"The host did not answer through Steam. Its game must be open and the host online in Steam. Ask for the "
+     "invite again, or join by the code in the host's F9 window.",
+     "El host no respondió por Steam. Debe tener el juego abierto y estar en línea en Steam. Pídele otra "
+     "invitación o entra con el código que aparece en su ventana F9."},
+    {"The server does not answer. The host gets your packets, but its packets do not reach you, by UDP, by TCP or "
+     "through ZeroTier's servers. The network between you keeps them out: a provider or a VPN on a router. "
+     "Forwarding a port will not help here. Try Steam: both of you start it, and the host presses «Invite through "
+     "Steam» in F9.",
+     "El servidor no responde. Al host le llegan tus paquetes, pero los suyos no te llegan a ti, ni por UDP, ni "
+     "por TCP, ni por los servidores de ZeroTier. Los bloquea la red que hay entre ustedes: un proveedor o una "
+     "VPN en el router. Redirigir un puerto no servirá. Prueben con Steam: ábranlo los dos, y que el host pulse "
+     "«Invitar por Steam» en F9."},
+    {"The server does not answer. The code worked, but the way to the host opened neither directly nor through "
+     "ZeroTier's servers. Try Steam: both of you start it, and the host presses «Invite through Steam» in F9. A "
+     "port forwarded on the host's router (UDP and TCP, 7788 by default) helps too. The host's firewall, "
+     "antivirus and zapret are worth a check.",
+     "El servidor no responde. El código funcionó, pero no se abrió el camino hasta el host, ni directo ni por "
+     "los servidores de ZeroTier. Prueben con Steam: ábranlo los dos, y que el host pulse «Invitar por Steam» en "
+     "F9. También ayuda redirigir un puerto en el router del host (UDP y TCP, 7788 por defecto). Conviene revisar "
+     "además el firewall, el antivirus y zapret en el PC del host."},
+    {"The server does not answer. The host gets your packets, but its packets do not reach you, by UDP or TCP. "
+     "The network between you keeps them out: a provider or a VPN on a router. Forwarding a port will not help "
+     "here. Try Steam: both of you start it, and the host presses «Invite through Steam» in F9. Radmin VPN or "
+     "ZeroTier on both sides helps too.",
+     "El servidor no responde. Al host le llegan tus paquetes, pero los suyos no te llegan a ti, ni por UDP ni "
+     "por TCP. Los bloquea la red que hay entre ustedes: un proveedor o una VPN en el router. Redirigir un puerto "
+     "no servirá. Prueben con Steam: ábranlo los dos, y que el host pulse «Invitar por Steam» en F9. También "
+     "ayuda usar Radmin VPN o ZeroTier en los dos PC."},
+    {"The server does not answer. The code worked, but the way to the host did not open. Try Steam: both of you "
+     "start it, and the host presses «Invite through Steam» in F9. Radmin VPN or ZeroTier on both sides, or a "
+     "port forwarded on the host's router (UDP and TCP, 7788 by default), helps too. The host's firewall, "
+     "antivirus and zapret are worth a check.",
+     "El servidor no responde. El código funcionó, pero no se abrió el camino hasta el host. Prueben con Steam: "
+     "ábranlo los dos, y que el host pulse «Invitar por Steam» en F9. También ayuda usar Radmin VPN o ZeroTier en "
+     "los dos PC, o redirigir un puerto en el router del host (UDP y TCP, 7788 por defecto). Conviene revisar "
+     "además el firewall, el antivirus y zapret en el PC del host."},
+    {" zapret runs on your PC too: turn it off while you play and try again.",
+     " En tu PC también está activo zapret: apágalo mientras juegas e inténtalo otra vez."},
+    {"The host closed the game.", "El host cerró la partida."},
+    {"Cheat codes are off for everyone, you too.", "Los trucos están desactivados para todos, también para ti."},
+    {"The host turned cheat codes off.", "El host desactivó los trucos."},
 };
 
 // src/server's. Where two fit a text, the first is taken
