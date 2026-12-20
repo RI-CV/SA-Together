@@ -1,4 +1,5 @@
 #include "app/router/Router.h"
+#include "pages/art/ArtPage.h"
 #include "pages/folders/FoldersPage.h"
 #include "pages/help/HelpPage.h"
 #include "pages/host/HostPage.h"
@@ -29,6 +30,8 @@ std::unique_ptr<ui::Page> MakePage(ui::PageId id) {
     case ui::PageId::Folders: return pages::MakeFolders();
     case ui::PageId::Skins: return pages::MakeSkins();
     case ui::PageId::Mods: return pages::MakeMods();
+    case ui::PageId::Art: return pages::MakeArt();
+    case ui::PageId::ArtImage: return pages::MakeArtImage();
     case ui::PageId::Main:
     default: return pages::MakeMain();
     }

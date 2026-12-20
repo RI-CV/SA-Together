@@ -10,7 +10,7 @@
 
 namespace coop::launcher::ui {
 
-enum class PageId { Main, Start, Host, Saves, Join, Settings, Updates, Help, Install, Network, Folders, Skins, Mods };
+enum class PageId { Main, Start, Host, Saves, Join, Settings, Updates, Help, Install, Network, Folders, Skins, Mods, Art, ArtImage };
 
 enum class Sound { Highlight, Select, Back, Error, Mission, Noise, Start };
 void Play(Sound sound);
@@ -82,7 +82,7 @@ public:
     // anything clickable that is not on the keyboard's way (a picture, a row of a list drawn by the page)
     bool Area(const Rect& r, bool focusable = true);
     // a part of the canvas the mouse drags (a model is turned): the way since the last pass, while the button is held
-    float Drag(const Rect& r);
+    float Drag(const Rect& r, float* down = nullptr);  // down: the way down, the return is the way right
     bool DragAt(float x, float y) const { return m_drag.Has(x, y); }
     bool Dragging() const { return m_dragging; }
     void StopDrag() { m_dragging = false; }
@@ -134,7 +134,7 @@ private:
     Rect m_min, m_close, m_within, m_drag;
     bool m_muted = false, m_dragging = false;
     int m_under = 0, m_setFocus = -1;
-    float m_dragX = 0;
+    float m_dragX = 0, m_dragY = 0;
     PageId m_go = PageId::Main;
     bool m_goSet = false, m_back = false, m_again = false, m_open = false;
     Window m_request = Window::None;

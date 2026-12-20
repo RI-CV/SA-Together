@@ -3,6 +3,7 @@
 #include "common/api/lobby/Lobby.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
+#include "entities/art/Art.h"
 #include "entities/game/Game.h"
 #include "entities/release/Releases.h"
 #include "entities/settings/Settings.h"
@@ -13,6 +14,7 @@ namespace coop::launcher::boot {
 
 void Start() {
     settings::Load();
+    art::Load();
     if (!settings::Current()) {
         std::vector<std::wstring> found = game::Find();
         for (auto& dir : found) LOGI("Game found: %s", WideToUtf8(dir).c_str());

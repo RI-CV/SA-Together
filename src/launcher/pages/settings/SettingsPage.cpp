@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "common/lib/util/Util.h"
+#include "entities/art/Art.h"
 #include "entities/coop-config/CoopConfig.h"
 #include "entities/game/Game.h"
 #include "entities/settings/Settings.h"
@@ -229,6 +230,7 @@ private:
             row(TR(L"Вход через Steam", L"Joining through Steam"), OnOff(coopcfg::GetBool("steam", "enabled", true)));
             row(TR(L"Звуки меню", L"Menu sounds"), OnOff(s.sounds));
             out.push_back({TR(L"Громкость", L"Volume"), L"", Kind::Bars, s.volume});
+            row(TR(L"Картинки меню", L"Menu pictures"), widgets::ArtMode());
             break;
         }
         default: break;
@@ -310,6 +312,9 @@ private:
                 s.sounds = !s.sounds;
                 ui::SetSoundOn(s.sounds);
                 break;
+            case 7:
+                if (c == 2) return ui.Go(ui::PageId::Art);
+                return art::SetMode((art::Mode)(((int)art::Current() + step + 3) % 3));
             }
             settings::Save();
             break;
@@ -360,6 +365,7 @@ private:
         else if (m_section == Section::Keys) text = TR(L"F9 открывает окно SA:Together, а U открывает анимации. Эти две клавиши не меняются.", L"F9 opens the SA:Together window and U the animations. These two keys stay as they are.");
         else if (m_section == Section::Launcher && focus == 4) text = TR(L"Хост зовёт друга приглашением Steam, и его игра входит сама. Steam при этом показывает в профиле игру «Spacewar».", L"The host invites a friend from Steam, and the friend's game joins by itself. Steam shows the game «Spacewar» in the profile meanwhile.");
         else if (m_section == Section::Launcher && focus == 2) text = TR(L"«Сам»: новая версия ставится при запуске лаунчера, если игра закрыта. «Спрашивать»: только по кнопке «Обновить».", L"«By itself»: a new version goes in when the launcher starts and the game is closed. «Ask»: only by the «Update» button.");
+        else if (m_section == Section::Launcher && focus == 7) text = TR(L"Картинки меню: из игры, ваши или вперемешку. Enter открывает ваши.", L"The menu's pictures: the game's, your own or both. Return opens yours.");
         else if (m_section != Section::Launcher) text = TR(L"Изменения заработают при следующем запуске игры.", L"Changes work from the next start of the game.");
         if (!text) return;
         std::wstring title = focus < (int)lines.size() ? lines[focus].label : lines[0].label;

@@ -9,7 +9,7 @@ namespace coop::launcher::widgets {
 
 using namespace gfx;
 
-void Scroll::Begin(ui::Ui& ui, const ui::Rect& box, int count, float row, bool wheel) {
+void Scroll::Begin(ui::Ui& ui, const ui::Rect& box, int count, float row, bool wheel, int before) {
     m_box = box, m_row = row;
     m_most = std::max(0.0f, (float)count * row - box.h);
     const ui::Input& in = ui.In();
@@ -18,8 +18,8 @@ void Scroll::Begin(ui::Ui& ui, const ui::Rect& box, int count, float row, bool w
     if (in.key == VK_PRIOR) to -= box.h - row;
     if (in.key == VK_HOME) to = 0;
     if (in.key == VK_END) to = m_most;
-    int focus = ui.Focus();
-    if (focus != m_focus && !in.moved && focus < count) {
+    int focus = ui.Focus() - before;
+    if (focus != m_focus && !in.moved && focus >= 0 && focus < count) {
         float y = (float)focus * row, margin = std::min(row, (box.h - row) / 2);  // clear of the fades
         to = std::clamp(to, y + row + margin - box.h, y - margin);
     }

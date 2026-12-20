@@ -6,6 +6,7 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 #include "app/router/Router.h"
 #include "app/window/Window.h"
@@ -14,6 +15,7 @@
 #include "common/lib/util/Util.h"
 #include "app/boot/Boot.h"
 #include "pages/main/MainPage.h"
+#include "entities/art/Art.h"
 #include "entities/settings/Settings.h"
 #include "features/invite-link/InviteLink.h"
 #include "features/update/Update.h"
@@ -33,6 +35,7 @@ const std::map<std::wstring, ui::PageId> kPages = {
     {L"updates", ui::PageId::Updates}, {L"help", ui::PageId::Help},       {L"install", ui::PageId::Install},
     {L"network", ui::PageId::Network}, {L"folders", ui::PageId::Folders},
     {L"skins", ui::PageId::Skins},     {L"mods", ui::PageId::Mods},
+    {L"art", ui::PageId::Art},         {L"art-image", ui::PageId::ArtImage},
 };
 
 // Tests: sa_together.exe --shot <page> <out.png> [--size W H] [--wait ms] [--lang es|en|ru] [--hero N] [--link L] draws a page into a PNG
@@ -46,6 +49,13 @@ int Shot(int argc, wchar_t** argv) {
     for (int i = 1; i + 1 < argc; ++i) {
         if (wcscmp(argv[i], L"--hero") == 0) pages::FixHeroes(_wtoi(argv[i + 1]));
         if (wcscmp(argv[i], L"--link") == 0) invitelink::Keep(WideToUtf8(argv[i + 1]));
+    }
+    std::vector<std::wstring> pictures;  // --art <file>: added to the menu's pictures as the page's file chooser does
+    for (int i = 1; i + 1 < argc; ++i)
+        if (wcscmp(argv[i], L"--art") == 0) pictures.push_back(argv[i + 1]);
+    if (!pictures.empty()) {
+        art::Added r = art::Add(pictures);
+        LOGI("Art: %d added, %u damaged, %u too big, error %d", r.count, (unsigned)r.damaged.size(), (unsigned)r.tooBig.size(), r.error);
     }
     app::Router router;
     router.Open(kPages.at(argv[2]));  // first: what the page starts (a check, the list of games) runs during the wait

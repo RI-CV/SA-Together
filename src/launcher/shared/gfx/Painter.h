@@ -54,9 +54,17 @@ enum class Align { Left, Center, Right };
 
 // ScreenNN: a character cut out of the game's loading screen NN (the main screen's right side)
 enum class Pic {
-    Logo, Cross, Back2, Back3, Back4, Back5, Back6, Back7, Back8,
+    Logo, Cross, Back2, Back3, Back4, Back5, Back6, Back7, Back8, Grove,
     Screen01, Screen02, Screen04, Screen07, Screen09, Screen11, Screen14, Screen15, Count
 };
+
+// How a picture read from a file fills its box: nearer than it takes to cover it, the part shown when some is cut off
+// (0..1, the middle 0.5), its left and lower edges going over into the black of the menu
+struct View {
+    float zoom = 1, x = 0.5f, y = 0.5f;
+    bool fade = false;
+};
+enum class Loaded { Ok, Damaged, TooBig };
 
 // Draws the launcher with GDI+ into a buffer of the window's size: Windows 7 has it, it reads the fonts from the exe
 // and smooths text and pictures. The canvas is scaled as a whole, so the pages work in the units of the mock-up.
@@ -82,6 +90,13 @@ public:
     void Pixels(const uint32_t* px, int w, int h, float x, float y);
     float Scale() const;  // device pixels in one of the canvas
     float Aspect(Pic pic) const;  // width / height
+
+    // A picture of the player's (PNG, JPG, BMP) under a Pic of its own, no larger than the menu needs, turned as the camera
+    // held it. clear: it has see-through parts, and is cut to what shows.
+    Loaded Load(const std::wstring& path, Pic& out, bool& clear);
+    bool Save(Pic pic, const std::wstring& path);  // as a PNG
+    void Drop(Pic pic);
+    void Look(Pic pic, const View& view);  // of a loaded one; also when it is to be drawn at another size from now on
 
     float Width(const Style& s, std::wstring_view text);
     float LineHeight(const Style& s) const { return s.size * s.line; }

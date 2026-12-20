@@ -4,6 +4,7 @@
 
 #include <algorithm>
 
+#include "entities/art/Art.h"
 #include "entities/game/Game.h"
 #include "features/skins/Skins.h"
 #include "shared/lib/i18n/Lang.h"
@@ -40,7 +41,8 @@ public:
 private:
     void Content(ui::Ui& ui) {
         auto& g = ui.g;
-        widgets::Screen(ui, L"Skins", Pic::Back3, L"");
+        g.Picture(art::Stage(), ui.W - 500, 0, 500, ui.H - 180);  // Grove Street, the model stands on its ground
+        widgets::Title(ui, L"Skins");
         const ui::Rect stage{ui.W - 500, 110, 470, ui.H - 304};  // above the line of actions
         const int count = (int)m_items.size();
         const float w = std::min(760.0f, stage.x - 40), row = ui.ItemHeight();

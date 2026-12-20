@@ -8,6 +8,7 @@
 #include <random>
 
 #include "common/lib/util/Util.h"
+#include "entities/art/Art.h"
 #include "entities/game/Game.h"
 #include "entities/release/Releases.h"
 #include "entities/settings/Settings.h"
@@ -29,15 +30,10 @@ constexpr float kStatusW = 436;  // the bar over «Начать игру» in th
 // The characters of the loading screens, cut out as PNGs of 2x, where the design's Figma frames «01 Главная»,
 // «01 Главная-1» ... «01 Главная-7» put them (10.12): in the bottom right corner, two of them 40 px off the edge.
 // One at a time: every 15 s another one, chosen at random, dissolves in over a second.
-struct Hero {
-    Pic pic;
-    float right, w, h;  // canvas px: the gap to the window's right edge, the size
-};
-constexpr Hero kHeroes[] = {
+constexpr art::Place kHeroes[] = {
     {Pic::Screen11, 0, 520, 651},  {Pic::Screen15, 0, 581, 651}, {Pic::Screen07, 40, 389, 647}, {Pic::Screen09, 40, 404, 651},
     {Pic::Screen14, 0, 584, 652},  {Pic::Screen01, 0, 520, 651}, {Pic::Screen02, 0, 520, 651},  {Pic::Screen04, 0, 448, 651},
 };
-constexpr int kHeroCount = (int)std::size(kHeroes);
 constexpr uint64_t kHeroStays = 15000, kHeroFades = 1000;  // ms
 int g_fixedHero = -1;                                       // FixHeroes
 
@@ -54,11 +50,12 @@ void RelaunchAsAdmin() {
 class Main : public ui::Page {
 public:
     Main() : m_rng(g_fixedHero >= 0 ? (unsigned)g_fixedHero : std::random_device{}()) {
-        m_hero = g_fixedHero >= 0 ? g_fixedHero % kHeroCount : (int)(m_rng() % kHeroCount);
+        Cast();
     }
-    uint64_t FrameAt() const override { return m_next >= 0 ? GetTickCount64() + 15 : m_heroAt; }
+    uint64_t FrameAt() const override { return m_next >= 0 ? GetTickCount64() + 15 : m_heroes.size() > 1 ? m_heroAt : 0; }
     void Shown() override {  // back from a page over it: the character stays a whole wait again
         m_clashDir.clear();
+        Cast();
         if (m_next < 0) m_heroAt = GetTickCount64() + kHeroStays;
     }
     bool Busy() const override {
@@ -81,7 +78,8 @@ private:
         // On the right the Vinewood picture stretched into a 3:2 box in the top corner and over it, in the bottom corner, a
         // character of the loading screens (kHeroes). On the left the logo and one list, as the game's own menu and every
         // other screen here; what is new and the mod's state under it.
-        g.Picture(Pic::Back8, W - 482, 0, 482, 321, true);
+        const Pic back = art::Backdrop(Pic::Back8);
+        g.Picture(back, W - 482, 0, 482, 321, !art::IsOwn(back));
         Heroes(ui);
         g.Picture(Pic::Logo, 52, 36, 400, 400 / g.Aspect(Pic::Logo));
 
@@ -127,20 +125,33 @@ private:
         // no key hint here: the corner is the picture's side (the user's layout of 09.12)
     }
 
+    // who stands on the screen: the game's characters, the player's or both (entities/art)
+    void Cast() {
+        std::vector<art::Place> cast;
+        for (int i : art::Heroes()) cast.push_back(art::PlaceOf(art::All()[i]));
+        if (cast.empty() || art::Current() == art::Mode::Mixed) cast.insert(cast.end(), std::begin(kHeroes), std::end(kHeroes));
+        auto same = [](const art::Place& a, const art::Place& b) { return a.pic == b.pic && a.right == b.right && a.h == b.h && a.down == b.down; };
+        if (std::equal(cast.begin(), cast.end(), m_heroes.begin(), m_heroes.end(), same)) return;
+        m_heroes = std::move(cast);
+        m_next = -1;
+        m_hero = (int)((g_fixedHero >= 0 ? (unsigned)g_fixedHero : m_rng()) % m_heroes.size());
+    }
+
     void Heroes(ui::Ui& ui) {
         uint64_t now = GetTickCount64();
-        if (m_next < 0 && now >= m_heroAt) {
+        const int count = (int)m_heroes.size();
+        if (m_next < 0 && count > 1 && now >= m_heroAt) {
             if (now - m_heroAt >= kHeroFades) m_heroAt = now + kHeroStays;  // back from minimized: a whole wait first
-            else m_next = (m_hero + 1 + (int)(m_rng() % (kHeroCount - 1))) % kHeroCount;  // any but the one shown
+            else m_next = (m_hero + 1 + (int)(m_rng() % (unsigned)(count - 1))) % count;  // any but the one shown
         }
         float t = m_next < 0 ? 0 : (float)(now - m_heroAt) / kHeroFades;
         if (t >= 1) m_hero = m_next, m_next = -1, m_heroAt = now + kHeroStays;
-        const Hero& a = kHeroes[m_hero];
-        float ax = ui.W - a.right - a.w, ay = ui.H - a.h;
+        const art::Place& a = m_heroes[m_hero];
+        float ax = ui.W - a.right - a.w, ay = ui.H - a.h + a.down;
         if (m_next < 0) return ui.g.Picture(a.pic, ax, ay, a.w, a.h);
-        const Hero& b = kHeroes[m_next];
+        const art::Place& b = m_heroes[m_next];
         t = t * t * (3 - 2 * t);  // eased at both ends
-        ui.g.Mix(a.pic, ax, ay, a.w, a.h, b.pic, ui.W - b.right - b.w, ui.H - b.h, b.w, b.h, t);
+        ui.g.Mix(a.pic, ax, ay, a.w, a.h, b.pic, ui.W - b.right - b.w, ui.H - b.h + b.down, b.w, b.h, t);
     }
 
     static std::wstring Problem(const game::Check& c) {
@@ -252,7 +263,8 @@ private:
     bool m_bannerShown = false;
     ULONGLONG m_bannerUntil = 0;
     std::minstd_rand m_rng;
-    int m_hero = 0, m_next = -1;                      // kHeroes: shown, dissolving in (-1: none)
+    std::vector<art::Place> m_heroes;
+    int m_hero = 0, m_next = -1;                      // m_heroes: shown, dissolving in (-1: none)
     uint64_t m_heroAt = GetTickCount64() + kHeroStays;  // the next change; during one, when it began
 };
 

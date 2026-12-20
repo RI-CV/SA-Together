@@ -4,18 +4,29 @@
 #include <cmath>
 #include <vector>
 
+#include "entities/art/Art.h"
 #include "shared/lib/i18n/Lang.h"
 
 namespace coop::launcher::widgets {
 
 using namespace gfx;
 
-void Screen(ui::Ui& ui, std::wstring_view title, Pic art, std::wstring_view hint) {
-    float aspect = ui.g.Aspect(art);
-    float w = 384, h = w / aspect;
-    ui.g.Picture(art, ui.W - w, 0, w, h);
+void Screen(ui::Ui& ui, std::wstring_view title, Pic pic, std::wstring_view hint) {
+    const Pic shown = art::Backdrop(pic);
+    const float w = 384, h = art::IsOwn(shown) ? w : w / ui.g.Aspect(shown);
+    ui.g.Picture(shown, ui.W - w, 0, w, h);
+    Title(ui, title, hint);
+}
+
+void Title(ui::Ui& ui, std::wstring_view title, std::wstring_view hint) {
     ui.g.Text(style::kTitle, 60, 42, title, colour::kSelected, Edge::Thin);
     ui.hint.assign(hint);
+}
+
+std::wstring ArtMode() {
+    return art::Current() == art::Mode::Game  ? TR(L"Из игры", L"The game's art")
+           : art::Current() == art::Mode::Own ? TR(L"Мои", L"Mine")
+                                              : TR(L"Вперемешку", L"Mixed");
 }
 
 float Status(ui::Ui& ui, float x, float y, float w, std::wstring_view left, Colour leftColour, std::wstring_view right,

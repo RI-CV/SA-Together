@@ -73,7 +73,7 @@ Nada pendiente por ahora.
 
 ## Paso 2. Lanzador nuevo
 
-**Estado (19-12-2026):** hechas la parte 1 (nombre, logotipo, español y letras que faltaban en las fuentes: 2.1 salvo lo que depende del paquete, y 2.2) y la parte 2 (funciones del fork, 2.3 salvo lo descartado, y ajuste de pantalla, 2.5), con la revisión de la navegación y del lugar de cada botón. Falta el arte propio (2.4).
+**Estado (19-12-2026):** hechas la parte 1 (nombre, logotipo, español y letras que faltaban en las fuentes: 2.1 salvo lo que depende del paquete, y 2.2) y la parte 2 (funciones del fork, 2.3 salvo lo descartado, y ajuste de pantalla, 2.5), con la revisión de la navegación y del lugar de cada botón. Hecha también la parte 3, el arte propio (2.4). Falta la aprobación del autor de SA:Together.
 
 Es lo primero que se programa. La base es el lanzador de SA:COOP 0.3.6, que imita el menú del juego: sus fuentes, colores, sonidos, fondos y personajes de las pantallas de carga. Encima se ponen las funciones del lanzador de SA:Together. Al final del paso se puede abrir y usar, aunque el mod todavía no esté fusionado.
 
@@ -117,6 +117,7 @@ Se conservan las funciones que el lanzador de SA:COOP ya trae: crear partida, un
 4. Cada imagen tiene vista previa, tamaño, posición y opciones para ocultarla o quitarla. Quitarla borra solo la copia, no el archivo original.
 5. Una imagen dañada o demasiado grande se rechaza con un aviso y se usa la del juego. Nunca impide abrir el lanzador.
 6. Lo que cada persona agrega se ve solo en su PC. Para que una imagen le aparezca a todo el mundo, se incluye en `src/launcher/res` y sale con la versión.
+7. El visor de "Skins" lleva por defecto un fondo de **Grove Street**, detrás del modelo, con los bordes fundidos a negro. El arte actual del lanzador no tiene esa imagen: sale de una captura del juego.
 
 ### 2.5. Ajuste de pantalla con un clic
 

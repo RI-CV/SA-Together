@@ -5,12 +5,14 @@
 #include <gdiplus.h>
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <memory>
 #include <tuple>
 #include <vector>
 
 #include "common/lib/log/Log.h"
+#include "common/lib/util/Util.h"
 #include "shared/lib/res/Resources.h"
 
 namespace coop::launcher::gfx {
@@ -23,7 +25,7 @@ constexpr const wchar_t* kFontRes[] = {L"FONT_GOTHIC", L"FONT_MENU", L"FONT_TEXT
 constexpr const wchar_t* kFontName[] = {L"SA Gothic", L"SA Menu", L"SA Text", L"SA Pricedown"};
 constexpr const wchar_t* kPicRes[] = {
     L"PIC_LOGO",     L"PIC_CROSS",    L"PIC_BACK2",    L"PIC_BACK3",    L"PIC_BACK4",    L"PIC_BACK5",
-    L"PIC_BACK6",    L"PIC_BACK7",    L"PIC_BACK8",    L"PIC_SCREEN01", L"PIC_SCREEN02", L"PIC_SCREEN04",
+    L"PIC_BACK6",    L"PIC_BACK7",    L"PIC_BACK8",    L"PIC_GROVE",    L"PIC_SCREEN01", L"PIC_SCREEN02", L"PIC_SCREEN04",
     L"PIC_SCREEN07", L"PIC_SCREEN09", L"PIC_SCREEN11", L"PIC_SCREEN14", L"PIC_SCREEN15"};
 static_assert(std::size(kPicRes) == (size_t)Pic::Count);
 
@@ -32,12 +34,18 @@ struct Scaled {
     std::unique_ptr<G::CachedBitmap> cached;
 };
 
+struct Own {  // a picture read from a file
+    std::unique_ptr<G::Bitmap> bitmap;
+    View view;
+};
+
 struct State {
     ULONG_PTR token = 0;
     std::unique_ptr<G::PrivateFontCollection> collection;
     std::unique_ptr<G::FontFamily> family[4];
     std::map<std::pair<int, int>, std::unique_ptr<G::Font>> fonts;  // (face, size in 1/100 px)
     std::unique_ptr<G::Bitmap> pics[(size_t)Pic::Count];  // decoded when first drawn (eight characters of 2x: 0.3 s)
+    std::vector<Own> own;  // Pic::Count + 1 and up; one dropped leaves its place empty
     std::map<std::tuple<int, int, int>, Scaled> scaled;  // (pic, device w, h): pictures drawn at their pixel size
     std::unique_ptr<G::StringFormat> format;
     HDC dc = nullptr;
@@ -88,7 +96,62 @@ std::unique_ptr<G::Bitmap> Decode(std::string_view bytes) {
     return out;
 }
 
+Own* OwnOf(Pic pic) {
+    size_t i = (size_t)pic - (size_t)Pic::Count - 1;
+    return pic > Pic::Count && i < s_.own.size() ? &s_.own[i] : nullptr;
+}
+
+void ForgetScaled(Pic pic) {
+    std::erase_if(s_.scaled, [&](const auto& s) { return std::get<0>(s.first) / 2 == (int)pic; });
+}
+
+// The left and the lower edge of a premultiplied picture into nothing
+void FadeEdges(G::Bitmap& b) {
+    const int w = (int)b.GetWidth(), h = (int)b.GetHeight();
+    G::Rect all(0, 0, w, h);
+    G::BitmapData data;
+    if (b.LockBits(&all, G::ImageLockModeRead | G::ImageLockModeWrite, PixelFormat32bppPARGB, &data) != G::Ok) return;
+    auto smooth = [](float t) { return t = std::clamp(t, 0.0f, 1.0f), t * t * (3 - 2 * t); };
+    for (int y = 0; y < h; ++y) {
+        uint32_t* row = (uint32_t*)((uint8_t*)data.Scan0 + (ptrdiff_t)y * data.Stride);
+        const float down = smooth((float)(h - 1 - y) / (0.28f * h));
+        for (int x = 0; x < w; ++x) {
+            const uint32_t k = (uint32_t)(down * smooth((float)x / (0.28f * w)) * 256 + 0.5f);
+            if (k >= 256) continue;
+            uint32_t p = row[x], out = 0;
+            for (int c = 0; c < 32; c += 8) out |= (((p >> c) & 255) * k >> 8) << c;
+            row[x] = out;
+        }
+    }
+    b.UnlockBits(&data);
+}
+
+// What of the picture is not see-through; has: some of it is
+G::Rect Opaque(G::Bitmap& b, bool& has) {
+    const int w = (int)b.GetWidth(), h = (int)b.GetHeight();
+    G::Rect all(0, 0, w, h);
+    G::BitmapData data;
+    has = false;
+    if (b.LockBits(&all, G::ImageLockModeRead, PixelFormat32bppPARGB, &data) != G::Ok) return all;
+    int x0 = w, y0 = h, x1 = -1, y1 = -1;
+    size_t clear = 0;
+    for (int y = 0; y < h; ++y) {
+        const uint32_t* row = (const uint32_t*)((const uint8_t*)data.Scan0 + (ptrdiff_t)y * data.Stride);
+        for (int x = 0; x < w; ++x) {
+            if ((row[x] >> 24) < 16) {
+                ++clear;
+                continue;
+            }
+            x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+        }
+    }
+    b.UnlockBits(&data);
+    has = clear * 50 > (size_t)w * h;  // a fiftieth: not a rounded corner
+    return x1 < 0 ? G::Rect() : G::Rect(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+}
+
 G::Bitmap* Source(Pic pic) {
+    if (pic >= Pic::Count) return OwnOf(pic) ? OwnOf(pic)->bitmap.get() : nullptr;
     auto& b = s_.pics[(size_t)pic];
     if (!b) b = Decode(res::Bytes(kPicRes[(size_t)pic]));
     return b.get();
@@ -111,7 +174,10 @@ Scaled* ScaledOf(Pic pic, int dw, int dh, bool stretched) {
         // (stretched, the cross of 64x128 in its 48x78 came out squashed against the design, 10.12)
         float iw = (float)src->GetWidth(), ih = (float)src->GetHeight();
         float s = std::max((float)dw / iw, (float)dh / ih), sw = stretched ? iw : (float)dw / s, sh = stretched ? ih : (float)dh / s;
-        gb.DrawImage(src, G::RectF(0, 0, (float)dw, (float)dh), (iw - sw) / 2, (ih - sh) / 2, sw, sh, G::UnitPixel, &clamp);
+        View view;
+        if (const Own* own = OwnOf(pic)) view = own->view, sw /= view.zoom, sh /= view.zoom;
+        gb.DrawImage(src, G::RectF(0, 0, (float)dw, (float)dh), (iw - sw) * view.x, (ih - sh) * view.y, sw, sh, G::UnitPixel, &clamp);
+        if (view.fade) gb.Flush(G::FlushIntentionSync), FadeEdges(*sc.bitmap);
         sc.cached = std::make_unique<G::CachedBitmap>(sc.bitmap.get(), s_.g.get());
     }
     return &sc;
@@ -185,6 +251,7 @@ void Painter::Shutdown() {
     s_.fonts.clear();
     for (auto& f : s_.family) f.reset();
     for (auto& p : s_.pics) p.reset();
+    s_.own.clear();
     s_.format.reset();
     s_.collection.reset();
     if (s_.token) G::GdiplusShutdown(s_.token);
@@ -250,6 +317,75 @@ void Painter::Line(float x1, float y1, float x2, float y2, float width, Colour c
 float Painter::Aspect(Pic pic) const {
     G::Bitmap* b = Source(pic);
     return b && b->GetHeight() ? (float)b->GetWidth() / (float)b->GetHeight() : 1.0f;
+}
+
+Loaded Painter::Load(const std::wstring& path, Pic& out, bool& clear) {
+    constexpr double kMostPixels = 50e6, kSide = 2048;  // 4K shows a character 1953 px high
+    clear = false;
+    WIN32_FILE_ATTRIBUTE_DATA a{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a)) return Loaded::Damaged;
+    if (a.nFileSizeHigh || a.nFileSizeLow > 64u << 20) return Loaded::TooBig;
+    std::vector<uint8_t> bytes;
+    if (!ReadFileBytes(path, bytes) || bytes.empty()) return Loaded::Damaged;
+    IStream* stream = SHCreateMemStream(bytes.data(), (UINT)bytes.size());
+    if (!stream) return Loaded::Damaged;
+    Loaded result = Loaded::Damaged;
+    std::unique_ptr<G::Bitmap> made;
+    {
+        G::Bitmap read(stream);
+        const double w = read.GetWidth(), h = read.GetHeight();
+        if (read.GetLastStatus() == G::Ok && w >= 1 && h >= 1) {
+            if (w * h > kMostPixels) {
+                result = Loaded::TooBig;
+            } else {
+                const double s = std::min(1.0, kSide / std::max(w, h));
+                const int dw = std::max(1, (int)(w * s + 0.5)), dh = std::max(1, (int)(h * s + 0.5));
+                made = std::make_unique<G::Bitmap>(dw, dh, PixelFormat32bppPARGB);
+                G::Graphics g(made.get());
+                g.SetInterpolationMode(G::InterpolationModeHighQualityBicubic);
+                g.SetPixelOffsetMode(G::PixelOffsetModeHalf);
+                G::ImageAttributes clamp;
+                clamp.SetWrapMode(G::WrapModeTileFlipXY);
+                if (g.DrawImage(&read, G::Rect(0, 0, dw, dh), 0, 0, (INT)w, (INT)h, G::UnitPixel, &clamp) == G::Ok) result = Loaded::Ok;
+                // a photograph lies as the camera was held: the tag says how to turn it
+                alignas(G::PropertyItem) uint8_t tag[64];
+                UINT size = read.GetPropertyItemSize(PropertyTagOrientation);
+                if (size && size <= sizeof tag && read.GetPropertyItem(PropertyTagOrientation, size, (G::PropertyItem*)tag) == G::Ok) {
+                    const auto* item = (const G::PropertyItem*)tag;
+                    static constexpr G::RotateFlipType kTurn[] = {G::RotateNoneFlipNone, G::RotateNoneFlipNone, G::RotateNoneFlipX, G::Rotate180FlipNone,
+                                                                  G::Rotate180FlipX, G::Rotate90FlipX, G::Rotate90FlipNone, G::Rotate270FlipX, G::Rotate270FlipNone};
+                    if (item->type == PropertyTagTypeShort && item->length >= 2)
+                        if (unsigned o = *(const uint16_t*)item->value; o >= 2 && o <= 8) g.Flush(G::FlushIntentionSync), made->RotateFlip(kTurn[o]);
+                }
+            }
+        }
+    }
+    stream->Release();
+    if (result != Loaded::Ok) return result;
+    G::Rect shown = Opaque(*made, clear);
+    if (shown.Width < 1) return Loaded::Damaged;  // nothing to see in it
+    if (clear && (shown.Width < (int)made->GetWidth() || shown.Height < (int)made->GetHeight()))
+        made.reset(made->Clone(shown, PixelFormat32bppPARGB));
+    if (!made || made->GetLastStatus() != G::Ok) return Loaded::Damaged;
+    s_.own.push_back({std::move(made), {}});
+    out = (Pic)((size_t)Pic::Count + s_.own.size());
+    return Loaded::Ok;
+}
+
+bool Painter::Save(Pic pic, const std::wstring& path) {
+    G::Bitmap* b = Source(pic);
+    CLSID png;
+    return b && PngEncoder(png) && b->Save(path.c_str(), &png, nullptr) == G::Ok;
+}
+
+void Painter::Drop(Pic pic) {
+    ForgetScaled(pic);
+    if (Own* own = OwnOf(pic)) own->bitmap.reset();
+}
+
+void Painter::Look(Pic pic, const View& view) {
+    ForgetScaled(pic);
+    if (Own* own = OwnOf(pic)) own->view = view;
 }
 
 void Painter::Picture(Pic pic, float x, float y, float w, float h, bool stretched) {

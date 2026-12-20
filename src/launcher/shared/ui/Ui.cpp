@@ -52,14 +52,14 @@ const Input& Ui::In() const {
     return m_muted ? none : m_in;
 }
 
-float Ui::Drag(const Rect& r) {
+float Ui::Drag(const Rect& r, float* down) {
     if (m_muted) return m_dragging = false, 0.0f;
     m_drag = r;
     if (!m_in.down) return m_dragging = false, 0.0f;
     float moved = 0;
-    if (m_dragging) moved = m_in.mx - m_dragX;
+    if (m_dragging) moved = m_in.mx - m_dragX, down ? (void)(*down = m_in.my - m_dragY) : (void)0;
     else m_dragging = Hover(r);
-    m_dragX = m_in.mx;
+    m_dragX = m_in.mx, m_dragY = m_in.my;
     return moved;
 }
 

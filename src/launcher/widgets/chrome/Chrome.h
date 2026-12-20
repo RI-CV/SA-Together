@@ -10,7 +10,9 @@
 namespace coop::launcher::widgets {
 
 // A screen of the game menu, as the site draws it: its picture in the top right corner and the gothic title.
-void Screen(ui::Ui& ui, std::wstring_view title, gfx::Pic art, std::wstring_view hint);
+void Screen(ui::Ui& ui, std::wstring_view title, gfx::Pic pic, std::wstring_view hint);
+void Title(ui::Ui& ui, std::wstring_view title, std::wstring_view hint = {});  // without a picture
+std::wstring ArtMode();  // whose pictures the menu shows, in words
 
 // The loading bar with its two labels (the «Status» component): progress 0..1, or below 0 for an empty bar. A left label
 // too long for the bar (an error) wraps upwards; returns the top of the label, where a link above it may go.
