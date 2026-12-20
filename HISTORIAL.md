@@ -39,6 +39,12 @@ La base pasa de SA:COOP 0.3.5 a la 0.3.6, con todo lo propio de SA:Together enci
 - Más caminos hasta el host: directo, TCP y, si nada más funciona, ZeroTier integrado, sin instalar nada.
 - Invitaciones por Steam desde F9. Steam muestra "Spacewar" mientras se juega. Se apaga en F9, Ajustes, Juego.
 - F9: "Volver con <host>" vuelve a la última partida sin el código, y "Partidas abiertas" muestra las partidas abiertas. La lista es propia de SA:Together, separada de la de SA:COOP, y aparecer en ella es opcional.
+- F9 y el panel que se abre en el menú principal tienen un diseño nuevo, con los colores y la disposición de los menús de San Andreas:
+  - todo está en una columna a la izquierda (Unirse, Crear partida, Partidas abiertas y los ajustes), sin pasar por un botón "Ajustes" ni uno "Volver";
+  - cada opción es una fila que se ilumina entera y se cambia con un clic en cualquier parte, sin recuadros;
+  - "Crear partida" separa las reglas de quién puede entrar, y los trucos y los teletransportes se leen como permitidos o prohibidos;
+  - página nueva "Gráficos" con Project2DFX, la distancia de visión, el alcance de las luces y la opacidad de las ventanas;
+  - el color de tu marca en el mapa pasó a "Juego", junto a lo demás de los compañeros.
 - F2: el volumen de cada jugador se mueve también con la rueda y las flechas, tiene una marca en el 100 % y se ve junto al altavoz cuando no es 100 %.
 - Lanzador nuevo, con el estilo de los menús de San Andreas: crear partidas o unirse, skins en 3D, mods, versiones, opciones, prueba de conexión y arte propio para el menú.
 - `/tp` combinado: con el auto en la calle, a pie hacia un interior y a la superficie si el compañero está nadando.
@@ -50,6 +56,7 @@ La base pasa de SA:COOP 0.3.5 a la 0.3.6, con todo lo propio de SA:Together enci
 - Los volúmenes por jugador guardados con la 1.x (`[voice] players`) se convierten solos al formato nuevo.
 - Con el volumen de un jugador por encima del 100 %, la voz ya no se distorsiona.
 - Los registros del servidor están completos en inglés.
+- F9: "Volver con <host>" ya no se monta sobre "Partidas abiertas" con un nombre largo, y la lista de partidas muestra enteros los nombres y las misiones.
 
 ## 1.5.2 — 2026-12-14 (PATCH; etiqueta `v1.5.2`)
 

@@ -30,7 +30,7 @@ las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
 
 - Modo cooperativo para hasta cuatro jugadores, con sincronización del mundo y las misiones, y nivel de búsqueda
   compartido (`SharedWanted`) entre compañeros cercanos.
-- Interfaz propia en español (F9) con paleta ámbar; teletransportes `/tpm` y `/tpq`, autos personales y aeronaves con
+- Interfaz propia en español: la ventana F9 sigue el estilo de los menús del juego, y las demás usan una paleta ámbar; teletransportes `/tpm` y `/tpq`, autos personales y aeronaves con
   helipuertos y hangares (`PersonalCars`).
 - Desafíos multijugador de 2 a 4 jugadores (`Contest`), además de actividades, carreras, skins propias y rueda de gestos.
 - Sistema ambiental 100 % local `living-world`: peatones con accesorios y rutinas, fauna urbana y vida en los bares
@@ -225,8 +225,8 @@ cargar el mundo del host. Cuando el host carga una partida, las armas del compa�
 
 ### Fuego amigo
 
-Antes de crear la partida, el host puede permitir el fuego amigo con la casilla "Fuego amigo" de la ventana F9.
-Entonces los jugadores pueden herirse y matarse con balas, puños, explosiones, fuego y autos. Sin la casilla no pueden
+Antes de crear la partida, el host puede permitir el fuego amigo con la opción "Fuego amigo" de la ventana F9.
+Entonces los jugadores pueden herirse y matarse con balas, puños, explosiones, fuego y autos. Sin ella no pueden
 dañarse, y tampoco funciona el asesinato sigiloso con cuchillo por la espalda. Un jugador derribado cae y se levanta en
 todas las pantallas. Al lado está la casilla "Vida compartida": con ella, la muerte de cualquier jugador hace fallar la
 misión de la historia del host. Sin ella, un host que muere se levanta junto al compañero más cercano un par de
@@ -362,7 +362,7 @@ ven a lo lejos las farolas, las ventanas, los puentes y las pistas de la ciudad,
 Los objetos también se ven desde más lejos: hasta ×1,5, el máximo seguro sin ampliar las listas del motor. El
 horizonte y la niebla quedan los del juego: alargarlos hacía parpadear los modelos lejanos vistos desde el aire. Para
 que los modelos lejanos quepan, la memoria de streaming del juego sube de 50 a 256 MB (si otro mod ya puso más, se
-respeta), y en las vistas más cargadas la distancia se frena sola. En F9, Ajustes, Juego, hay un interruptor y dos deslizadores, "Distancia de visión" y
+respeta), y en las vistas más cargadas la distancia se frena sola. En F9, Ajustes, Gráficos, hay un interruptor y dos deslizadores, "Distancia de visión" y
 "Alcance de las luces" (de 1,0 a 4,0). Se guardan en `coop.ini` [game] como `project2dfx_enabled`,
 `project2dfx_draw_distance` y `project2dfx_corona_distance`. Si ya tienes instalado Project2DFX o SALodLights, el
 módulo propio se apaga solo para no duplicar el efecto, y el lanzador te propone desactivar el externo.
@@ -403,7 +403,7 @@ estrellas de búsqueda, o sobre su juguete a control remoto mientras lo maneja. 
 son del host, y las muertes de pandilleros rivales a manos de cualquier jugador las provocan. Un compañero a más de
 100 m del host puede empezar su propia guerra, y el host ve en el chat de qué barrio es y cómo terminó. Los trucos de
 clima, tráfico, peatones y velocidad del juego funcionan para todos, mientras que los de armas, dinero y salud solo
-para el jugador que los escribió. El host puede prohibir los trucos a todos, incluido él, con una casilla en la ventana F9.
+para el jugador que los escribió. El host puede prohibir los trucos a todos, incluido él, con la opción "Trucos" al crear la partida en F9.
 Los trucos temáticos, como la fiesta en la playa, cambian los peatones para todos, pero solo el jugador que escribió
 el código recibe la ropa y la katana.
 
@@ -482,11 +482,11 @@ jugar entre los dos mods no está probado.
 
 ## Cómo jugar
 
-El host presiona F9, abre la pestaña "Crear partida", elige una partida guardada y hace clic en "Iniciar servidor". Si
-el host ya está en el juego, el servidor se crea a partir de la partida actual. Junto a la contraseña, el host elige
-cuántos van a jugar: 2, 3 o 4. La casilla "Fuego amigo" sobre el botón permite que los jugadores se hieran entre sí, y
-"Permitir sacar cualquier vehículo" activa el spawner libre; durante la partida se cambia con la misma casilla de F9,
-junto a la lista de jugadores, y todos lo ven en el chat. Un par de segundos después la ventana muestra un código
+El host presiona F9, abre "Crear partida", elige una partida guardada y hace clic en "Iniciar servidor". Si
+el host ya está en el juego, el servidor se crea a partir de la partida actual. Debajo de ella, el host elige
+cuántos van a jugar: 2, 3 o 4. En "Reglas", "Fuego amigo" permite que los jugadores se hieran entre sí, y
+"Permitir sacar cualquier vehículo" activa el spawner libre; durante la partida se cambia con la misma opción de F9,
+bajo la lista de jugadores, y todos lo ven en el chat. Un par de segundos después la ventana muestra un código
 como `XXXXX-XXXXX-XXXXX-XXXXX`, que el host envía a sus amigos. El código contiene la dirección IP externa del host,
 así que envíalo solo a las personas con las que juegas.
 
@@ -545,7 +545,7 @@ expulsar a un jugador con `/kick <apodo> [motivo]` y, al crear la partida, desac
 para los compañeros. El comando `/anims` abre la ventana de animaciones, y `/anims` con un número reproduce esa
 animación de inmediato.
 
-Las teclas de chat, pasajero, lista de jugadores, voz y animaciones se cambian en la ventana F9, botón "Ajustes",
+Las teclas de chat, pasajero, lista de jugadores, voz y animaciones se cambian en la ventana F9, página "Teclas",
 donde también se asignan los botones laterales del mouse. Allí también se
 eligen el modo del micrófono (mientras se mantiene la tecla, una pulsación lo enciende y apaga, siempre encendido o
 apagado) y la opacidad del menú (25–100 %). La sección `[game]` de `coop\coop.ini` puede ocultar la marca del
