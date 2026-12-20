@@ -1,4 +1,4 @@
-// coop-server.exe — SA:COOP relay server.
+// coop-server.exe — SA:Together relay server.
 //
 //   coop-server.exe [--port N] [--name "..."] [--password X] [--world <save file> | --new-game] [--host <nick>]
 //                   [--host-token <the starting game's own word: who shows it in its hello is the host>]
@@ -80,18 +80,20 @@ static bool Writable(const std::wstring& dir) {
 
 // The server runs as its invoker with no file virtualization (its manifest, since 0.3.0): in a game under Program Files
 // it wrote nothing, and the partners lost their progress every session. Then its data goes to the user's own folder,
-// and what 0.2.x wrote to the VirtualStore (UAC's redirection of those writes) comes along once.
+// and what 0.2.x wrote to the VirtualStore (UAC's redirection of those writes) comes along once, as does the folder the 1.x used: the one place that still needs its old name.
 static std::wstring UserDataDir(const std::wstring& wanted) {
     wchar_t buf[MAX_PATH];
     DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", buf, MAX_PATH);
     if (!n || n >= MAX_PATH) return L"";
-    std::wstring dir = std::wstring(buf) + L"\\SA-COOP\\server-data\\";
+    std::wstring dir = std::wstring(buf) + L"\\SA-Together\\server-data\\";
     std::error_code ec;
-    if (!std::filesystem::exists(dir, ec) && wanted.size() > 3 && wanted[1] == L':') {
-        std::wstring virtualStore = std::wstring(buf) + L"\\VirtualStore\\" + wanted.substr(3);
-        if (std::filesystem::exists(virtualStore, ec)) {
+    if (!std::filesystem::exists(dir, ec)) {
+        std::wstring from = std::wstring(buf) + L"\\SA-COOP\\server-data\\";  // up to 1.5.2; copied, not moved
+        if (!std::filesystem::exists(from, ec) && wanted.size() > 3 && wanted[1] == L':')
+            from = std::wstring(buf) + L"\\VirtualStore\\" + wanted.substr(3);
+        if (std::filesystem::exists(from, ec)) {
             std::filesystem::create_directories(dir, ec);
-            std::filesystem::copy(virtualStore, dir, std::filesystem::copy_options::recursive, ec);
+            std::filesystem::copy(from, dir, std::filesystem::copy_options::recursive, ec);
         }
     }
     return Writable(dir) ? dir : L"";
@@ -193,7 +195,7 @@ int wmain(int argc, wchar_t** argv) {
     // The game that started this server asks it to stop by this event (its StopServerProcess): killed outright, the
     // server never took its port forward off the router.
     wchar_t stopName[64];
-    swprintf(stopName, 64, L"Local\\SA-COOP-stop-%lu", GetCurrentProcessId());
+    swprintf(stopName, 64, L"Local\\SA-Together-stop-%lu", GetCurrentProcessId());
     if (HANDLE stop = CreateEventW(nullptr, TRUE, FALSE, stopName))
         std::thread([stop] {
             WaitForSingleObject(stop, INFINITE);

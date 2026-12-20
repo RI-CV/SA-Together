@@ -191,10 +191,10 @@ private:
         return {};
     }
 
-    // SA:COOP gives way to SA:Together in its folder
+    // another co-op mod gives way to SA:Together in its folder
     void Replace() {
-        m_ask.Ask(L"SA:Together", TR(L"В этой папке стоит SA:COOP. SA:Together заменит его, настройки и сохранения останутся.",
-                                     L"This folder has SA:COOP. SA:Together takes its place, your settings and saves stay."),
+        m_ask.Ask(L"SA:Together", TR(L"В этой папке стоит другой кооперативный мод. SA:Together заменит его, настройки и сохранения останутся.",
+                                     L"This folder has another co-op mod. SA:Together takes its place, your settings and saves stay."),
                   {TR(L"Заменить", L"Change"), TR(L"Отмена", L"Cancel")}, [](int answer) {
                       if (answer == 0) update::Run(false);
                   });
@@ -226,7 +226,7 @@ private:
             return top - kLink;
         case update::Phase::Available:
             if (game.foreign) {  // another mod, not an older version of this one
-                top = widgets::Status(ui, x, y, kStatusW, TR(L"Здесь стоит SA:COOP", L"You have SA:COOP"), colour::kSelected, version, 0);
+                top = widgets::Status(ui, x, y, kStatusW, TR(L"Здесь другой мод", L"Another mod here"), colour::kSelected, version, 0);
                 if (ui.Link(TR(L"Заменить на SA:Together", L"Change to SA:Together"), x, top - kLink)) Replace();
                 return top - kLink;
             }

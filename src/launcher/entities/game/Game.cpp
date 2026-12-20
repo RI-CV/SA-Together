@@ -24,7 +24,7 @@ bool Contains(const std::vector<uint8_t>& data, std::string_view what) {
     return std::search(data.begin(), data.end(), what.begin(), what.end()) != data.end();
 }
 
-// SA:Together's loader and SA:COOP's (src/loader), by the description in the version resource (UTF-16)
+// The mod's loader (src/loader), by the description in the version resource (UTF-16)
 bool OurLoader(const std::vector<uint8_t>& data) {
     static const wchar_t kName[] = L"ASI plugin loader";
     return Contains(data, {(const char*)kName, sizeof kName - sizeof(wchar_t)}) && Contains(data, "vorbisHooked");
@@ -46,7 +46,7 @@ std::wstring RegString(HKEY root, const wchar_t* key, const wchar_t* value, REGS
 }
 
 bool CanWrite(const std::wstring& dir) {
-    std::wstring probe = dir + L"sacoop-launcher.tmp";
+    std::wstring probe = dir + L"satogether-launcher.tmp";
     HANDLE h = CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
     if (h == INVALID_HANDLE_VALUE) return false;
     CloseHandle(h);

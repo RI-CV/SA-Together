@@ -158,7 +158,7 @@ void Identity(uint8_t (&buf)[kIdentitySize], uint64_t id) {
 
 void PutLobbyData() {
     if (!g_lobby) return;
-    g_api.setLobbyData(g_matchmaking, g_lobby, "sacoop", COOP_VERSION_STR);
+    g_api.setLobbyData(g_matchmaking, g_lobby, "satogether", COOP_VERSION_STR);
     g_api.setLobbyData(g_matchmaking, g_lobby, "protocol", std::to_string((unsigned)kProtocolVersion).c_str());
     g_api.setLobbyData(g_matchmaking, g_lobby, "code", g_code.c_str());
     g_api.setLobbyData(g_matchmaking, g_lobby, "password", g_password.c_str());
@@ -175,7 +175,7 @@ void TakeInvite(uint64_t lobby) {
     inv.protocol = atoi(data("protocol").c_str());
     inv.host = g_api.lobbyOwner(g_matchmaking, lobby);
     inv.closed = inv.host == g_me;  // the host left it: Steam makes a member still there the owner
-    LOGI("Steam: in the friend's lobby (mod %s, protocol %d%s)", data("sacoop").c_str(), inv.protocol, inv.closed ? ", its host is gone" : "");
+    LOGI("Steam: in the friend's lobby (mod %s, protocol %d%s)", data("satogether").c_str(), inv.protocol, inv.closed ? ", its host is gone" : "");
     g_invites.push_back(inv);
 }
 

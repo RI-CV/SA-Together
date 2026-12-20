@@ -29,8 +29,8 @@ void Retry();  // the last run once more
 void Cancel();
 // Pictures of the pages (--shot): no update by itself, whatever the settings say (they stay as the player set them)
 void HoldAuto();
-// At start: what an earlier run left in the game folder and beside the launcher (a busy file's .sacoop-old, a broken
-// run's .sacoop-new) goes
+// At start: what an earlier run left in the game folder and beside the launcher (a busy file's .satogether-old, a broken
+// run's .satogether-new) goes
 void Tidy();
 Status Get();
 bool Working();

@@ -227,6 +227,7 @@ private:
             row(TR(L"После запуска", L"After the start"), s.after == settings::After::Minimize ? TR(L"Свернуть", L"Minimize")
                                                           : s.after == settings::After::Close   ? TR(L"Закрыть", L"Close")
                                                                                                 : TR(L"Оставить", L"Stay"));
+            row(TR(L"Статус в Discord", L"Discord status"), OnOff(coopcfg::GetBool("discord", "enabled", true)));
             row(TR(L"Вход через Steam", L"Joining through Steam"), OnOff(coopcfg::GetBool("steam", "enabled", true)));
             row(TR(L"Звуки меню", L"Menu sounds"), OnOff(s.sounds));
             out.push_back({TR(L"Громкость", L"Volume"), L"", Kind::Bars, s.volume});
@@ -307,12 +308,13 @@ private:
             }
             case 2: s.autoUpdate = !s.autoUpdate; break;
             case 3: s.after = (settings::After)(((int)s.after + step + 3) % 3); break;
-            case 4: return toggle("steam", "enabled", true);  // the mod's: coop.ini
-            case 5:
+            case 4: return toggle("discord", "enabled", true);  // the mod's: coop.ini
+            case 5: return toggle("steam", "enabled", true);
+            case 6:
                 s.sounds = !s.sounds;
                 ui::SetSoundOn(s.sounds);
                 break;
-            case 7:
+            case 8:
                 if (c == 2) return ui.Go(ui::PageId::Art);
                 return art::SetMode((art::Mode)(((int)art::Current() + step + 3) % 3));
             }
@@ -325,7 +327,7 @@ private:
 
     void Level(int row, float level) {
         if (m_section == Section::Voice) coopcfg::SetFloat("voice", row == 6 ? "volume" : "mic_gain", level * 2);
-        if (m_section == Section::Launcher && row == 6) {
+        if (m_section == Section::Launcher && row == 7) {
             settings::Get().volume = level;
             ui::SetVolume(level);
             settings::Save();
@@ -363,9 +365,10 @@ private:
         else if (m_section == Section::Voice && focus == 4) text = TR(L"Чем дальше напарник, тем тише его голос. При «До 60 м» дальше 60 метров и в другом помещении его не слышно.", L"The farther a partner, the quieter the voice. With «Up to 60 m» nothing is heard farther away or in another interior.");
         else if (m_section == Section::Voice && focus == 2) text = TR(L"«Держать клавишу»: микрофон включён, пока клавиша нажата. «Нажать клавишу»: первое нажатие включает его, второе выключает.", L"«Hold the key»: the microphone is on while the key is down. «Press the key»: the first press turns it on, the next one off.");
         else if (m_section == Section::Keys) text = TR(L"F9 открывает окно SA:Together, а U открывает анимации. Эти две клавиши не меняются.", L"F9 opens the SA:Together window and U the animations. These two keys stay as they are.");
-        else if (m_section == Section::Launcher && focus == 4) text = TR(L"Хост зовёт друга приглашением Steam, и его игра входит сама. Steam при этом показывает в профиле игру «Spacewar».", L"The host invites a friend from Steam, and the friend's game joins by itself. Steam shows the game «Spacewar» in the profile meanwhile.");
+        else if (m_section == Section::Launcher && focus == 4) text = TR(L"Друзья в Discord видят, что вы играете в SA:Together, миссию и ник хоста.", L"Friends in Discord see that you play SA:Together, the mission and the host's nickname.");
+        else if (m_section == Section::Launcher && focus == 5) text = TR(L"Хост зовёт друга приглашением Steam, и его игра входит сама. Steam при этом показывает в профиле игру «Spacewar».", L"The host invites a friend from Steam, and the friend's game joins by itself. Steam shows the game «Spacewar» in the profile meanwhile.");
         else if (m_section == Section::Launcher && focus == 2) text = TR(L"«Сам»: новая версия ставится при запуске лаунчера, если игра закрыта. «Спрашивать»: только по кнопке «Обновить».", L"«By itself»: a new version goes in when the launcher starts and the game is closed. «Ask»: only by the «Update» button.");
-        else if (m_section == Section::Launcher && focus == 7) text = TR(L"Картинки меню: из игры, ваши или вперемешку. Enter открывает ваши.", L"The menu's pictures: the game's, your own or both. Return opens yours.");
+        else if (m_section == Section::Launcher && focus == 8) text = TR(L"Картинки меню: из игры, ваши или вперемешку. Enter открывает ваши.", L"The menu's pictures: the game's, your own or both. Return opens yours.");
         else if (m_section != Section::Launcher) text = TR(L"Изменения заработают при следующем запуске игры.", L"Changes work from the next start of the game.");
         if (!text) return;
         std::wstring title = focus < (int)lines.size() ? lines[focus].label : lines[0].label;

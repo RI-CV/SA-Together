@@ -76,9 +76,9 @@ std::string VersionOf(const std::string& tag) {
     return v.find_first_not_of("0123456789.") == std::string::npos && v.find('.') != std::string::npos ? v : "";
 }
 
-// The archive of the mod: SA-Together-v1.5.2.zip; the first release had SA:COOP's name for it
+// The archive of the mod: SA-Together-v1.5.2.zip; the first release, v1.0, named its own another way
 bool IsPackage(const std::string& asset, const std::string& tag) {
-    return asset == "SA-Together-" + tag + ".zip" || asset == "SA-COOP.zip";
+    return asset == "SA-Together-" + tag + ".zip" || (tag == "v1.0" && asset.ends_with(".zip"));
 }
 
 void NewestFirst(std::vector<Release>& all) {

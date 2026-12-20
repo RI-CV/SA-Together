@@ -127,10 +127,10 @@ CodeKeys KeysOfCode(uint32_t ipNet, uint16_t port, uint64_t secret) {
     // the secret's 48 bits as 6 bytes, the lowest first; the address as in the code: its 4 bytes in network order, the
     // port with its high byte first
     uint8_t pass[19];
-    memcpy(pass, "sacoop-code-3", 13);
+    memcpy(pass, "satogr-code-3", 13);
     for (int i = 0; i < 6; ++i) pass[13 + i] = (uint8_t)(secret >> (8 * i));
     uint8_t salt[17];
-    memcpy(salt, "sacoop-host", 11);
+    memcpy(salt, "satogr-host", 11);
     memcpy(salt + 11, &ipNet, 4);
     salt[15] = (uint8_t)(port >> 8), salt[16] = (uint8_t)port;
     uint8_t master[64];
@@ -140,7 +140,7 @@ CodeKeys KeysOfCode(uint32_t ipNet, uint16_t port, uint64_t secret) {
     Label(master, "auth", k.auth, kKeyLen);
     uint8_t topic[12];
     Label(master, "topic", topic, sizeof(topic));
-    k.topic = "sacoop3-" + Hex(topic, sizeof(topic));
+    k.topic = "satogr3-" + Hex(topic, sizeof(topic));
     Wipe(master, sizeof(master)), Wipe(pass, sizeof(pass));
     k.valid = true;
     return k;

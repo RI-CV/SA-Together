@@ -21,10 +21,10 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     coopDir = coopDirectory;
     gameDir = ModuleDir(nullptr);
     iniPath = coopDir + L"coop.ini";
-    // SACOOP_CONFIG=<file> (environment) selects another config: several game copies on one PC,
+    // SATOGETHER_CONFIG=<file> (environment) selects another config: several game copies on one PC,
     // test setups. The command line is avoided because modloader chokes on unknown arguments.
     wchar_t env[MAX_PATH];
-    DWORD envLen = GetEnvironmentVariableW(L"SACOOP_CONFIG", env, MAX_PATH);
+    DWORD envLen = GetEnvironmentVariableW(L"SATOGETHER_CONFIG", env, MAX_PATH);
     bool absolute = envLen > 1 && (env[1] == L':' || (env[0] == L'\\' && env[1] == L'\\'));  // tests keep theirs aside
     if (envLen > 0 && envLen < MAX_PATH) iniPath = absolute ? std::wstring(env) : coopDir + env;
     int argc = 0;

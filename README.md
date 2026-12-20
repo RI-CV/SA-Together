@@ -460,12 +460,14 @@ y se maneja con el ratón o con el teclado. Su menú:
 - **Opciones:** juego, voz, teclas y lanzador. "Arte del menú" permite usar imágenes propias: cada tipo tiene su carpeta
   (`personajes`, `fondos` y `skins`, en `%LOCALAPPDATA%\SA-Together\arte`), con el formato y las medidas indicados en
   pantalla. "Descargar arte original" copia ahí el del juego como ejemplo.
+- **Estado en Discord** (en Opciones, Lanzador): con Discord abierto en el mismo PC, tus amigos ven que juegas a
+  SA:Together, la misión o dónde estás, cuántos juegan y, si te uniste a una partida, el nick del host. Viene encendido.
 - **Ayuda:** prueba de conexión, revisión de archivos y "Reunir los registros", que deja en el escritorio un archivo para
   adjuntar a un reporte.
 
 Antes de cada partida que creas, el lanzador guarda una copia de tus guardados. También avisa si falta el cargador ASI o
 si la pantalla ampliada de Windows impide abrir el juego ("Cannot find … video mode"), y lo corrige con un clic. Al
-actualizar conserva `coop.ini` y `server.ini`: solo agrega las opciones que falten. Si la carpeta tiene SA:COOP, pregunta
+actualizar conserva `coop.ini` y `server.ini`: solo agrega las opciones que falten. Si la carpeta tiene otro mod cooperativo, pregunta
 antes de reemplazarlo. Sin internet funciona igual.
 
 No hace falta marcar nada en las propiedades de compatibilidad de `gta_sa.exe`: el mod declara el juego "DPI aware",
@@ -477,8 +479,7 @@ El historial de cada versión está en [HISTORIAL.md](HISTORIAL.md).
 
 Para actualizar, usa la pestaña Versiones del lanzador o descomprime el nuevo paquete sobre los archivos anteriores. Tu configuración y el progreso de los
 compañeros se conservan, y no hace falta volver a ejecutar `install.bat`. Todos los jugadores deben actualizar: la 2.0.0
-cambió el protocolo de red y **no se conecta con las versiones 1.x**. Aunque comparte el protocolo 68 con SA:COOP 0.3.6,
-jugar entre los dos mods no está probado.
+cambió el protocolo de red y **no se conecta con las versiones 1.x** ni con otros mods cooperativos.
 
 ## Cómo jugar
 
@@ -493,8 +494,6 @@ así que envíalo solo a las personas con las que juegas.
 El amigo abre la pestaña "Unirse", pega el código y hace clic en "Conectar". Después, el mundo del host se carga del
 lado del amigo. Un amigo en la misma red puede escribir la dirección de la línea "En la misma red" que aparece bajo el
 código del host.
-
-<p align="center"><img src="docs/images/menu.jpg" alt="La ventana del mod en ruso: la pestaña Crear partida con 4 jugadores elegidos" width="600"></p>
 
 La imagen muestra la ventana en ruso. ES arriba a la derecha la cambia a español.
 

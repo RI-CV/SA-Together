@@ -10,7 +10,7 @@ namespace coop::launcher::games {
 // its game; the code comes sealed for this launcher alone.
 using Game = lobby::Listed;
 
-// The list is SA:COOP's: hidden until SA:Together has its own (docs/PLAN-v2.0.0.md, step 7)
+// The list in the launcher is hidden; the F9 window has it (docs/PLAN-v2.0.0.md, step 7)
 inline constexpr bool kOpenGames = false;
 
 enum class State { Idle, Loading, Ready, Failed };

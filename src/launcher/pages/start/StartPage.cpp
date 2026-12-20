@@ -59,7 +59,7 @@ private:
             m_error.clear();
         }
 
-        if (!c.mod.empty() && ui.Row(c.foreign ? L"SA:COOP" : L"SA:Together", state, 30, 372 + ui.ItemHeight(), w)) {
+        if (!c.mod.empty() && ui.Row(c.foreign ? TR(L"Другой мод", L"Another mod") : L"SA:Together", state, 30, 372 + ui.ItemHeight(), w)) {
             DWORD error = 0;
             m_error = game::Running(game::CurrentDir()) ? TR(L"Сначала закройте игру.", L"Close the game first.")
                       : game::SetModEnabled(c.disabled, error)

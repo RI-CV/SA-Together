@@ -22,7 +22,7 @@ std::wstring Data() {
     static std::wstring dir = [] {
         // tests: a folder of their own, the player's settings and backups stay untouched
         wchar_t test[MAX_PATH] = L"";
-        if (GetEnvironmentVariableW(L"SACOOP_LAUNCHER_DATA", test, MAX_PATH) && *test) {
+        if (GetEnvironmentVariableW(L"SATOGETHER_LAUNCHER_DATA", test, MAX_PATH) && *test) {
             std::wstring d = test;
             if (d.back() != L'\\') d += L'\\';
             EnsureDirectory(d);

@@ -16,7 +16,7 @@ namespace coop::nat {
 std::string TracePath(uint32_t ipNet, const std::atomic<bool>& quit) {
     HANDLE icmp = IcmpCreateFile();
     if (icmp == INVALID_HANDLE_VALUE) return "(no ICMP here)";
-    char data[] = "SA-COOP";
+    char data[] = "SA-Together";
     // the reply, the echoed data, and the quoted header of a router's "time exceeded", with room to spare
     alignas(8) unsigned char reply[sizeof(ICMP_ECHO_REPLY) + sizeof(data) + 64];
     std::string hops, end = "the address itself did not answer";

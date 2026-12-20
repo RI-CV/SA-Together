@@ -3,11 +3,11 @@
 
 namespace coop::launcher::invitelink {
 
-// The invite link (lobby::Link) opened in the browser: the site's page turns it into sacoop://join?g=<id>&k=<key>, and
+// The invite link (lobby::Link) opened in the browser: satogether://join?g=<id>&k=<key>, and
 // Windows starts the launcher with it (--link). The «Подключиться» page opens with the link in its field, and the host is
 // asked only when the player presses the button: any page on the internet can open such a link, and an answered request
 // starts the game and connects it.
-void Register();  // sacoop: links of this Windows user open in this SA-COOP.exe from now on
+void Register();  // satogether: links of this Windows user open in this sa_together.exe from now on
 
 constexpr const wchar_t* kGameWindow = L"Grand theft auto San Andreas";  // the window class of the game (0x8716D8)
 // To the window of that class, a running game's or another launcher's: true when it took the link, and it comes forward

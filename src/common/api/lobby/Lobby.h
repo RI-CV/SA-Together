@@ -16,7 +16,7 @@ namespace coop::lobby {
 
 // 2 since 09.12.2026: the id comes from the host's key and the end of a game carries the host's proof (the security
 // check of 09.12: anybody could take a listed game's id with a key of its own, or end it). Format 1 is not read.
-// SA:Together's own list, apart from SA:COOP's ("sacoop-lobby-2"): its games have the fork's functions and its third language.
+// SA:Together's own list: its games have the fork's functions and its third language.
 constexpr const char* kTopic = "satogether-lobby-1";
 // The servers count a visitor's messages a day (ntfy.sh takes 250 and answers 429 after), and the invite code's signalling
 // goes through the same servers from the same address: a repeat every 150 s is ten hours of hosting there.
@@ -78,9 +78,9 @@ std::vector<Listed> Collect(const std::vector<std::string>& messages);
 
 // The invite link (15.12.2026): a request to join a game that need not be in the list. It holds the game's id and its
 // host's key for this run of the server, no code, address, password or nickname: whoever has it asks, the host lets each
-// one in or not, and a new server is a new key. The site's page hands it on as sacoop://join?g=<id>&k=<key>.
+// one in or not, and a new server is a new key. Its form: satogether://join?g=<id>&k=<key>.
 std::string Link(const Game& g);
-// A link of either form, alone or in the message it came with: 1 (id and pub filled), 0 no link there, -1 a cut or an old one
+// A link, alone or in the message it came with: 1 (id and pub filled), 0 no link there, -1 a cut or an old one
 int ParseLink(const std::string& text, Game& game);
 constexpr uint32_t kLinkMessage = 0x4B4E494C;  // WM_COPYDATA's dwData: the launcher gives a link to a running game or launcher
 

@@ -1,4 +1,4 @@
-// coop.dll / coop.asi — SA:COOP game client.
+// coop.dll / coop.asi — SA:Together game client.
 // Loaded either by the ASI loader of the game (coop.asi in the game folder) or injected by the launcher.
 #include <windows.h>
 

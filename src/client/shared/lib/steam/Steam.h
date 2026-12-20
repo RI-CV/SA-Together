@@ -2,7 +2,7 @@
 // Steam as a third way into a game, beside the invite code and ZeroTier (09.12.2026): a host's game makes a private Steam
 // lobby with its invite code and password, the host invites a friend from Steam, and the friend's game joins by that
 // code with the packets carried by Steam (ISteamNetworkingMessages: straight when it can, else Valve's relays).
-// Steam knows SA:COOP as Valve's test application Spacewar (AppID 480), as the SA:United fork does: the players' Steam
+// Steam knows the mod as Valve's test application Spacewar (AppID 480), as the SA:United fork does: the players' Steam
 // shows "Spacewar" while the game runs. Valve's coop\steam_api.dll is loaded by its full path; without it, or without a
 // running Steam, nothing here starts and the other ways are as they were.
 #include <cstdint>

@@ -127,15 +127,15 @@ struct Reg {
     Reg() { core::RegisterModule(&g_module); }
 } g_reg;
 
-// A Steam invite the launcher took while no game ran: it started the game with the friend's lobby in SACOOP_STEAM_LOBBY.
+// A Steam invite the launcher took while no game ran: it started the game with the friend's lobby in SATOGETHER_STEAM_LOBBY.
 // Joined once the main menu is up, as the start from coop.ini is (Core's auto-connect).
 void LauncherInvite() {
     static bool done = false;
     if (done || game::GameState() < game::GAME_STATE_FRONTEND_IDLE) return;
     done = true;
     wchar_t v[32] = {};
-    if (!GetEnvironmentVariableW(L"SACOOP_STEAM_LOBBY", v, 32)) return;
-    SetEnvironmentVariableW(L"SACOOP_STEAM_LOBBY", nullptr);
+    if (!GetEnvironmentVariableW(L"SATOGETHER_STEAM_LOBBY", v, 32)) return;
+    SetEnvironmentVariableW(L"SATOGETHER_STEAM_LOBBY", nullptr);
     uint64_t lobby = wcstoull(v, nullptr, 10);
     if (!lobby) return;
     LOGI("Steam: the launcher took a friend's invite, joining its lobby");

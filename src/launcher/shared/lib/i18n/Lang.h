@@ -24,5 +24,5 @@ const wchar_t* Text(const wchar_t* ru, const wchar_t* en);
 }  // namespace coop::launcher
 
 // A text of the interface, where it is used: TR(L"Начать игру", L"Start game"). The Spanish one is in Spanish.cpp, by the
-// English one, so the pages stay as SA:COOP has them (tools/launcher_texts.py finds those without it).
+// English one, so the pages stay as they were (tools/launcher_texts.py finds those without it).
 #define TR(ru, en) (::coop::launcher::Text((ru), (en)))

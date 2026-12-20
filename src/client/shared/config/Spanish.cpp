@@ -1,7 +1,7 @@
 // The interface in Spanish (the user's wish, 08.12): each text by its English one, as TR has it in the code. A text not
 // here is shown in English; tools/spanish_check.py finds those, and the ones whose printf parts differ.
 // The server sends its texts made up already, in Russian and English: they are recognised here by their English pattern,
-// so a player reads Spanish on any server, SA:COOP's own too.
+// so a player reads Spanish on any server.
 #include <cstring>
 #include <string_view>
 #include <unordered_map>
@@ -214,10 +214,10 @@ const Pair kTexts[] = {
      "Conectando. El mundo del host se cargará en lugar de tu partida actual."},
     {"You left the co-op game.", "Saliste de la partida cooperativa."},
     {"The server did not start: the port is taken, or an antivirus stopped it. See coop\\server-data\\server.log "
-     "(%LOCALAPPDATA%\\SA-COOP\\server-data for a game in Program Files), and if it is empty, add the game folder to the "
+     "(%LOCALAPPDATA%\\SA-Together\\server-data for a game in Program Files), and if it is empty, add the game folder to the "
      "antivirus exclusions.",
      "El servidor no se inició: el puerto está ocupado o lo detuvo un antivirus. Mira coop\\server-data\\server.log "
-     "(%LOCALAPPDATA%\\SA-COOP\\server-data si el juego está en Archivos de programa) y, si está vacío, añade la carpeta "
+     "(%LOCALAPPDATA%\\SA-Together\\server-data si el juego está en Archivos de programa) y, si está vacío, añade la carpeta "
      "del juego a las exclusiones del antivirus."},
     {"The host never sent the world.", "El host no llegó a enviar el mundo."},
     {"The host moved on in the story. Loading their world, you stay where you are...",

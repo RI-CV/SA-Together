@@ -13,7 +13,7 @@
 //  * A name from the network is made a path only after skin::SafeName, the extensions are these four, nothing that runs.
 //    The model is checked before the game gets it, as any own skin's (entities/skin).
 //  * The disk is another thread's work: reading hundreds of MB would stand the game still.
-//  * Through an older server (SA:COOP 0.3.5) a piece goes to everybody and counts as the game's own traffic, 8 MB in 10 s
+//  * Through an older server (protocol 67) a piece goes to everybody and counts as the game's own traffic, 8 MB in 10 s
 //    and the sender is kicked: there it goes at 400 KB/s at most.
 #include "features/skin-share/SkinShare.h"
 
