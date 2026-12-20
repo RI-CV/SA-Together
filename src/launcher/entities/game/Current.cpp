@@ -50,7 +50,7 @@ void Recheck() {
     g_check = Inspect(g_dir);
     Language language = SystemLanguage();
     LanguageFromCode(settings::Get().language, language);
-    Ini ini;  // SA:COOP knows no Spanish: its file says nothing of the launcher's language
+    Ini ini;  // the mod it was made from knows no Spanish: its file says nothing of the launcher's language
     if (!g_dir.empty() && !g_check.foreign && ini.Load(CoopDir(g_dir) + L"coop.ini"))
         LanguageFromCode(ToLower(ini.Get("player", "language")), language);
     SetLanguage(language);

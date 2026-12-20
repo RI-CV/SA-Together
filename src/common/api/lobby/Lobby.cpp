@@ -85,14 +85,14 @@ bool IsId(const std::string& s, size_t len) {
 // both sides' keys and the request bind the answer: another request's or another host's opens nothing
 void Keys(const crypto::KexPair& mine, const uint8_t theirs[crypto::kPubLen], const Ask& ask, const uint8_t hostPub[crypto::kPubLen],
           const std::string& id, uint8_t out[64]) {
-    std::string t = "sacoop-lobby-answer|" + id + "|" + ask.reply + "|";
+    std::string t = "satogether-lobby-answer|" + id + "|" + ask.reply + "|";
     t.append((const char*)ask.pub, crypto::kPubLen);
     t.append((const char*)hostPub, crypto::kPubLen);
     crypto::SessionKeys(mine, theirs, (const uint8_t*)t.data(), t.size(), nullptr, out);
 }
 
 void Commit(const uint8_t secret[kSecretLen], uint8_t out[kCommitLen]) {
-    static const char kKey[] = "sacoop-lobby-end";
+    static const char kKey[] = "satogether-lobby-end";
     uint8_t mac[64];
     crypto::Hmac(kKey, sizeof kKey - 1, secret, kSecretLen, mac);
     memcpy(out, mac, kCommitLen);
@@ -101,7 +101,7 @@ void Commit(const uint8_t secret[kSecretLen], uint8_t out[kCommitLen]) {
 }  // namespace
 
 std::string IdOf(const uint8_t pub[crypto::kPubLen], const uint8_t commit[kCommitLen]) {
-    static const char kKey[] = "sacoop-lobby-id";
+    static const char kKey[] = "satogether-lobby-id";
     uint8_t both[crypto::kPubLen + kCommitLen], mac[64];
     memcpy(both, pub, crypto::kPubLen);
     memcpy(both + crypto::kPubLen, commit, kCommitLen);
@@ -215,12 +215,11 @@ std::vector<Listed> Collect(const std::vector<std::string>& messages) {
 }
 
 std::string Link(const Game& g) {
-    return "https://karimov-akbar.github.io/sa-coop-landing/join#g=" + g.id + "&k=" + Hex(g.pub, crypto::kPubLen);
+    return "satogether://join?g=" + g.id + "&k=" + Hex(g.pub, crypto::kPubLen);
 }
 
 int ParseLink(const std::string& text, Game& game) {
-    size_t at = text.find("/sa-coop-landing/join");
-    if (at == std::string::npos) at = text.find("sacoop://join");
+    size_t at = text.find("satogether://join");
     if (at == std::string::npos) return 0;
     at = text.find("g=", at);
     constexpr size_t kId = 2, kKey = 21, kLen = 85;  // g=<16>&k=<64>
@@ -235,8 +234,8 @@ int ParseLink(const std::string& text, Game& game) {
     return 1;
 }
 
-std::string AskTopic(const std::string& id) { return "sacoop-ask-" + id; }
-std::string ReplyTopic(const std::string& reply) { return "sacoop-reply-" + reply; }
+std::string AskTopic(const std::string& id) { return "satogether-ask-" + id; }
+std::string ReplyTopic(const std::string& reply) { return "satogether-reply-" + reply; }
 
 std::string FormatAsk(const Ask& a) {
     return "ASK " + Hex(a.nickname.substr(0, 64)) + " " + a.reply + " " + Hex(a.pub, crypto::kPubLen);

@@ -116,7 +116,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     bool shot = argc > 1 && wcscmp(argv[1], L"--shot") == 0;
 
-    // --link <sacoop://join?...>: an invite link from the browser. The game takes it when it runs, else the launcher does.
+    // --link <satogether://join?...>: an invite link from the browser. The game takes it when it runs, else the launcher does.
     std::string link = argc > 2 && wcscmp(argv[1], L"--link") == 0 ? WideToUtf8(argv[2]) : "";
     if (!link.empty() && invitelink::Send(invitelink::kGameWindow, link)) return 0;
 
@@ -142,7 +142,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (shot) {
         code = Shot(argc, argv);
     } else {
-        // no invitelink::Register(): the sacoop: links are SA:COOP's, its launcher may be on this PC too
+        // no invitelink::Register(): no page hands out satogether: links yet
         invitelink::Keep(link);
         app::Router router;
         router.Open(boot::FirstPage());

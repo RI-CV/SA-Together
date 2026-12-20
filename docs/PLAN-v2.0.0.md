@@ -36,9 +36,9 @@ La fusión se simuló sin compilar. Los conflictos son los que detecta git; los 
 
 ### Propuestas sin objeción (se aplican salvo aviso)
 
-- Se mantiene el protocolo 68, para poder jugar con SA:COOP 0.3.6 en PC. Esos jugadores no verán las funciones propias.
+- Se mantiene el protocolo 68, pero con etiquetas de red propias: SA:Together no se conecta con SA:COOP (decidido el 20-12-2026).
 - La lista de partidas abiertas es propia, separada de la de SA:COOP.
-- El estado en Discord y el enlace de invitación quedan fuera de la 2.0.0: necesitan una aplicación de Discord y una página web propias.
+- El estado en Discord entra en la 2.0.0 con una aplicación propia (decidido el 20-12-2026). El enlace de invitación queda fuera: necesita una página web propia.
 - Quien actualiza conserva lo que ya tenga en `coop.ini`, también Project2DFX encendido.
 
 ### Por decidir
@@ -136,7 +136,7 @@ El error es `Cannot find 1920x1080x32 video mode`: con la pantalla ampliada en W
 ### 2.6. Comprobación
 
 - Imágenes de todas las pantallas en español, inglés y ruso, en 1280x720, 1920x1080 y 2560x1080. El lanzador trae un modo para generarlas sin abrir la ventana (`--shot`).
-- Pruebas con una carpeta de datos aparte (`SACOOP_LAUNCHER_DATA`), sin tocar la configuración real.
+- Pruebas con una carpeta de datos aparte (`SATOGETHER_LAUNCHER_DATA`), sin tocar la configuración real.
 - Instalar, actualizar y volver a una versión anterior en una copia del juego, no en la instalación principal.
 
 **Listo cuando:** el autor de SA:Together lo prueba y aprueba su aspecto.
@@ -221,7 +221,7 @@ Si la 0.3.7 ya los trae, se usan los arreglos de su autor.
 1. Comprobar el orden de los caminos: directo, TCP, ZeroTier y, al final, el retransmisor si el anfitrión configuró uno.
 2. Activar la invitación por Steam. Mientras se juega, Steam muestra "Spacewar"; se indica en el README y se puede apagar.
 3. Poner la lista de partidas abiertas en F9, en un canal propio. Viene apagada: el anfitrión elige aparecer. Publica su apodo, la misión, la cantidad de jugadores y el idioma.
-4. Ocultar el enlace de invitación y el estado en Discord.
+4. Ocultar el enlace de invitación (el estado en Discord vuelve con la aplicación propia).
 
 ## Paso 8. Subsección "Experimental" en F9
 
@@ -277,7 +277,7 @@ Las pruebas que menciona el autor de SA:COOP no están en su repositorio, así q
 | Misiones | Dam and Blast, Catalyst, Vertical Bird, Up Up and Away, Amphibious Assault, Da Nang Thang y Mike Toreno |
 | Partidas con mods | Una partida con mods de mapa o de tiendas |
 | Más jugadores | Desafío de 3 o 4, si hay gente para probarlo |
-| Compatibilidad | Entrar a SA:COOP 0.3.6 y que uno de ellos entre a SA:Together |
+| Compatibilidad | SA:COOP 0.3.6 y SA:Together no se conectan entre sí, en ninguno de los dos sentidos |
 
 Project2DFX puede seguir con fallos sin frenar la versión. Un cierre del juego, una partida dañada o una pérdida de progreso sí la frenan.
 
@@ -322,7 +322,6 @@ Lo que falle o quede a medias va a "Experimental".
 
 ## Paso 15. Sin fecha
 
-- **Discord:** requiere crear una aplicación propia.
 - **Enlace de invitación:** requiere una página web propia y un tipo de enlace distinto del de SA:COOP.
 
 ---

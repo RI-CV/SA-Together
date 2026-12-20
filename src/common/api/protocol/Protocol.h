@@ -1,5 +1,5 @@
 #pragma once
-// SA:COOP network protocol. See docs/PROTOCOL.md.
+// SA:Together network protocol. See docs/PROTOCOL.md.
 //
 // Every ENet packet starts with a one-byte message id.
 //  * ids < 64  — service messages, handled by the server itself;
@@ -45,8 +45,8 @@ enum MsgId : uint8_t {
     C_WORLD_NEWGAME = 10,    // host: it plays a new game's prologue (no save of it can exist yet)
     C_WORLD_FOLLOW = 11,     // host: the prologue is over but cannot be saved yet: partners follow in a new game
     C_GAME_ID = 12,          // host: u32 game it plays (0 = unknown save): the partners' profiles are per game
-    C_MODS = 13,             // host: bytes its modloader mods (features/mod-check; opaque for the server). Servers of SA:COOP
-                             // 0.3.5 and older drop it, their partners join with no check
+    C_MODS = 13,             // host: bytes its modloader mods (features/mod-check; opaque for the server). Older servers
+                             // drop it, their partners join with no check
     C_VEHICLE_SPAWNER = 14,  // host: u8 any vehicle may be called now (F9, in the game). Servers before 1.1.0 drop it
 
     // ---- server -> client ----

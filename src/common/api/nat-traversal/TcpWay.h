@@ -20,8 +20,8 @@ namespace coop::nat {
 // The joiner says kTcpHello, a nonce (16) and the code's proof over it ('P', crypto::Proof); a server whose code it is
 // answers kTcpWelcome and its own proof over the same nonce ('A'), any other closes the connection (protocol 68). Then
 // datagrams both ways, each after its length (2 bytes, little-endian).
-constexpr const char kTcpHello[] = "SACOOP-TCP3";
-constexpr const char kTcpWelcome[] = "SACOOP-TCPOK3";
+constexpr const char kTcpHello[] = "SATOGR-TCP3";
+constexpr const char kTcpWelcome[] = "SATOGR-TCPOK3";
 constexpr size_t kTcpHelloLen = sizeof(kTcpHello) - 1 + crypto::kNonceLen + crypto::kMacLen;
 constexpr size_t kTcpWelcomeLen = sizeof(kTcpWelcome) - 1 + crypto::kMacLen;
 constexpr size_t kTcpMaxDatagram = 4096;      // ENet's are an MTU at most (1200)

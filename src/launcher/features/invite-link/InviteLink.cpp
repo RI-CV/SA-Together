@@ -16,14 +16,14 @@ std::string g_link;
 void Register() {
     wchar_t self[MAX_PATH * 2];
     GetModuleFileNameW(nullptr, self, MAX_PATH * 2);
-    const std::wstring key = L"Software\\Classes\\sacoop";
+    const std::wstring key = L"Software\\Classes\\satogether";
     auto set = [](const std::wstring& at, const wchar_t* name, const std::wstring& value) {
         return RegSetKeyValueW(HKEY_CURRENT_USER, at.c_str(), name, REG_SZ, value.c_str(), (DWORD)((value.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
     };
     // --link first: whatever a page puts into its link, the launcher reads the argument after it as a link and no other
-    if (!set(key, nullptr, L"URL:SA:COOP") || !set(key, L"URL Protocol", L"") ||
+    if (!set(key, nullptr, L"URL:SA:Together") || !set(key, L"URL Protocol", L"") ||
         !set(key + L"\\shell\\open\\command", nullptr, L"\"" + std::wstring(self) + L"\" --link \"%1\""))
-        LOGW("Invite links: sacoop: is not registered");
+        LOGW("Invite links: satogether: is not registered");
 }
 
 bool Send(const wchar_t* windowClass, const std::string& link) {

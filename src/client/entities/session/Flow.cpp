@@ -269,7 +269,7 @@ bool StartServerProcess(const std::wstring& worldPath, bool newGame) {
 void StopServerProcess() {
     if (g_serverProcess) {
         wchar_t name[64];
-        swprintf(name, 64, L"Local\\SA-COOP-stop-%lu", GetProcessId(g_serverProcess));
+        swprintf(name, 64, L"Local\\SA-Together-stop-%lu", GetProcessId(g_serverProcess));
         if (HANDLE stop = OpenEventW(EVENT_MODIFY_STATE, FALSE, name)) {
             SetEvent(stop);
             CloseHandle(stop);
@@ -794,10 +794,10 @@ void Update() {
         case Phase::StartingServer:
             if (!ServerProcessAlive()) {
                 Fail(TR("Сервер не запустился: порт уже занят, или его остановил антивирус. Подробности в файле "
-                        "coop\\server-data\\server.log (если игра стоит в Program Files, то в %LOCALAPPDATA%\\SA-COOP\\server-data), "
+                        "coop\\server-data\\server.log (если игра стоит в Program Files, то в %LOCALAPPDATA%\\SA-Together\\server-data), "
                         "а если он пустой, добавьте папку игры в исключения антивируса.",
                         "The server did not start: the port is taken, or an antivirus stopped it. See coop\\server-data\\server.log "
-                        "(%LOCALAPPDATA%\\SA-COOP\\server-data for a game in Program Files), and if it is empty, add the game "
+                        "(%LOCALAPPDATA%\\SA-Together\\server-data for a game in Program Files), and if it is empty, add the game "
                         "folder to the antivirus exclusions."));
                 break;
             }
@@ -1075,7 +1075,7 @@ void LoadHostWorld(const std::vector<uint8_t>& data) {
     }
     wchar_t local[MAX_PATH];
     if (DWORD n = written ? 0 : GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH); n && n < MAX_PATH) {
-        std::wstring dir = std::wstring(local) + L"\\SA-COOP\\world\\";
+        std::wstring dir = std::wstring(local) + L"\\SA-Together\\world\\";
         EnsureDirectory(dir);
         path = dir + L"partner_world.b";
         written = WriteFileBytes(path, data.data(), data.size());

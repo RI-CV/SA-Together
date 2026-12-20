@@ -9,7 +9,7 @@ namespace coop::launcher::gfx {
 
 using Colour = uint32_t;  // 0xAARRGGBB
 
-// The kit's colours: the site's CSS, «SA:COOP UI Kit» in Figma
+// The kit's colours: the San Andreas menus'
 namespace colour {
 constexpr Colour kNormal = 0xFF4A5A6B;    // a menu item without the cursor
 constexpr Colour kSelected = 0xFFACCBF1;  // under the cursor, titles

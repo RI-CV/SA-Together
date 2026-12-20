@@ -139,16 +139,16 @@ void Pass(const ui::Input& in, HDC target = nullptr) {
 }
 
 // A Steam invite the player accepted while the launcher was open and no game ran: the game starts with the friend's
-// lobby in SACOOP_STEAM_LOBBY, and the mod joins it from the main menu (features/steam-join of the client). Started as
+// lobby in SATOGETHER_STEAM_LOBBY, and the mod joins it from the main menu (features/steam-join of the client). Started as
 // alone (auto_connect off for it): the invite is the way in. Then as the launcher's setting says after a start.
 void SteamTick() {
     const std::wstring& dir = game::CurrentDir();
     uint64_t lobby = steaminvite::Tick(launch::Watching() || (!dir.empty() && game::Running(dir)));
     if (!lobby) return;
     steaminvite::Stop();
-    SetEnvironmentVariableW(L"SACOOP_STEAM_LOBBY", std::to_wstring(lobby).c_str());
+    SetEnvironmentVariableW(L"SATOGETHER_STEAM_LOBBY", std::to_wstring(lobby).c_str());
     std::wstring problem = launch::Start(launch::Mode::Solo);
-    SetEnvironmentVariableW(L"SACOOP_STEAM_LOBBY", nullptr);
+    SetEnvironmentVariableW(L"SATOGETHER_STEAM_LOBBY", nullptr);
     if (!problem.empty()) {
         MessageBoxW(g_hwnd, problem.c_str(), L"SA:Together", MB_ICONWARNING);
         return;

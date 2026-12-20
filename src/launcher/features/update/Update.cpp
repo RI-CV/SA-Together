@@ -106,7 +106,7 @@ bool Same(const std::wstring& path, const zip::Entry& e, bool verify) {
 // A running exe or a loaded DLL cannot be replaced, but it can be renamed: it then goes when nothing holds it
 bool PutInPlace(const std::wstring& from, const std::wstring& to) {
     if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
-    std::wstring old = to + L".sacoop-old";
+    std::wstring old = to + L".satogether-old";
     DeleteFileW(old.c_str());
     if (MoveFileExW(to.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING)) {
         if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_WRITE_THROUGH)) return true;
@@ -118,7 +118,7 @@ bool PutInPlace(const std::wstring& from, const std::wstring& to) {
 bool WriteEntry(const zip::Entry& e, std::string_view packed, const std::wstring& target, DWORD& error) {
     size_t slash = target.find_last_of(L'\\');
     if (slash != std::wstring::npos) EnsureDirectory(target.substr(0, slash));
-    std::wstring tmp = target + L".sacoop-new";
+    std::wstring tmp = target + L".satogether-new";
     FILE* f = _wfopen(tmp.c_str(), L"wb");
     if (!f) {
         error = GetLastError();
@@ -379,7 +379,7 @@ void Tick() {
         if (s.phase != Phase::Done) s.phase = older ? Phase::Available : Phase::Ready;
     });
     // an update by itself, never a first install (that is the player's choice on the install page) or with the game on
-    // and never SA:COOP into SA:Together: another mod, the player's choice on the main screen
+    // and never another co-op mod into SA:Together, the player's choice on the main screen
     if (older && !have.empty() && !game::Current().foreign && settings::Get().autoUpdate && !settings::Current()->keep && !g_autoHeld && !dir.empty() && !game::Running(dir)) Run(false);
 }
 
@@ -425,7 +425,7 @@ void Tidy() {
     std::vector<std::wstring> dirs{paths::Exe()};
     if (const std::wstring& dir = game::CurrentDir(); !dir.empty()) dirs.push_back(dir), dirs.push_back(game::CoopDir(dir));
     for (const std::wstring& dir : dirs)
-        for (const wchar_t* mask : {L"*.sacoop-old", L"*.sacoop-new"}) {
+        for (const wchar_t* mask : {L"*.satogether-old", L"*.satogether-new"}) {
             WIN32_FIND_DATAW fd;
             HANDLE h = FindFirstFileW((dir + mask).c_str(), &fd);
             if (h == INVALID_HANDLE_VALUE) continue;

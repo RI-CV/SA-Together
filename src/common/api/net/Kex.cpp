@@ -10,7 +10,7 @@ namespace {
 // what both ends' keys are made over: the two keys, nonces and the flags, in this order
 std::vector<uint8_t> Transcript(const KexHello& h, const KexReply& r) {
     std::vector<uint8_t> t;
-    const char kLabel[] = "sacoop-kex1";
+    const char kLabel[] = "satogr-kex1";
     t.insert(t.end(), kLabel, kLabel + sizeof(kLabel) - 1);
     t.insert(t.end(), h.pub, h.pub + sizeof(h.pub));
     t.insert(t.end(), h.nonce, h.nonce + sizeof(h.nonce));

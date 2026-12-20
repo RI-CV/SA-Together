@@ -5,7 +5,7 @@
 namespace coop::nat {
 
 namespace {
-constexpr char kPlainMagic[] = "SACOOP-SHAPE";
+constexpr char kPlainMagic[] = "SATOGR-SHAPE";
 constexpr size_t kPlainLen = sizeof(kPlainMagic) - 1 + 8 + 1 + 2;
 constexpr size_t kStunLen = 20 + 12 + 8;  // header, XOR-MAPPED-ADDRESS, FINGERPRINT
 constexpr size_t kRandomLen = 48;

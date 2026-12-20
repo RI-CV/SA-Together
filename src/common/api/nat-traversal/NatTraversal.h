@@ -167,16 +167,16 @@ std::string FormatEndpoints(const std::vector<Endpoint>& list);
 // answer counts (a LAN can hold another game's server), and one seen on the way proves nothing for the next probe. Up
 // to 0.3.6's 12th test build both carried a tag of the secret, the same in every probe: whoever saw one answered for
 // the host.
-constexpr const char kProbeMagic[] = "SACOOP-PROBE3";
-constexpr const char kAckMagic[] = "SACOOP-ACK3";
+constexpr const char kProbeMagic[] = "SATOGR-PROBE3";
+constexpr const char kAckMagic[] = "SATOGR-ACK3";
 constexpr size_t kProbeLen = sizeof(kProbeMagic) - 1 + crypto::kNonceLen + crypto::kMacLen;
 constexpr size_t kAckLen = sizeof(kAckMagic) - 1 + crypto::kNonceLen + crypto::kMacLen;
 // what marks the server's packets of each look for the code's joiner (PacketShapes.h)
 uint64_t ShapeTagOf(const crypto::CodeKeys& keys);
-constexpr const char kPunchMagic[] = "SACOOP-PUNCH";
+constexpr const char kPunchMagic[] = "SATOGR-PUNCH";
 // LAN discovery for a joiner behind the same public address as the host (same flat, same carrier NAT):
 // broadcast kDiscoverMagic to the server port, the server answers kHereMagic + "<port>"
-constexpr const char kDiscoverMagic[] = "SACOOP-DISCOVER";
-constexpr const char kHereMagic[] = "SACOOP-HERE ";
+constexpr const char kDiscoverMagic[] = "SATOGR-DISCOVER";
+constexpr const char kHereMagic[] = "SATOGR-HERE ";
 
 }  // namespace coop::nat

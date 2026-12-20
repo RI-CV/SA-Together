@@ -212,8 +212,8 @@ private:
         };
         const game::Check& c = game::Current();
         std::wstring name = L"SA:Together " + Utf8ToWide(r.version), text;
-        if (c.foreign) text = TR(L"В этой папке стоит SA:COOP. SA:Together заменит его, настройки и сохранения останутся.",
-                                 L"This folder has SA:COOP. SA:Together takes its place, your settings and saves stay.");
+        if (c.foreign) text = TR(L"В этой папке стоит другой кооперативный мод. SA:Together заменит его, настройки и сохранения останутся.",
+                                 L"This folder has another co-op mod. SA:Together takes its place, your settings and saves stay.");
         else if (than < 0) text = TR(L"Старая версия может работать хуже и не понимать новые файлы. Лаунчер больше не будет сам обновлять эту папку.",
                                      L"An older version may be less stable and not understand newer files. The launcher stops updating this folder by itself.");
         if (!c.foreign && !c.mod.empty() && c.mod != "?" && c.mod.substr(0, c.mod.find('.')) != r.version.substr(0, r.version.find('.')))

@@ -26,7 +26,7 @@ void RenderOverlay() {
     auto& net = Net();
     bool frontend = game::GameState() != game::GAME_STATE_IDLE;
 
-    // bottom-right, in the game's menus: the way to the co-op window. Online it said "SA:COOP · host · 42 ms" all game long;
+    // bottom-right, in the game's menus: the way to the co-op window. Online it said "SA:Together · host · 42 ms" all game long;
     // the players know the mod, and the F2 list shows each one's ping and who hosts (the user's word, 16.11).
     if (!net.Online() && frontend)
         g.Text(FONT_SMALL, g.Width() - 16 * s, g.Height() - g.LineHeight(FONT_SMALL) - 10 * s,

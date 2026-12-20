@@ -97,7 +97,7 @@ Checkboxes above the "Start the server" button:
 Saves:
   * Save as usual. Your friend's progress is saved together with yours.
   * Your friends' progress is kept in the coop\server-data folder. If the game is in Program
-    Files, it is in %LOCALAPPDATA%\SA-COOP\server-data. Do not delete this folder.
+    Files, it is in %LOCALAPPDATA%\SA-Together\server-data. Do not delete this folder.
   * The mod knows a friend by the nickname. With another nickname they start from zero.
   * If you load an old save, your friend gets the weapons they had at that time.
 
@@ -159,11 +159,11 @@ connects again by itself for up to 3 minutes, in the same place and with the sam
 Relay metered.ca. It gives 20 GB a month for free. That is enough for hundreds of hours. The
 host turns it on:
   1) Sign up at https://www.metered.ca and open the TURN Server section.
-  2) Create an App. Any name in Latin letters will do, for example sacoop-ivan.
+  2) Create an App. Any name in Latin letters will do, for example satogether-ivan.
   3) Copy the API Key. It is in Developers / API Key or in TURN Server > Credentials.
   4) Open the file coop\server.ini in Notepad. It appears after you create a game for the
      first time. Put the name of your app and the key into its last line:
-       turn = metered:sacoop-ivan:YOUR_API_KEY
+       turn = metered:satogether-ivan:YOUR_API_KEY
   5) Create the game again and send your friend the new code. Your friend changes nothing.
 
 Tunnel playit.gg, if metered.ca does not open. The host turns it on too:
@@ -376,6 +376,9 @@ line is not there, add it.
 
   [voice]
   proximity = 2         do not hear a friend farther than 60 m or in another building
+
+  [discord]
+  enabled = 0           do not show your friends in Discord that you play
 
   [steam]
   enabled = 0           turn off joining through Steam

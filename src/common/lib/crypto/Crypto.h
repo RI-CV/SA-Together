@@ -29,7 +29,7 @@ struct CodeKeys {
     uint8_t probe[kKeyLen] = {};   // the proofs of a probe and its answer (UDP, TCP, ZeroTier)
     uint8_t signal[kKeyLen] = {};  // the signatures of the channel's messages
     uint8_t auth[kKeyLen] = {};    // mixed into the connection's keys: only the code's server and players agree on them
-    std::string topic;             // the channel's name on the signalling servers ("sacoop3-" and 24 hex digits)
+    std::string topic;             // the channel's name on the signalling servers ("satogr3-" and 24 hex digits)
 };
 CodeKeys KeysOfCode(uint32_t ipNet, uint16_t port, uint64_t secret);
 

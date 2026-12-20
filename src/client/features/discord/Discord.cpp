@@ -1,5 +1,5 @@
-// The player's status in Discord (09.12.2026): «SA:COOP», the mission by its title or free roam, host or whose game and
-// how many play, the last mission passed over the picture, and two buttons for the friends who see it. Discord
+// The player's status in Discord (09.12.2026): «SA:Together», the mission by its title or free roam, host or whose game and
+// how many play, the last mission passed over the picture (the application's asset «logo», docs/images/discord-logo.png). Discord
 // takes it from a local named pipe of its own (\\.\pipe\discord-ipc-N, frames of an opcode, a length and JSON): no
 // library and no network. A thread of its own talks to the pipe, so Discord that is slow, closed or restarted never
 // holds the game's frame; the game hands it the lines once a second. [discord] enabled = 0 in coop.ini turns it off.
@@ -26,8 +26,8 @@ namespace coop::discord {
 
 namespace {
 
-// Discord shows its application's name: SA:COOP's would say the wrong mod. Empty until SA:Together has one: no status
-constexpr const char* kAppId = "";
+// The «SA Together» application of the mod's owner: Discord shows its name. A public number; empty: no status
+constexpr const char* kAppId = "1584106218660560971";
 constexpr uint64_t kMenuAfterMs = 3000;   // no game frame for this long: the main menu (CGame::Process does not run there)
 constexpr uint64_t kSendGapMs = 5000;     // Discord takes five updates in 20 s
 constexpr uint64_t kRetryMs = 20000;      // Discord not running: tried again this often

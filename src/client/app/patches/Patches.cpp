@@ -813,8 +813,8 @@ CreateFileMappingWFn g_origCreateFileMappingW = nullptr;
 OpenFileMappingAFn g_origOpenFileMappingA = nullptr;
 OpenFileMappingWFn g_origOpenFileMappingW = nullptr;
 
-std::string UniqueA(LPCSTR name) { return std::string(name) + "#sacoop" + std::to_string(GetCurrentProcessId()); }
-std::wstring UniqueW(LPCWSTR name) { return std::wstring(name) + L"#sacoop" + std::to_wstring(GetCurrentProcessId()); }
+std::string UniqueA(LPCSTR name) { return std::string(name) + "#satogether" + std::to_string(GetCurrentProcessId()); }
+std::wstring UniqueW(LPCWSTR name) { return std::wstring(name) + L"#satogether" + std::to_wstring(GetCurrentProcessId()); }
 
 // Only the objects of the game and of its plugins (from its folder) get the suffix. A program hooked into the game from
 // outside opens its object by name from its own process: OBS's game capture never found its CaptureHook_* mapping.

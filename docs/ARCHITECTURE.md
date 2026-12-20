@@ -196,7 +196,7 @@ juntos. La voz sí se reenvía.
 
 TCP, ZeroTier y TURN dan a cada amigo un socket local propio hacia el puerto del juego, así que el resto del servidor no
 los distingue. Las invitaciones por Steam (`features/steam-join`) usan la mensajería de Steam del mismo modo. La lista de
-partidas abiertas usa su propio tema en los servidores ntfy (`lobby::kTopic`), distinto del de SA:COOP.
+partidas abiertas usa su propio tema en los servidores ntfy (`lobby::kTopic`).
 
 Al crear la partida, el cliente revisa el Firewall de Windows (`shared/lib/firewall`) y pide permiso para permitir
 `coop-server.exe` si hace falta.
@@ -559,7 +559,7 @@ Se crea con valores por defecto la primera vez. Ver la [sección 6](#6-servidor)
 | `server-data\server.log` | registro del servidor |
 
 Si la carpeta del juego no admite escritura (por ejemplo, bajo `Program Files`), el servidor usa
-`%LOCALAPPDATA%\SA-COOP\server-data\` y trae una sola vez lo que versiones anteriores dejaron en el VirtualStore.
+`%LOCALAPPDATA%\SA-Together\server-data\` y trae una sola vez lo que dejaron las 1.x en su carpeta anterior o en el VirtualStore.
 
 ---
 

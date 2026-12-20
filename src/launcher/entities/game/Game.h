@@ -22,11 +22,11 @@ struct Check {
     std::wstring exe;           // the exe's file name
     Exe exeKind = Exe::Missing;
     Loader loader = Loader::Missing;
-    bool ourLoader = false;     // the loader in place is SA:Together's or SA:COOP's: an update may renew it
+    bool ourLoader = false;     // the loader in place is the mod's: an update may renew it
     bool oldOursOverOther = false;  // the old install.bat renamed another loader to vorbisHooked.dll and put ours instead
     std::string mod;            // the version of coop.asi; empty when it is not there, "?" when unknown or not whole
     bool disabled = false;      // it is there as coop.asi.disabled: the game starts without it
-    bool foreign = false;       // the mod there is SA:COOP: its versions are 0.x, SA:Together's begin with 1.0
+    bool foreign = false;       // another co-op mod is there: its versions are 0.x, SA:Together's begin with 1.0
     bool scaled = false;        // Windows enlarges the screen and the exe has no setting for it (NeedsDisplayFix)
     bool samp = false;          // SA-MP: the mod turns itself off under it
     bool inModloader = false;   // coop.asi under modloader: the mod closes the game from there
