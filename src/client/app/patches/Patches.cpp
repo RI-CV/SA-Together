@@ -297,6 +297,22 @@ void FitToWorkArea(int& w, int& h) {
 
 bool g_windowedActive = false;
 
+// A mod that puts the game in a window itself: with ours over it Direct3D did not start and the game closed (the Essentials
+// Pack's III.VC.SA.WindowedMode.asi, 20.12). It wins, ours is off for this run. Asked when Direct3D is made and not at our
+// own start: modloader loads its plugins after us, and one it leaves out is no module.
+int g_winW = 0, g_winH = 0;  // our window's size; 0: no window of ours
+bool YieldToWindowMod() {
+    if (!Cfg().windowed || g_windowedActive) return false;
+    for (const char* name : {"III.VC.SA.WindowedMode.asi", "WindowedMode.asi"}) {
+        if (!GetModuleHandleA(name)) continue;
+        LOGW("Windowed mode: %s puts the game in a window already, [game] windowed of coop.ini is ignored", name);
+        Cfg().windowed = false;
+        g_winW = g_winH = 0;
+        return true;
+    }
+    return false;
+}
+
 // SetVideoMode (0x745C70) is called by CMenuManager::Initialise with the resolution saved in
 // gta_sa.set and by the resolution option; it would switch RW back to an exclusive mode.
 using SetVideoModeFn = void(__cdecl*)(int);
@@ -425,6 +441,7 @@ void PrepareModeSearch(int forcedW, int forcedH) {
 using SelectDeviceFn = int(__cdecl*)();
 SelectDeviceFn g_origSelectDevice = nullptr;
 int __cdecl HookSelectDevice() {
+    YieldToWindowMod();  // a Direct3D made before the plugins came asked too early
     auto& cfg = Cfg();
     int saved = game::Ref<int32_t>(game::addr::MenuManager + 0xD8);  // m_nDisplayVideoMode, from gta_sa.set (the log)
     int forcedW = 0, forcedH = 0;
@@ -494,7 +511,6 @@ int __cdecl HookEngineStart() {
 // RenderWare's windowed video mode (#0) uses the desktop resolution reported by
 // IDirect3D9::GetAdapterDisplayMode. Reporting the requested window size instead makes RW create a
 // windowed device of exactly that size with all internal structures consistent.
-int g_winW = 0, g_winH = 0;
 using GetAdapterDisplayModeFn = HRESULT(WINAPI*)(IDirect3D9*, UINT, D3DDISPLAYMODE*);
 using Direct3DCreate9Fn = IDirect3D9*(WINAPI*)(UINT);
 GetAdapterDisplayModeFn g_origGetAdapterDisplayMode = nullptr;
@@ -510,8 +526,9 @@ HRESULT WINAPI HookGetAdapterDisplayMode(IDirect3D9* d3d, UINT adapter, D3DDISPL
 }
 
 IDirect3D9* WINAPI HookDirect3DCreate9(UINT sdk) {
+    YieldToWindowMod();
     IDirect3D9* d3d = g_origD3DCreate(sdk);
-    if (d3d && !g_origGetAdapterDisplayMode) {
+    if (d3d && g_winW > 0 && !g_origGetAdapterDisplayMode) {
         void** vt = *reinterpret_cast<void***>(d3d);
         g_origGetAdapterDisplayMode =
             (GetAdapterDisplayModeFn)mem::SwapVTable(vt, 8, (void*)&HookGetAdapterDisplayMode);

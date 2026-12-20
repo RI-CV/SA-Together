@@ -1,4 +1,4 @@
-# SA:Together v2.0
+# SA:Together v2.0.0
 
 <p align="center">
   <a href="https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/latest/download/sa_together.exe"><b>⬇ Descargar SA:Together (sa_together.exe)</b></a>
@@ -273,8 +273,8 @@ se agrupa en una categoría. La skin elegida se ve al instante en la ventana, y 
 Se mantiene después de cargar una partida y en las cinemáticas, donde el host interpreta a CJ con su skin para todos y
 mueve los labios cuando CJ habla, y los compañeros acompañan con las suyas. "Volver a CJ" devuelve a CJ con su ropa.
 Tus propias skins van en la carpeta `coop/skins` como un archivo .dff y uno .txd con el mismo nombre. Una skin habla
-con la voz de su persona y camina a su manera; para una skin propia, una línea del `peds.ide` del juego en
-`coop/skins/peds.ide` define ambas cosas. En las cinemáticas y diálogos de la historia, el protagonista con una skin
+con la voz de su persona; para una skin propia, la define una línea del `peds.ide` del juego en
+`coop/skins/peds.ide`. Con cualquier skin se camina y corre como CJ, a su misma velocidad. En las cinemáticas y diálogos de la historia, el protagonista con una skin
 tiene voz propia, femenina o masculina según la skin, y el nombre de CJ no se oye ni en las voces ni en los
 subtítulos. Los barberos, vendedores, novias y pandilleros tampoco llaman al protagonista por su nombre. Estas voces
 están en la carpeta `coop/voices` del paquete; sin ella suena la voz de CJ.
@@ -442,7 +442,7 @@ Loader, para que funcionen los plugins antiguos, y cada actualización lo renuev
    `sa_together.exe`, `install.bat` y la carpeta `coop`.
 2. Si el juego todavía no tiene cargador ASI, ejecuta `install.bat` desde esa carpeta. Si ya tiene uno (por ejemplo, el
    que trae Widescreen Fix), no hace falta instalar otro.
-3. Abre `sa_together.exe` y pulsa "Jugar SA:Together". En el juego, abre la interfaz con F9 y escribe tu apodo.
+3. Abre `sa_together.exe` y pulsa "Jugar". En el juego, abre la interfaz con F9 y escribe tu apodo.
 
 ### El lanzador (`sa_together.exe`)
 
@@ -494,8 +494,6 @@ así que envíalo solo a las personas con las que juegas.
 El amigo abre la pestaña "Unirse", pega el código y hace clic en "Conectar". Después, el mundo del host se carga del
 lado del amigo. Un amigo en la misma red puede escribir la dirección de la línea "En la misma red" que aparece bajo el
 código del host.
-
-La imagen muestra la ventana en ruso. ES arriba a la derecha la cambia a español.
 
 También se puede empezar la historia desde el principio: el último elemento de la lista de partidas es "Partida
 nueva". El host juega el prólogo solo, mientras el amigo se conecta de inmediato y espera. Cuando CJ sube a la
@@ -554,7 +552,8 @@ muestra en un vehículo. Cambia las teclas si, por ejemplo, la T estorba al escr
 
 Tres líneas más ayudan a grabar video en modo ventana (`windowed = 1`). `borderless = 1` quita el marco de la ventana,
 así una ventana del tamaño de la pantalla parece el juego en pantalla completa. `window_title = ...` le da a la ventana
-un título propio, para que el programa de grabación distinga una copia del juego de otra. `clean_screen = 1` en la
+un título propio, para que el programa de grabación distinga una copia del juego de otra. Si ya tienes el mod `III.VC.SA.WindowedMode.asi`,
+se usa su ventana y estas opciones no tienen efecto. `clean_screen = 1` en la
 sección `[debug]` quita todo lo que dibuja el mod: el chat, los nombres sobre los jugadores y las ventanas.
 
 ## Limitaciones
@@ -589,6 +588,10 @@ sección `[debug]` quita todo lo que dibuja el mod: el chat, los nombres sobre l
   mod agrega con un ID nuevo solo lo ve el jugador que tiene ese mod.
 - CLEO, SilentPatch, el limit adjuster de fastman92 y el mod de primera persona (First Person Mod 3.0 de BoPoH) con
   skins propias funcionan. Cuando SA-MP inicia el juego, el mod se desactiva y no estorba.
+- Las partidas con más de 560 artículos de tienda (pasa con algunos mods) no se cargan en cooperativo.
+- Con GInput y `ControlsSet=2`, los demás jugadores no ven ni oyen tus disparos a pie.
+- La barra de vida de un compañero se ve llena a partir de 100, aunque su vida máxima sea mayor.
+
 ## Errores e ideas
 
 Los errores, crashes e ideas se reportan en los [Issues](../../issues) de este repositorio: qué pasó, cómo repetirlo,

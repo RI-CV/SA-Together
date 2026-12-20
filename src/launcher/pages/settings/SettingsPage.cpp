@@ -12,6 +12,7 @@
 #include "entities/coop-config/CoopConfig.h"
 #include "entities/game/Game.h"
 #include "entities/settings/Settings.h"
+#include "features/mods/Mods.h"
 #include "shared/lib/i18n/Lang.h"
 #include "widgets/chrome/Chrome.h"
 
@@ -138,6 +139,7 @@ public:
 private:
     void ReadName() {
         m_nameDir = game::CurrentDir();
+        m_windowMod = !mods::WindowMod().empty();
         m_name = m_nameWritten = Utf8ToWide(coopcfg::Get("player", "name", "Player"));
     }
 
@@ -360,7 +362,9 @@ private:
 
     void Notes(ui::Ui& ui, float x, float w, float bottom, int focus, const std::vector<Line>& lines) {
         const wchar_t* text = nullptr;
-        if (m_section == Section::Game && focus == 3) text = TR(L"Без рамки: игра в окне на весь экран. Из неё быстро переключаться на другие программы.", L"Borderless: the game in a window as big as the screen. Switching to other programs is quick.");
+        if (m_section == Section::Game && focus == 3 && m_windowMod && coopcfg::GetBool("game", "windowed", false))
+            text = TR(L"Окно уже делает другой мод, WindowedMode. Игра возьмёт его окно, а этот выбор не сработает.", L"Another mod, WindowedMode, already makes the window. The game uses that one and ignores this choice.");
+        else if (m_section == Section::Game && focus == 3) text = TR(L"Без рамки: игра в окне на весь экран. Из неё быстро переключаться на другие программы.", L"Borderless: the game in a window as big as the screen. Switching to other programs is quick.");
         else if (m_section == Section::Game && focus == 4) text = TR(L"«Как в игре»: разрешение берётся из настроек самой игры.", L"«The game's»: the resolution comes from the game's own settings.");
         else if (m_section == Section::Voice && focus == 4) text = TR(L"Чем дальше напарник, тем тише его голос. При «До 60 м» дальше 60 метров и в другом помещении его не слышно.", L"The farther a partner, the quieter the voice. With «Up to 60 m» nothing is heard farther away or in another interior.");
         else if (m_section == Section::Voice && focus == 2) text = TR(L"«Держать клавишу»: микрофон включён, пока клавиша нажата. «Нажать клавишу»: первое нажатие включает его, второе выключает.", L"«Hold the key»: the microphone is on while the key is down. «Press the key»: the first press turns it on, the next one off.");
@@ -379,6 +383,7 @@ private:
     std::vector<std::pair<int, int>> m_sizes;
     std::vector<std::wstring> m_mics;
     std::wstring m_name, m_nameWritten, m_nameDir, m_keyError;
+    bool m_windowMod = false;  // another mod makes the game's window
     int m_capture = -1, m_focus = -1;  // the key being set; the focus of the last pass
 };
 

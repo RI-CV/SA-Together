@@ -30,6 +30,7 @@ struct Item {
 };
 
 std::vector<Item> List();
+std::wstring WindowMod();       // an enabled mod that puts the game in a window itself: its file, else empty
 std::vector<Item> Conflicts();  // the enabled ones that clash
 // Disables every enabled one that clashes; how many, error and failed for the first that could not be
 int DisableConflicts(DWORD& error, std::wstring& failed);

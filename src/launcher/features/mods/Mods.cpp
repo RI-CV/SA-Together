@@ -84,6 +84,15 @@ std::vector<Item> List() {
     return out;
 }
 
+// The mod's own window gives way to it (client, app/patches: YieldToWindowMod)
+std::wstring WindowMod() {
+    for (const Item& m : List()) {
+        std::wstring lower = Lower(m.file);
+        if (m.enabled && (lower == L"iii.vc.sa.windowedmode.asi" || lower == L"windowedmode.asi")) return m.file;
+    }
+    return L"";
+}
+
 std::vector<Item> Conflicts() {
     std::vector<Item> out;
     for (Item& m : List())
