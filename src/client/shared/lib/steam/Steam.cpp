@@ -175,7 +175,7 @@ void TakeInvite(uint64_t lobby) {
     inv.protocol = atoi(data("protocol").c_str());
     inv.host = g_api.lobbyOwner(g_matchmaking, lobby);
     inv.closed = inv.host == g_me;  // the host left it: Steam makes a member still there the owner
-    LOGI("Steam: in the friend's lobby (SA:COOP %s, protocol %d%s)", data("sacoop").c_str(), inv.protocol, inv.closed ? ", its host is gone" : "");
+    LOGI("Steam: in the friend's lobby (mod %s, protocol %d%s)", data("sacoop").c_str(), inv.protocol, inv.closed ? ", its host is gone" : "");
     g_invites.push_back(inv);
 }
 

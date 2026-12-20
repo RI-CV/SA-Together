@@ -50,7 +50,7 @@ std::string g_formError;
 int g_slotIndex = 0;  // index into the slot list
 std::vector<flow::SaveSlotInfo> g_slots;
 uint64_t g_slotsTime = 0;
-uint64_t g_copiedMs = 0, g_linkCopiedMs = 0;
+uint64_t g_copiedMs = 0;
 constexpr size_t kAddrLen = 256;  // an invite link is 138 characters
 
 bool CopyToClipboard(const std::string& utf8) {
@@ -324,7 +324,7 @@ void RenderConnectMenu() {
         auto& cfg = Cfg();
         float kx = cx + cw * 0.55f, sx = cx + cw * 0.4f;
         auto label = [&](const std::string& text) { g.Text(FONT_NORMAL, cx, cy + (rowH - lh) * 0.5f, text, kText, TEXT_SHADOW); };
-        auto next = [&] { cy += rowH + 8 * s; };
+        auto next = [&] { cy += rowH + (g_settings == 2 ? 4 : 8) * s; };  // the third part has the most rows
         auto percent = [](float v) { return (int)std::lround(v * 100.0f); };
         auto slider = [&](const char* id, float& value, float lo, float hi) {
             if (w::Slider(id, kx, cy + (rowH - 22 * s) * 0.5f, cx + cw - kx, 22 * s, value, lo, hi)) flow::SaveConnectSettings();
@@ -446,6 +446,9 @@ void RenderConnectMenu() {
             label(TR("Обрыв связи", "Lost connection"));
             onOff("reconnect", cfg.reconnect, TR("возвращаться самому", "get back in by itself"), TR("не возвращаться", "stay out"));
             next();
+            label("Steam");
+            onOff("steamway", cfg.steamWay, TR("приглашения (с нового запуска)", "invites (from the next start)"), TR("выключено", "off"));
+            next();
             label(Format(TR("Непрозрачность окон: %d%%", "Window opacity: %d%%"), (int)std::lround(cfg.menuOpacity * 100.0f)));
             slider("opacity", cfg.menuOpacity, 0.25f, 1.0f);
             next();
@@ -484,14 +487,6 @@ void RenderConnectMenu() {
                 if (item("copy", cx, cy, copied ? TR("Скопировано", "Copied") : TR("Скопировать", "Copy"), true, copied) &&
                     CopyToClipboard(code))
                     g_copiedMs = NowMs();
-                cy += rowH;
-                // a request to join (features/lobby): no code, address or password in the link
-                bool linkCopied = NowMs() - g_linkCopiedMs < 1500;
-                if (item("link", cx, cy, linkCopied ? TR("Ссылка скопирована", "Link copied") : TR("Скопировать ссылку", "Copy the link"), true,
-                         linkCopied)) {
-                    std::string link = lobbyhost::ShareLink();
-                    if (!link.empty() && CopyToClipboard(link)) g_linkCopiedMs = NowMs();
-                }
                 cy += rowH;
                 if (steamjoin::CanInvite()) {  // the game's Steam lobby: a friend joins by Steam's invite
                     if (item("steam", cx, cy, TR("Пригласить через Steam", "Invite through Steam"))) steamjoin::Invite();
@@ -641,7 +636,7 @@ void RenderConnectMenu() {
                 std::string what = can ? (game.mission.empty() ? "-" : game.mission)
                                        : TR("Другая версия мода: ", "Mod version ") + game.modVersion;  // the English one fits its narrower column
                 const std::string cells[] = {game.host, what, Format(TR("%d из %d", "%d of %d"), game.players, game.max),
-                                             game.language == "en" ? "EN" : "RU"};
+                                             game.language == "en" ? "EN" : game.language == "es" ? "ES" : "RU"};
                 const float widths[] = {colHost, colMission, colPlayers, colLang};
                 for (int k = 0; k < 4; ++k) {  // a stranger's name or title as long as the list lets it: inside its column
                     g.Clip(colX[k], cy, widths[k] - 12 * s, rh);
@@ -796,6 +791,10 @@ void RenderConnectMenu() {
             w::Checkbox("life", cx + cw * 0.5f, cy, TR("Общая жизнь", "Shared life"), Cfg().sharedLife);
             cy += lh * 0.8f + 18 * s;
             w::Checkbox("cars", cx, cy, TR("Можно вызвать любой транспорт", "Any vehicle can be called"), Cfg().vehicleSpawner);
+            // the list of open games (features/lobby): strangers ask, the host lets them in with Y. At the right edge: the
+            // first name is wider than half the window in some languages
+            const char* listed = TR("В списке игр", "In the games list");
+            w::Checkbox("lobby", cx + cw - lh * 0.8f - 10 * s - g.TextWidth(FONT_NORMAL, listed), cy, listed, Cfg().lobbyPublic);
             cy += lh * 0.8f + 18 * s;
             bool noTeleport = !Cfg().partnerTeleport;
             if (w::Checkbox("tp", cx, cy, TR("Запретить напарникам /tp, /tphere и /goto", "No /tp, /tphere and /goto for partners"), noTeleport))
@@ -807,9 +806,6 @@ void RenderConnectMenu() {
             bool sameMods = Cfg().modCheck == 2;
             if (w::Checkbox("mods", cx + cw * 0.5f, cy, TR("Только с моими модами", "My mods are required"), sameMods))
                 Cfg().modCheck = sameMods ? 2 : 1;
-            cy += lh * 0.8f + 18 * s;
-            // the launcher's list of open games (features/lobby): strangers ask, the host lets them in with Y
-            w::Checkbox("lobby", cx, cy, TR("В списке игр", "In the games list"), Cfg().lobbyPublic);
             cy += lh * 0.8f + 18 * s;
         }
 

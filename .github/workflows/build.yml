@@ -52,16 +52,16 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SA-COOP
+          name: SA-Together
           path: |
-            dist/SA-COOP.zip
-            dist/SA-COOP.exe
+            dist/SA-Together.zip
+            dist/sa_together.exe
 
       - name: Name the archive and write the notes of the release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
-          Copy-Item dist/SA-COOP.zip "dist/SA-Together-${{ github.ref_name }}.zip"
+          Copy-Item dist/SA-Together.zip "dist/SA-Together-${{ github.ref_name }}.zip"
           python tools/release_notes.py ${{ github.ref_name }} dist/release-notes.md
 
       - name: Publish the release
@@ -71,5 +71,5 @@ jobs:
           name: SA:Together ${{ github.ref_name }}
           files: |
             dist/SA-Together-${{ github.ref_name }}.zip
-            dist/SA-COOP/sa_together.exe
+            dist/sa_together.exe
           body_path: dist/release-notes.md

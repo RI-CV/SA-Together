@@ -121,7 +121,7 @@ Session NewSession() {
 
 std::string Announce(const Game& g) {
     return Format("GAME %s %s %s %d %d %s %s %s %s", g.id.c_str(), Hex(g.pub, crypto::kPubLen).c_str(), Hex(g.commit, kCommitLen).c_str(),
-                  g.players, g.max, g.language == "en" ? "en" : "ru", Hex(g.version.substr(0, 16)).c_str(),
+                  g.players, g.max, g.language == "en" ? "en" : g.language == "es" ? "es" : "ru", Hex(g.version.substr(0, 16)).c_str(),
                   Hex(g.host.substr(0, 64)).c_str(), Hex(g.mission.substr(0, 96)).c_str());
 }
 
@@ -172,7 +172,7 @@ bool Parse(const std::string& text, Game& game, End& end) {
     memcpy(g.commit, bytes.data(), kCommitLen);
     if (IdOf(g.pub, g.commit) != g.id) return false;  // another key with somebody's id
     g.players = atoi(f[4].c_str()), g.max = atoi(f[5].c_str());
-    g.language = f[6] == "en" ? "en" : "ru";
+    g.language = f[6] == "en" || f[6] == "es" ? f[6] : "ru";
     if (g.max < 2 || g.max > 4 || g.players < 1 || g.players > g.max) return false;
     if (!UnhexText(f[7], g.version, 16) || !UnhexText(f[8], g.host, 64) || !UnhexText(f[9], g.mission, 96) || g.host.empty()) return false;
     game = g;

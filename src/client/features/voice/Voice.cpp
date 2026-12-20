@@ -87,6 +87,21 @@ void LoadMixer() {
     }
     for (const std::string& item : Split(ini.Get("voice", "muted", ""), ','))
         if (std::string nick = Trim(item); NickOk(nick)) g_mixer.muted.insert(nick);
+    // up to 1.5.2 both were in one key, "name:80|name:100m" (m: muted): a player this format does not know yet is taken
+    // over, and the key goes with the next save
+    std::string old = ini.Get("voice", "players", "");
+    if (old.empty()) return;
+    for (const std::string& item : Split(old, '|')) {
+        size_t colon = item.rfind(':');
+        if (colon == std::string::npos) continue;
+        std::string nick = Trim(std::string_view(item).substr(0, colon)), value = Trim(std::string_view(item).substr(colon + 1));
+        if (!NickOk(nick) || value.empty() || value[0] < '0' || value[0] > '9' || g_mixer.volumes.count(nick) || g_mixer.muted.count(nick))
+            continue;
+        if (int percent = std::clamp(atoi(value.c_str()), 0, kVoiceVolumeMax); percent != 100) g_mixer.volumes[nick] = percent;
+        if (value.back() == 'm') g_mixer.muted.insert(nick);
+    }
+    LOGI("Voice: the players' volumes of 1.x taken over (%zu set, %zu muted)", g_mixer.volumes.size(), g_mixer.muted.size());
+    g_mixer.dirty = true;
 }
 
 // a second after the last change: the slider's drag changes it every frame
@@ -98,6 +113,7 @@ void SaveMixer() {
     ini.Load(Cfg().iniPath);
     ini.Set("voice", "volumes", volumes);
     ini.Set("voice", "muted", muted);
+    if (!ini.Get("voice", "players").empty()) ini.Set("voice", "players", "");  // converted (LoadMixer)
     if (!ini.Save(Cfg().iniPath)) LOGW("Voice: the players' volumes could not be saved in coop.ini");
     else LOGI("Voice: the players' volumes [%s], muted [%s]", volumes.c_str(), muted.c_str());
     g_mixer.dirty = false;
@@ -687,15 +703,6 @@ void SetVoiceMutedOf(const std::string& nick, bool muted) {
     else g_mixer.muted.erase(nick);
     MixerChanged();
     LOGI("Voice: %s %s", nick.c_str(), muted ? "muted" : "heard again");
-}
-
-float VoicePlayerVolume(uint8_t id) { return (float)VoiceVolumeOf(Net().PeerName(id)) / 100.0f; }
-bool VoicePlayerMuted(uint8_t id) { return VoiceMutedOf(Net().PeerName(id)); }
-void SetVoicePlayer(uint8_t id, float volume, bool muted) {
-    std::string name = Net().PeerName(id);
-    if (std::fabs(volume - 1.0f) < 0.03f) volume = 1.0f;  // a slider hardly stops at 100 exactly
-    SetVoiceVolumeOf(name, (int)std::lround(volume * 100.0f));
-    SetVoiceMutedOf(name, muted);
 }
 
 void VoiceAskDevices() { Voice::Instance().AskDevices(); }

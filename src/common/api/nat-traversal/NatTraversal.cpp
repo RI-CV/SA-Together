@@ -572,9 +572,9 @@ HttpResponse HttpRequest(const std::string& method, const std::string& url, cons
     HttpResponse resp;
     CrackedUrl u;
     if (!Crack(url, u)) return resp;
-    HINTERNET ses = WinHttpOpen(L"SA-COOP/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+    HINTERNET ses = WinHttpOpen(L"SA-Together/2.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
                                 WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!ses) ses = WinHttpOpen(L"SA-COOP/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
+    if (!ses) ses = WinHttpOpen(L"SA-Together/2.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
                                 WINHTTP_NO_PROXY_BYPASS, 0);
     if (!ses) return resp;
     WinHttpSetTimeouts(ses, timeoutMs, timeoutMs, timeoutMs, timeoutMs);
@@ -739,9 +739,9 @@ unsigned long __stdcall SignalSubscriber::ThreadProc(void* param) {
     while (!self->m_quit) {
         CrackedUrl u = base;
         if (!lastTime.empty()) u.path += L"?since=" + std::wstring(lastTime.begin(), lastTime.end());
-        HINTERNET ses = WinHttpOpen(L"SA-COOP/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+        HINTERNET ses = WinHttpOpen(L"SA-Together/2.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
                                     WINHTTP_NO_PROXY_BYPASS, 0);
-        if (!ses) ses = WinHttpOpen(L"SA-COOP/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
+        if (!ses) ses = WinHttpOpen(L"SA-Together/2.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
                                     WINHTTP_NO_PROXY_BYPASS, 0);
         if (!ses) {
             Sleep(3000);

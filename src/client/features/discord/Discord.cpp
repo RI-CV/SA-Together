@@ -26,7 +26,8 @@ namespace coop::discord {
 
 namespace {
 
-constexpr const char* kAppId = "1580212574199353417";  // the «SA:COOP» application of the mod's owner
+// Discord shows its application's name: SA:COOP's would say the wrong mod. Empty until SA:Together has one: no status
+constexpr const char* kAppId = "";
 constexpr uint64_t kMenuAfterMs = 3000;   // no game frame for this long: the main menu (CGame::Process does not run there)
 constexpr uint64_t kSendGapMs = 5000;     // Discord takes five updates in 20 s
 constexpr uint64_t kRetryMs = 20000;      // Discord not running: tried again this often
@@ -132,7 +133,7 @@ public:
         std::string activity = "null";
         if (lines) {
             std::string state = lines->state.empty() ? "" : ",\"state\":\"" + Json(lines->state) + "\"";
-            std::string story = lines->story.empty() ? std::string("SA:COOP ") + COOP_VERSION_STR : lines->story;
+            std::string story = lines->story.empty() ? std::string(COOP_NAME " " COOP_VERSION_STR) : lines->story;
             activity = Format("{\"details\":\"%s\"%s,\"timestamps\":{\"start\":%lld},"
                               "\"assets\":{\"large_image\":\"logo\",\"large_text\":\"%s\"}}",
                               Json(lines->details).c_str(), state.c_str(), (long long)lines->since, Json(story).c_str());
@@ -219,17 +220,20 @@ class Module : public coop::Module {
 public:
     const char* Name() const override { return "Discord"; }
     void OnInstallHooks() override {
+        if (!*kAppId) return;
         g_on = Cfg().discordStatus;
         g_lines.since = UnixNow();
         g_thread = std::thread(Thread);
     }
     void OnGameExit() override {
+        if (!g_thread.joinable()) return;
         g_quit = true;
         // a Discord that hangs holds its pipe's write: the game's exit waits a second at most
         for (int i = 0; i < 20 && !g_done; ++i) Sleep(50);
         if (g_thread.joinable()) g_done ? g_thread.join() : g_thread.detach();
     }
     void OnPostProcess() override {
+        if (!*kAppId) return;
         uint64_t now = NowMs();
         g_on = Cfg().discordStatus;
         if (now - m_last < 1000) {

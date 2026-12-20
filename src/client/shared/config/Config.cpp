@@ -17,13 +17,6 @@ ClientConfig& Cfg() {
     return cfg;
 }
 
-std::string ClientConfig::VoicePlayersText() const {
-    std::string out;
-    for (auto& [name, v] : voicePlayers)
-        out += (out.empty() ? "" : "|") + Format("%s:%d%s", name.c_str(), (int)(v.volume * 100.0f + 0.5f), v.muted ? "m" : "");
-    return out;
-}
-
 bool ClientConfig::Load(const std::wstring& coopDirectory) {
     coopDir = coopDirectory;
     gameDir = ModuleDir(nullptr);
@@ -120,12 +113,6 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     speakerDevice = ini.GetInt("voice", "speaker_device", speakerDevice);
     micName = ini.Get("voice", "microphone", "");
     speakerName = ini.Get("voice", "speakers", "");
-    voicePlayers.clear();
-    for (const std::string& one : Split(ini.Get("voice", "players", ""), '|')) {
-        size_t colon = one.rfind(':');
-        if (colon == std::string::npos || colon == 0) continue;
-        voicePlayers[one.substr(0, colon)] = {std::clamp(atoi(one.c_str() + colon + 1) / 100.0f, 0.0f, 2.0f), one.back() == 'm'};
-    }
 
     chatKey = ini.GetInt("keys", "chat", chatKey);
     passengerKey = ini.GetInt("keys", "enter_as_passenger", passengerKey);

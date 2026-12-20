@@ -7,6 +7,7 @@
 
 #include "common/api/nat-traversal/PacketShapes.h"
 #include "common/api/nat-traversal/TracePath.h"
+#include "common/config/version/Version.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
 
@@ -124,12 +125,12 @@ int ENET_CALLBACK Internet::Intercept(ENetHost* host, ENetEvent*) {
 
 void Internet::Worker() {
     // 1. the router forwards the port (works for most home routers; useless behind carrier NAT)
-    m_upnp = nat::UpnpMapPort(m_port, "SA:COOP server");
+    m_upnp = nat::UpnpMapPort(m_port, COOP_NAME " server");
     if (m_upnp.ok) LOGI("UPnP: port %u forwarded. Router external address: %s", m_port, nat::IpForLog(m_upnp.externalIp).c_str());
     else LOGI("UPnP unavailable (%s). Falling back to NAT hole punching", m_upnp.error.c_str());
     // the same port over TCP (TcpGate): the way for a friend whom no UDP answer of ours reaches
     if (m_upnp.ok) {
-        m_upnpTcp = nat::UpnpMapAlso(m_upnp, m_port, "TCP", "SA:COOP server");
+        m_upnpTcp = nat::UpnpMapAlso(m_upnp, m_port, "TCP", COOP_NAME " server");
         LOGI("UPnP: TCP %u %s", m_port, m_upnpTcp ? "forwarded too" : "not forwarded by the router");
     }
 
@@ -329,8 +330,8 @@ void Internet::Worker() {
             if (relay.Valid() && relay.ip != ep.ip) nat::SignalPublishAsync(topic, sign("RELAY " + relay.ToString()));
         }
         if (m_upnp.ok && m_upnp.leaseSeconds > 0 && now >= renewAt) {
-            nat::UpnpResult again = nat::UpnpMapPort(m_port, "SA:COOP server");
-            if (again.ok) m_upnp = again, m_upnpTcp = nat::UpnpMapAlso(m_upnp, m_port, "TCP", "SA:COOP server");
+            nat::UpnpResult again = nat::UpnpMapPort(m_port, COOP_NAME " server");
+            if (again.ok) m_upnp = again, m_upnpTcp = nat::UpnpMapAlso(m_upnp, m_port, "TCP", COOP_NAME " server");
             renewAt = NowMs() + (uint64_t)m_upnp.leaseSeconds * 500;
         }
         if (stunAddr.host && now >= keepAt) {

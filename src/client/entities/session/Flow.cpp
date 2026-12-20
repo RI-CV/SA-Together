@@ -438,7 +438,7 @@ void SaveConnectSettings() {
     ini.SetInt("voice", "proximity", cfg.voiceProximity);
     ini.Set("voice", "microphone", cfg.micName);
     ini.Set("voice", "speakers", cfg.speakerName);
-    ini.Set("voice", "players", cfg.VoicePlayersText());
+    ini.SetInt("steam", "enabled", cfg.steamWay);
     // the radar's route switch for those whose coop.ini was made before it had one (a player looked for it, 07.11); only
     // when missing: the file's value is read at the start, an edit made since would be undone
     if (ini.Get("game", "gps").empty()) ini.SetInt("game", "gps", cfg.gps);

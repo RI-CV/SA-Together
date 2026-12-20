@@ -116,7 +116,7 @@ bool TcpGate::Welcome(Conn& c, const uint8_t proof[crypto::kMacLen]) {
 void TcpGate::Close(Conn& c, const char* why) {
     // every joiner opens one beside its UDP probes and lets it go when UDP takes it: only one ENet used goes to the log
     if (why && c.welcomed && c.fromCount)
-        LOGI("TCP: соединение с %s закрыто (%s): %llu с, датаграмм ему %u, от него %u", nat::IpForLog(c.from.ip).c_str(), why,
+        LOGI("TCP: the connection with %s closed (%s): %llu s, %u datagrams to it, %u from it", nat::IpForLog(c.from.ip).c_str(), why,
              (unsigned long long)((NowMs() - c.openedMs) / 1000), c.toCount, c.fromCount);
     closesocket(c.tcp);
     if (c.udp != INVALID_SOCKET) closesocket(c.udp);
@@ -153,7 +153,7 @@ void TcpGate::Serve(Conn& c, bool readable, bool fromGame, uint64_t now) {
                 std::vector<std::string> got;
                 if (!nat::TcpUnframe(c.in, got)) return Close(c, "a broken stream");
                 for (const std::string& d : got) send(c.udp, d.data(), (int)d.size(), 0);
-                if (!c.fromCount && !got.empty()) LOGI("TCP: %s подключается по TCP", nat::IpForLog(c.from.ip).c_str());
+                if (!c.fromCount && !got.empty()) LOGI("TCP: %s connects over TCP", nat::IpForLog(c.from.ip).c_str());
                 c.fromCount += (uint32_t)got.size();
             }
         }

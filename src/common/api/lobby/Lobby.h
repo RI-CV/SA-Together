@@ -16,7 +16,8 @@ namespace coop::lobby {
 
 // 2 since 09.12.2026: the id comes from the host's key and the end of a game carries the host's proof (the security
 // check of 09.12: anybody could take a listed game's id with a key of its own, or end it). Format 1 is not read.
-constexpr const char* kTopic = "sacoop-lobby-2";
+// SA:Together's own list, apart from SA:COOP's ("sacoop-lobby-2"): its games have the fork's functions and its third language.
+constexpr const char* kTopic = "satogether-lobby-1";
 // The servers count a visitor's messages a day (ntfy.sh takes 250 and answers 429 after), and the invite code's signalling
 // goes through the same servers from the same address: a repeat every 150 s is ten hours of hosting there.
 constexpr int kAnnounceEverySec = 150;  // the host repeats its game this often
@@ -31,7 +32,7 @@ struct Game {
     uint8_t pub[crypto::kPubLen] = {};  // the host's key for the session: only its answers open
     uint8_t commit[kCommitLen] = {};    // of the host's end secret: only the host can end its game in the list
     int players = 1, max = 2;
-    std::string language;               // "ru" or "en": the host's
+    std::string language;               // "ru", "en" or "es": the host's
     std::string version;                // the host's mod ("0.3.6")
     std::string host, mission;          // the host's nickname, its mission's title or a new game's (UTF-8)
 };

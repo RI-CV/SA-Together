@@ -1,4 +1,4 @@
-# SA:COOP reads this file for the skins of this folder: a line of the game's peds.ide each, by the skin's name
+# SA:Together reads this file for the skins of this folder: a line of the game's peds.ide each, by the skin's name
 # (the second word). Of it the ped type (its sex), the walk set and the voices are used for a player wearing it.
 # The lines of the authors of Criminal Peds Vary (wizvich); their textures here are only the ones the models use.
 # MAFF4, MAFF5, MAFF7, MAFF8, MAFF10, MAFF11, MAFF13, MAFF14, MAFF16, MAFF17, MAFF19, MAFF20: PED_TYPE_GANG in the

@@ -82,15 +82,9 @@ struct ClientConfig {
     int speakerDevice = -1;
     std::string micName, speakerName;  // the devices chosen in the F9 window, by name (a number moves when one is plugged in);
                                        // empty: the numbers above
-    struct PlayerVolume {
-        float volume = 1.0f;  // on top of voiceVolume
-        bool muted = false;
-    };
-    std::map<std::string, PlayerVolume> voicePlayers;  // by nickname, the F2 window; only those that differ from the default
-    std::string VoicePlayersText() const;              // as coop.ini has them: name:80|name:100m
 
     // [discord]
-    bool discordStatus = true;        // enabled: the player's status in Discord (features/discord)
+    bool discordStatus = true;        // enabled: the player's status in Discord (features/discord, off without an application)
     // [steam]
     bool steamWay = true;             // enabled: invites and joins through Steam as Spacewar (features/steam-join)
     bool steamOverlay = true;         // overlay: Steam's overlay in the game; off by itself after a start it did not live

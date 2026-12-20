@@ -16,10 +16,6 @@ int VoiceVolumeOf(const std::string& nick);
 bool VoiceMutedOf(const std::string& nick);
 void SetVoiceVolumeOf(const std::string& nick, int percent);
 void SetVoiceMutedOf(const std::string& nick, bool muted);
-// the same by the player's number (the F2 window)
-float VoicePlayerVolume(uint8_t playerId);  // 0 to 2, on top of the volume of all
-bool VoicePlayerMuted(uint8_t playerId);
-void SetVoicePlayer(uint8_t playerId, float volume, bool muted);
 
 // the sound devices by name, for the F9 window. Windows is asked on the voice's own thread: empty until it answered
 struct VoiceDevices {
