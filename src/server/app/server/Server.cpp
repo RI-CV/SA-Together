@@ -569,7 +569,7 @@ void Server::HandleCommand(Player* p, const std::string& text) {
         if (p)
             SendChat(p, kServerId, color, msg, en);
         else
-            LOGI("%s", msg.c_str());
+            LOGI("%s", (en.empty() ? msg : en).c_str());
     };
     bool admin = !p || p->isHost;
 

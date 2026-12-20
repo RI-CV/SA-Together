@@ -299,12 +299,12 @@ UpnpResult UpnpMapPort(uint16_t port, const std::string& description) {
     UpnpResult r;
     uint32_t local = LocalIp();
     if (!local) {
-        r.error = "нет сетевого подключения";
+        r.error = "no network connection";
         return r;
     }
     auto locations = SsdpDiscover(2500);
     if (locations.empty()) {
-        r.error = "роутер с UPnP не найден (UPnP выключен в настройках роутера?)";
+        r.error = "no router with UPnP found (is UPnP off in the router's settings?)";
         return r;
     }
     for (auto& loc : locations) {
@@ -346,10 +346,10 @@ UpnpResult UpnpMapPort(uint16_t port, const std::string& description) {
                     return r;
                 }
             }
-            r.error = Format("роутер отказал в пробросе порта (код %d)", st);
+            r.error = Format("the router refused the port mapping (code %d)", st);
         }
     }
-    if (r.error.empty()) r.error = "роутер не поддерживает WANIPConnection";
+    if (r.error.empty()) r.error = "the router does not support WANIPConnection";
     return r;
 }
 
