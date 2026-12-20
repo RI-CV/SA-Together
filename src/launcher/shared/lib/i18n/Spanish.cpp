@@ -296,6 +296,8 @@ const Pair kTexts[] = {
     {L"Joining through Steam", L"Unirse por Steam"},
     {L"Menu sounds", L"Sonidos del menú"},
     {L"F9 and U open the mod's windows already. Choose another key.", L"F9 y U ya abren ventanas del mod. Elige otra tecla."},
+    {L"Another mod, WindowedMode, already makes the window. The game uses that one and ignores this choice.",
+     L"Otro mod, WindowedMode, ya pone el juego en ventana. Se usa el suyo y esta opción no tiene efecto."},
     {L"Borderless: the game in a window as big as the screen. Switching to other programs is quick.",
      L"Sin bordes: el juego ocupa toda la pantalla en una ventana. Cambiar a otros programas es rápido."},
     {L"«The game's»: the resolution comes from the game's own settings.",

@@ -30,7 +30,7 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 6. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 
-## 2.0.0 — sin publicar (MAJOR)
+## 2.0.0 — 2026-12-20 (MAJOR; etiqueta `v2.0.0`)
 
 La base pasa de SA:COOP 0.3.5 a la 0.3.6, con todo lo propio de SA:Together encima. El protocolo sube de 67 a 68: **las versiones 1.x no se conectan con la 2.0.0**, así que todos los jugadores deben actualizar.
 
@@ -59,7 +59,13 @@ La base pasa de SA:COOP 0.3.5 a la 0.3.6, con todo lo propio de SA:Together enci
 - Los volúmenes por jugador guardados con la 1.x (`[voice] players`) se convierten solos al formato nuevo.
 - Con el volumen de un jugador por encima del 100 %, la voz ya no se distorsiona.
 - Los registros del servidor están completos en inglés.
+- El juego ya no se cierra al arrancar si se elige "En ventana" o "Sin bordes" junto con el mod `III.VC.SA.WindowedMode.asi`: se usa la ventana de ese mod. Queda anotado en `coop.log`, y el lanzador lo avisa en Opciones.
 - F9: "Volver con <host>" ya no se monta sobre "Partidas abiertas" con un nombre largo, y la lista de partidas muestra enteros los nombres y las misiones.
+
+### Problemas conocidos
+- Las partidas con más de 560 artículos de tienda (pasa con algunos mods) no se cargan en cooperativo.
+- Con GInput y `ControlsSet=2`, los demás jugadores no ven ni oyen los disparos a pie.
+- La barra de vida de un compañero se ve llena a partir de 100, aunque su vida máxima sea mayor.
 
 ## 1.5.2 — 2026-12-14 (PATCH; etiqueta `v1.5.2`)
 
