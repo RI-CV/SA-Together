@@ -19,6 +19,14 @@ constexpr uint32_t kSaRowLit = 0xFF2C2620;  // the list row chosen or under the 
 constexpr uint32_t kSaTrack = 0xFF222226;   // a slider's or scroll bar's track
 constexpr uint32_t kSaOff = 0xFF3E3E44;     // an item that cannot be used
 
+// The colours of TextBox and of the dragged Slider, the mod's amber unless a window sets its own while it draws (the F9
+// window has the game's). boxed: a text box with its whole outline, else only the line under it
+struct Look {
+    uint32_t accent = kSaBlue, item = kSaSlate, muted = kSaMuted, line = kSaLine, field = kSaField, track = kSaTrack;
+    bool boxed = true;
+};
+void SetLook(const Look& look);
+
 void BeginFrame();  // call once per frame before widgets
 void EndFrame();
 

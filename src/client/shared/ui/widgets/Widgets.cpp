@@ -22,6 +22,7 @@ bool g_tabPressed = false, g_shiftTab = false;
 size_t g_caret = std::string::npos;
 uint64_t g_caretTime = 0;
 std::string g_dragged;  // id of the slider held
+Look g_look;            // of TextBox and the dragged Slider
 
 constexpr uint32_t kPanelBg = kSaPanel;
 constexpr uint32_t kFieldBg = kSaField;
@@ -56,6 +57,8 @@ void EndFrame() {
         g_caret = std::string::npos;
     }
 }
+
+void SetLook(const Look& look) { g_look = look; }
 
 void SetFocus(const char* id) {
     g_focus = id;
@@ -171,8 +174,11 @@ bool TextBox(const char* id, float x, float y, float w, float h, std::wstring& v
             g_caretTime = NowMs();
         }
     }
-    g.Rect(x, y, w, h, kFieldBg);
-    g.RectOutline(x, y, w, h, focused ? kSaBlue : (hover ? kSaSlate : kSaLine), std::max(1.0f, 1.5f * s));
+    uint32_t edge = focused ? g_look.accent : hover ? g_look.item : g_look.line;
+    float edgeW = std::max(1.0f, 1.5f * s);
+    g.Rect(x, y, w, h, g_look.field);
+    if (g_look.boxed) g.RectOutline(x, y, w, h, edge, edgeW);
+    else g.Rect(x, y + h - edgeW, w, edgeW, edge);
     std::wstring shown = password ? std::wstring(value.size(), L'•') : value;
     float ty = y + (h - g.LineHeight(FONT_NORMAL)) * 0.5f;
     float pad = 8 * s;
@@ -186,11 +192,11 @@ bool TextBox(const char* id, float x, float y, float w, float h, std::wstring& v
         visible.erase(0, 1);
     }
     g.Clip(x, y, w - pad * 0.5f, h);  // an invite link is longer than any box
-    if (value.empty() && !focused && placeholder) g.Text(FONT_NORMAL, x + pad, ty, placeholder, kSaSlate, 0);
+    if (value.empty() && !focused && placeholder) g.Text(FONT_NORMAL, x + pad, ty, placeholder, g_look.item, 0);
     else g.TextW(FONT_NORMAL, x + pad, ty, visible, 0xFFFFFFFF, 0);
     g.ClipEnd();
     if (focused && ((NowMs() - g_caretTime) / 500) % 2 == 0)
-        g.Rect(x + pad + caretX - cut, ty + 2 * s, 2 * s, g.LineHeight(FONT_NORMAL) - 4 * s, kSaBlue);
+        g.Rect(x + pad + caretX - cut, ty + 2 * s, 2 * s, g.LineHeight(FONT_NORMAL) - 4 * s, g_look.accent);
     return enter;
 }
 
@@ -276,9 +282,9 @@ bool Slider(const char* id, float x, float y, float w, float h, float& value, fl
     if (held && st.lmb && span > 0.0f) value = lo + (hi - lo) * std::clamp((st.mouseX - x - knob * 0.5f) / span, 0.0f, 1.0f);
     if (done) g_dragged.clear();
     float at = span * std::clamp((value - lo) / (hi - lo), 0.0f, 1.0f), bar = 6 * s, by = y + (h - bar) * 0.5f;
-    g.Rect(x, by, w, bar, kSaTrack);
-    g.Rect(x, by, at, bar, kSaSlate);
-    g.Rect(x + at, y, knob, h, held || hover ? kSaBlue : kSaMuted);
+    g.Rect(x, by, w, bar, g_look.track);
+    g.Rect(x, by, at, bar, g_look.item);
+    g.Rect(x + at, y, knob, h, held || hover ? g_look.accent : g_look.muted);
     return done;
 }
 

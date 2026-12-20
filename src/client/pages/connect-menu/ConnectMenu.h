@@ -3,8 +3,8 @@
 
 namespace coop::ui {
 
-// In-game "SA:COOP" window (F9 / shown automatically in the main menu): nickname, address,
-// port, password, "Connect" and "Create server" (with save slot selection).
+// The mod's window (F9 / shown automatically in the main menu), laid out as the game's own menus (SaMenu.h): at the left
+// joining, hosting, the open games or the session, and the settings' four pages; at the right the one that is open.
 void SetConnectMenuVisible(bool visible);
 bool IsConnectMenuVisible();
 // the window on its list of open games, as its item opens it but without asking the servers (the stand's pictures fill
