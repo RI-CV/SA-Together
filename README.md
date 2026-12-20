@@ -235,7 +235,7 @@ segundos después y la misión sigue. Solo falla cuando mueren todos.
 ### Idiomas
 
 La ventana de SA:Together, el chat, los avisos, las animaciones, las armas y los mensajes del servidor están en español,
-inglés y ruso. Algunos textos nuevos de la 2.0.0 todavía salen en inglés. El idioma se elige arriba a la derecha de la ventana F9 (ES, EN, RU), y cada jugador elige el suyo: el
+inglés y ruso. El idioma se elige arriba a la derecha de la ventana F9 (ES, EN, RU), y cada jugador elige el suyo: el
 host puede jugar en español y el compañero en inglés.
 
 <p align="center"><img src="docs/images/fork/f2-espanol.jpg" alt="La ventana de jugadores (F2) en español" width="600"></p>
@@ -375,12 +375,12 @@ distancia y quién habla de cada compañero. Al entrar se revisan los mods de mo
 deja entrar y dice cuáles son (la lista completa queda en `coop\missing-mods.txt`). Al crear la partida, con la casilla
 "Exigir mis mods" desmarcada solo avisa y deja entrar.
 
-La pestaña "Unirse" recuerda la última partida: "Back to <host>" vuelve a ella sin pedir el código, mientras el host no
-la haya creado de nuevo. "Open games", a su lado, muestra las partidas abiertas de SA:Together: eliges una y el host te
-acepta con Y. Una partida solo aparece ahí si su host marca "In the games list" al crearla. La lista publica el apodo del
+La pestaña "Unirse" recuerda la última partida: "Volver con <host>" vuelve a ella sin pedir el código, mientras el host no
+la haya creado de nuevo. "Partidas abiertas", a su lado, muestra las partidas abiertas de SA:Together: eliges una y el host te
+acepta con Y. Una partida solo aparece ahí si su host marca "En la lista de partidas" al crearla. La lista publica el apodo del
 host, la misión, la cantidad de jugadores y el idioma, nunca su dirección.
 
-Con Steam abierto en los dos PC no hace falta código: el host pulsa "Invite through Steam" en F9, el amigo acepta la
+Con Steam abierto en los dos PC no hace falta código: el host pulsa "Invitar por Steam" en F9, el amigo acepta la
 invitación y su juego entra solo. Steam reconoce el mod como "Spacewar", una aplicación de prueba de Valve, y muestra ese
 nombre en el perfil. Se apaga en F9, Ajustes, Juego, o en las opciones del lanzador.
 
