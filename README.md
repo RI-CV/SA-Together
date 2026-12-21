@@ -625,7 +625,7 @@ El código sigue Feature-Sliced Design. Cada uno de los cuatro programas es una 
 src/
 ├── client/        coop.asi, corre dentro del juego
 │   ├── app/       punto de entrada, bucle principal, parches del juego
-│   ├── pages/     las ventanas (F9, F2, F4, F5, animaciones)
+│   ├── pages/     la ventana F9; sus pestañas están en widgets/
 │   ├── widgets/   lo que se dibuja sobre el juego
 │   ├── features/  historia y cinemáticas, progreso, garajes, voz, clima, paracaídas, estadísticas y más
 │   ├── entities/  sesión, jugador, vehículo, vehículos personales, peatón, misión, perfil

@@ -22,7 +22,7 @@ bool g_tabPressed = false, g_shiftTab = false;
 size_t g_caret = std::string::npos;
 uint64_t g_caretTime = 0;
 std::string g_dragged;  // id of the slider held
-Look g_look;            // of TextBox and the dragged Slider
+Look g_look;            // of TextBox and the Sliders
 
 constexpr uint32_t kPanelBg = kSaPanel;
 constexpr uint32_t kFieldBg = kSaField;
@@ -81,26 +81,6 @@ float Panel(float x, float y, float w, float h, const char* asciiTitle) {
 
 void Label(float x, float y, const std::string& utf8, uint32_t argb, bool small) {
     Gfx().Text(small ? FONT_SMALL : FONT_NORMAL, x, y, utf8, argb, TEXT_SHADOW);
-}
-
-// A menu item: text centred in (x, y, w, h), light blue when selected or under the mouse. The game's star beside it came
-// over the next word on the tight tabs of the U window (the user's word, 04.11).
-static bool MenuItem(float x, float y, float w, float h, FontId font, const std::string& label, bool enabled, bool selected) {
-    auto& g = Gfx();
-    bool hover = enabled && Hover(x, y, w, h);
-    bool lit = enabled && (selected || hover);
-    float tx = x + (w - g.TextWidth(font, label)) * 0.5f, ty = y + (h - g.LineHeight(font)) * 0.5f;
-    g.Text(font, tx, ty, label, !enabled ? kSaOff : lit ? kSaBlue : kSaSlate, TEXT_SHADOW);
-    return hover && In().State().lmbPressed;
-}
-
-bool Button(const char* id, float x, float y, float w, float h, const std::string& label, bool enabled, bool lit,
-            bool big) {
-    return MenuItem(x, y, w, h, big ? FONT_BIG : FONT_MENU, label, enabled, lit);
-}
-
-bool Tab(const char* id, float x, float y, float w, float h, const std::string& label, bool active, bool small) {
-    return MenuItem(x, y, w, h, small ? FONT_MENU_SMALL : FONT_MENU, label, true, active) && !active;
 }
 
 std::wstring ClipboardText() {
@@ -200,26 +180,6 @@ bool TextBox(const char* id, float x, float y, float w, float h, std::wstring& v
     return enter;
 }
 
-int Selector(const char* id, float x, float y, float w, float h, const std::string& text) {
-    auto& g = Gfx();
-    float s = g.Scale();
-    float bw = h;
-    int r = 0;
-    g.Rect(x, y, w, h, kFieldBg);
-    g.RectOutline(x, y, w, h, kSaLine, std::max(1.0f, 1.5f * s));
-    auto arrow = [&](float ax, const char* glyph) {
-        bool hover = Hover(ax, y, bw, h);
-        g.Text(FONT_MENU, ax + bw * 0.5f, y + (h - g.LineHeight(FONT_MENU)) * 0.5f, glyph, hover ? kSaBlue : kSaSlate,
-               TEXT_CENTER);
-        return hover && In().State().lmbPressed;
-    };
-    if (arrow(x, "<")) r = -1;
-    if (arrow(x + w - bw, ">")) r = +1;
-    float ty = y + (h - g.LineHeight(FONT_NORMAL)) * 0.5f;
-    g.Text(FONT_NORMAL, x + w * 0.5f, ty, text, 0xFFFFFFFF, TEXT_CENTER | TEXT_SHADOW);
-    return r;
-}
-
 bool Checkbox(const char* id, float x, float y, const std::string& label, bool& value) {
     auto& g = Gfx();
     float s = g.Scale();
@@ -263,11 +223,10 @@ bool Slider(const char* id, float x, float y, float w, float h, int& value, int 
     value = std::clamp(value, min, max);
     bool lit = !dim && (hover || dragging == id);
     float th = std::max(2.0f, h * 0.16f), ty = y + (h - th) * 0.5f, at = place(value);
-    g.Rect(lo, ty, span, th, kSaLine);                                          // the track
-    g.Rect(lo, ty, at - lo, th, dim ? kSaSlate : kSaBlue);                      // up to the knob
-    if (mark >= min && mark <= max) g.Rect(place(mark) - s, y + h * 0.2f, 2 * s, h * 0.6f, kSaMuted);
-    g.Rect(at - kw * 0.5f, y + h * 0.1f, kw, h * 0.8f, dim ? 0xFF3A4450 : lit ? kSaBlue : 0xFFC8D0DA);  // the knob
-    g.RectOutline(at - kw * 0.5f, y + h * 0.1f, kw, h * 0.8f, 0xFF000000, std::max(1.0f, s));
+    g.Rect(lo, ty, span, th, g_look.track);                          // the track
+    g.Rect(lo, ty, at - lo, th, dim ? g_look.line : g_look.item);    // up to the knob
+    if (mark >= min && mark <= max) g.Rect(place(mark) - s, y + h * 0.2f, 2 * s, h * 0.6f, g_look.muted);
+    g.Rect(at - kw * 0.5f, y + h * 0.1f, kw, h * 0.8f, dim ? g_look.line : lit ? g_look.accent : g_look.muted);  // the knob
     return value != was;
 }
 

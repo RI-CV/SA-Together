@@ -1,5 +1,5 @@
 // The emote wheel (EmoteWheel.h). The emotes and what they do are the feature's (features/anims), as in the U window.
-#include "pages/anims-menu/EmoteWheel.h"
+#include "widgets/anims-menu/EmoteWheel.h"
 
 #include <windows.h>
 

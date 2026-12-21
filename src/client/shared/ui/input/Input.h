@@ -9,6 +9,8 @@ namespace coop::ui {
 // The keys under a call in the middle of the screen: Y and N, or right and left on the D-pad with the game set to a pad
 // (they are its own yes and no to people in the street, and answer the calls too: core::PadAnswers). No `no`: Y alone
 std::string AnswerHint(const char* yes, const char* no = nullptr);
+// the answers the last hint made offers, once: 0 no hint since, 1 yes alone, 2 yes and no
+int TakeAnswers();
 
 // Window-procedure level input. The game reads the keyboard only through window messages
 // (WM_KEYDOWN/UP) and the mouse through DirectInput, so:

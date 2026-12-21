@@ -1,6 +1,6 @@
 #pragma once
 // The player's skin (Skins.cpp): a ped model of the game, one of the mod's skin packs (coop\skinpacks) or one of the
-// player's own (coop\skins, entities/skin), worn instead of CJ. The F4 window (pages/skins-menu) chooses it; it is kept
+// player's own (coop\skins, entities/skin), worn instead of CJ. The F4 window (widgets/skins-menu) chooses it; it is kept
 // in coop.ini, put on again in each game, and the other players see it as they see any model of ours (Progress,
 // G_PLAYER_LOOK). In a cutscene it stands in for CJ.
 #include <cstdint>
