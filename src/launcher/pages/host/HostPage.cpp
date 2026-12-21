@@ -93,7 +93,7 @@ private:
             });
         }
         if (ui.Item(TR(L"Назад", L"Back"), 30, ui.H - 110)) ui.Back();
-        if (!m_error.empty()) ui.g.Text(style::kBody, 90, ui.H - 226, m_error, colour::kError);
+        if (!m_error.empty()) ui.g.Text(style::kBody, 90, ui.H - 205, m_error, colour::kError);
 
         // a note only where the row's name does not say it all (the players' rule: no obvious hints)
         const wchar_t* const notes[] = {

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <utility>
 
+#include "common/api/lobby/Favorites.h"
 #include "common/api/nat-traversal/NatTraversal.h"
 #include "common/config/version/Version.h"
 #include "common/lib/log/Log.h"
@@ -50,7 +51,10 @@ bool g_hostMore = false;         // hosting: the advanced options are unfolded
 int g_capture = -1;   // the key of that action is being chosen (the next key pressed)
 uint64_t g_gamesRefreshed = 0;
 int g_gamesTop = 0;        // the first row shown (the wheel scrolls)
-std::string g_gamesError;  // why a game was not asked (full, a bad nickname)
+bool g_gamesFavorites = false;     // the open games' second tab: the favourite hosts
+favorites::Filter g_gamesFilter;
+std::string g_gamesChosen;         // the line chosen (favorites::Row::key)
+std::string g_gamesError;  // why a game was not asked (a bad nickname), or the favourites not written
 opengames::Game g_link;    // an invite link's game, asked for again by hand
 std::wstring g_nick, g_addr, g_port, g_password;
 std::string g_formError;
@@ -312,7 +316,7 @@ void OpenTab(int tab) {
     g_tab = tab, g_settings = -1, g_capture = -1;
     g_formError.clear();
     if (tab == TAB_GAMES) {
-        g_gamesTop = 0, g_gamesRefreshed = NowMs();
+        g_gamesTop = 0, g_gamesRefreshed = NowMs(), g_gamesChosen.clear();
         opengames::Refresh();
     }
 }
@@ -478,76 +482,136 @@ void PageLink(sa::Page& p) {
     if (p.Action(TR("Назад", "Back"))) OpenTab(TAB_JOIN);
 }
 
-// the open games (features/lobby): the hosts that let strangers in. A request, the host answers with Y.
+// a line of the open games or of the favourite hosts. True: clicked
+bool GameLine(sa::Page& p, const favorites::Row& row, const float (&widths)[4], float h) {
+    auto& g = Gfx();
+    float s = g.Scale(), lh = g.LineHeight(FONT_NORMAL), sh = g.LineHeight(FONT_SMALL);
+    const opengames::Game& game = row.game;
+    const bool chosen = row.key == g_gamesChosen;
+    if (chosen) g.Rect(p.x - 12 * s, p.y, p.w + 24 * s, h, sa::kGlow);
+    const bool hover = p.Row("", true, h);
+    const uint32_t c = hover || chosen ? sa::kLit : row.Listed() && game.Compatible() ? sa::kText : sa::kOff;
+    std::string cells[] = {row.who.host, "-", "-", "-"};
+    if (row.Listed()) {
+        cells[1] = !game.Compatible() ? TR("Другая версия мода: ", "Mod version ") + game.modVersion  // the English one fits its narrower column
+                   : game.mission.empty() ? "-" : game.mission;
+        cells[2] = Format("%d/%d", game.players, game.max);
+        cells[3] = game.language == "en" ? "EN" : game.language == "es" ? "ES" : "RU";
+    }
+    const float one = p.RowHeight();
+    float x = p.x;
+    for (int k = 0; k < 4; x += widths[k++]) {  // a stranger's name or title as long as the list lets it: inside its column
+        FontId f = k == 1 ? FONT_SMALL : FONT_NORMAL;
+        std::string cell = sa::Fit(cells[k], widths[k] - (k < 3 ? 6 * s : 0.0f), f);
+        g.Text(f, x, p.y + (one - (f == FONT_SMALL ? sh : lh)) * 0.5f, cell, c, TEXT_SHADOW);
+    }
+    if (h > one) {  // a favourite: whether it is in the list
+        std::string state = row.presence == favorites::Presence::Listed    ? TR("В списке", "In the list")
+                            : row.presence == favorites::Presence::NotSeen ? TR("Не видно", "Not visible")
+                                                                           : TR("Состояние неизвестно", "Unknown status");
+        if (row.Listed() && row.possible) state += TR(", возможное совпадение", ", possible match");
+        g.Text(FONT_SMALL, p.x, p.y + one - 4 * s, state, row.Listed() ? sa::kItem : sa::kOff, TEXT_SHADOW);
+    }
+    p.y += h;
+    return hover && In().State().lmbPressed;
+}
+
+const char* NoGames(bool none) {
+    if (g_gamesFavorites)
+        return !favorites::List().empty() ? TR("В избранном никого не нашлось.", "No favorite matches the search.")
+                                          : TR("В избранном пока никого. Сохраните хоста из открытых игр.",
+                                               "No favorites yet. Save a host from the public games.");
+    if (!none) return TR("Под фильтры не подходит ни одна игра.", "No game matches the filters.");
+    opengames::State state = opengames::Status();
+    return state == opengames::State::Loading  ? TR("Загружаем список...", "Loading the list...")
+           : state == opengames::State::Failed ? TR("Список не загрузился. Нет связи с сервером списка.",
+                                                    "The list did not load. No connection to its server.")
+                                               : TR("Открытых игр пока нет.", "No open games yet.");
+}
+
+// the open games (features/lobby), the hosts that let strangers in, and the favourite hosts looked up among them. A click
+// chooses a line; its button asks the host, who answers with Y.
 void PageGames(sa::Page& p) {
     auto& g = Gfx();
-    float s = g.Scale(), lh = g.LineHeight(FONT_NORMAL), sh = g.LineHeight(FONT_SMALL), ch = g.LineHeight(FONT_MENU_SMALL), h = p.RowHeight();
-    if (NowMs() - g_gamesRefreshed > 20000 && opengames::Asked() != opengames::Answer::Waiting)
-        opengames::Refresh(), g_gamesRefreshed = NowMs();
+    float s = g.Scale(), lh = g.LineHeight(FONT_NORMAL), ch = g.LineHeight(FONT_MENU_SMALL), h = p.RowHeight();
+    const bool waiting = opengames::Asked() == opengames::Answer::Waiting;
+    if (NowMs() - g_gamesRefreshed > 20000 && !waiting) opengames::Refresh(), g_gamesRefreshed = NowMs();
+    p.Gap(6);
+    if (sa::Small(p.x + p.w, p.y, TR("Обновить", "Refresh"), false, true)) opengames::Refresh(), g_gamesRefreshed = NowMs();
+    if (p.Tabs({TR("Открытые", "Public"), TR("Избранные", "Favorite hosts")}, g_gamesFavorites) >= 0)
+        g_gamesFavorites = !g_gamesFavorites, g_gamesTop = 0, g_gamesChosen.clear(), g_gamesError.clear();
+
+    // what to look for, all of it here: the servers are not asked again
+    const float findY = p.y + (g_gamesFavorites ? 0.0f : ch + 7 * s - h * 0.5f);  // in the middle of the two at its right
+    w::TextBox("find", p.x, findY, p.w * 0.38f, h, g_gamesFilter.text, 32, false, false, TR("Хост или миссия", "Host or mission"));
+    if (!g_gamesFavorites) {
+        std::string only = std::string(TR("Только доступные", "Only available")) + ": " + (g_gamesFilter.onlyAvailable ? TR("да", "yes") : TR("нет", "no"));
+        std::string language = g_gamesFilter.language == "en" ? "EN" : g_gamesFilter.language == "es" ? "ES" : g_gamesFilter.language == "ru" ? "RU" : TR("Все", "All");
+        language = std::string(TR("Язык", "Language")) + ": " + language;
+        const float at = p.x + p.w * 0.38f + 34 * s;
+        if (sa::Small(at, p.y, language)) g_gamesFilter.NextLanguage();
+        if (sa::Small(at, p.y + ch + 14 * s, only)) g_gamesFilter.onlyAvailable = !g_gamesFilter.onlyAvailable;
+    }
+    p.y += (g_gamesFavorites ? h : 2 * ch + 14 * s) + 16 * s;
+
     // the launcher's columns: the host, its mission (the rest), the players, the language. The last two as wide as their
     // heads at least: the window's small capitals ran «ИГРОКИ» into «ЯЗЫК» in 110 px (11.12)
     const char* heads[] = {TR("Хост", "Host"), TR("Миссия", "Mission"), TR("Игроки", "Players"), TR("Язык", "Language")};
-    float colPlayers = std::max(90 * s, g.TextWidth(FONT_MENU_SMALL, heads[2]) + 14 * s),
-          colLang = std::max(50 * s, g.TextWidth(FONT_MENU_SMALL, heads[3])), colHost = 238 * s,
-          colMission = p.w - colHost - colPlayers - colLang;
-    float colX[] = {p.x, p.x + colHost, p.x + colHost + colMission, p.x + colHost + colMission + colPlayers};
-    p.Gap(6);
-    if (sa::Small(p.x + p.w, p.y, TR("Обновить", "Refresh"), false, true)) opengames::Refresh(), g_gamesRefreshed = NowMs();
-    p.y += ch + 14 * s;
-    for (int i = 0; i < 4; ++i) g.Text(FONT_MENU_SMALL, colX[i], p.y, heads[i], sa::kItem);
-    p.y += ch + 6 * s;
-    g.Rect(p.x, p.y, p.w, std::max(1.0f, s), sa::kLine);
-    p.y += 6 * s;
-    opengames::State state = opengames::Status();
-    std::vector<opengames::Game> list = opengames::List();
-    float statusY = p.bottom - 2 * lh;  // two lines for the request's state
-    if (list.empty()) {
+    float widths[4] = {238 * s, 0, std::max(90 * s, g.TextWidth(FONT_MENU_SMALL, heads[2]) + 14 * s),
+                       std::max(50 * s, g.TextWidth(FONT_MENU_SMALL, heads[3]))};
+    widths[1] = p.w - widths[0] - widths[2] - widths[3];
+    float hx = p.x;
+    for (int i = 0; i < 4; hx += widths[i++]) g.Text(FONT_MENU_SMALL, hx, p.y, heads[i], sa::kItem);
+    p.y += ch + 8 * s;
+
+    opengames::Status();  // takes the servers' answers
+    const std::vector<opengames::Game> list = opengames::List();
+    const std::vector<favorites::Row> rows =
+        g_gamesFavorites ? favorites::FavoriteRows(list, opengames::Known(), g_gamesFilter) : favorites::PublicRows(list, g_gamesFilter);
+    // at the bottom two lines for the request's state, over them the buttons of the line chosen
+    const float statusY = p.bottom - 2 * lh, mainH = g.LineHeight(FONT_BIG) + 14 * s, actionsY = statusY - mainH - ch - 26 * s;
+    if (rows.empty()) {
         p.Gap(6);
-        p.Note(state == opengames::State::Loading  ? TR("Загружаем список...", "Loading the list...")
-               : state == opengames::State::Failed ? TR("Список не загрузился. Нет связи с сервером списка.",
-                                                        "The list did not load. No connection to its server.")
-                                                   : TR("Открытых игр пока нет.", "No open games yet."),
-               sa::kName, FONT_NORMAL);
-    } else {
-        auto& st = In().State();
-        int rows = std::max(1, (int)((statusY - 10 * s - p.y) / h));
-        g_gamesTop = std::clamp(g_gamesTop - st.wheel, 0, std::max(0, (int)list.size() - rows));
-        for (int i = g_gamesTop; i < (int)list.size() && i < g_gamesTop + rows; ++i) {
-            const opengames::Game& game = list[i];
-            bool can = game.Compatible();
-            bool hover = p.Row("", can);
-            p.Hint(TR("Выберите игру, и её хост получит вашу заявку.", "Pick a game, and its host gets your request."));
-            uint32_t c = !can ? sa::kOff : hover ? sa::kLit : sa::kText;
-            std::string what = can ? (game.mission.empty() ? "-" : game.mission)
-                                   : TR("Другая версия мода: ", "Mod version ") + game.modVersion;  // the English one fits its narrower column
-            const std::string cells[] = {game.host, what, Format(TR("%d из %d", "%d of %d"), game.players, game.max),
-                                         game.language == "en" ? "EN" : game.language == "es" ? "ES" : "RU"};
-            const float widths[] = {colHost, colMission, colPlayers, colLang};
-            for (int k = 0; k < 4; ++k) {  // a stranger's name or title as long as the list lets it: inside its column
-                float room = widths[k] - (k < 3 ? 6 * s : 0.0f);
-                FontId f = k == 1 ? FONT_SMALL : FONT_NORMAL;
-                std::string cell = sa::Fit(cells[k], room, f);
-                g.Text(f, colX[k], p.y + (h - (f == FONT_SMALL ? sh : lh)) * 0.5f, cell, c, TEXT_SHADOW);
-            }
-            if (hover && st.lmbPressed && opengames::Asked() != opengames::Answer::Waiting) {
-                if (game.players >= game.max) {
-                    g_gamesError = TR("В этой игре нет мест.", "This game is full.");
-                } else if (!ApplyNick()) {
-                    g_gamesError = g_formError;
-                } else {
-                    g_gamesError.clear();
-                    opengames::Ask(game, Cfg().nickname);
-                }
-            }
-            p.y += h;
-        }
+        p.Note(NoGames(list.empty()), sa::kName, FONT_NORMAL);
     }
+    const float rowH = g_gamesFavorites ? h + g.LineHeight(FONT_SMALL) : h;
+    const int shown = std::max(1, (int)((actionsY - 10 * s - p.y) / rowH));
+    g_gamesTop = std::clamp(g_gamesTop - In().State().wheel, 0, std::max(0, (int)rows.size() - shown));
+    for (int i = g_gamesTop; i < (int)rows.size() && i < g_gamesTop + shown; ++i)
+        if (GameLine(p, rows[i], widths, rowH) && g_gamesChosen != rows[i].key) {
+            g_gamesChosen = rows[i].key;
+            g_gamesError.clear();
+            if (!waiting) opengames::Forget();  // the answer of another host
+        }
+
+    const favorites::Row* row = favorites::Find(rows, g_gamesChosen);
+    if (row) {
+        sa::Page act = p;
+        const char* ask = TR("Попроситься", "Ask to join");
+        act.y = actionsY, act.w = g.TextWidth(FONT_BIG, ask) + 56 * s;
+        if (act.Main(ask, row->CanAsk() && !waiting)) {
+            if (ApplyNick()) g_gamesError.clear(), opengames::Ask(row->game, Cfg().nickname);
+            else g_gamesError = g_formError;
+        }
+        const float side = p.x, sy = actionsY + mainH + 12 * s;
+        bool ok = true;
+        if (row->favorite) {
+            if (sa::Small(side, sy, TR("Убрать", "Remove"))) ok = favorites::Remove(row->who);
+        } else if (favorites::CanKeep(row->who.host) && sa::Small(side, sy, TR("В избранное", "Save to favorites"))) {
+            ok = favorites::Add(row->who.host);
+        }
+        if (!ok) g_gamesError = TR("Не удалось записать избранное.", "Could not save the favorites.");
+    }
+
     // the request's state: the host's yes starts the join at once
     p.y = statusY;
     std::string host = opengames::AskedHost();
+    if (!g_gamesError.empty() && opengames::Asked() != opengames::Answer::Yes) return p.Error(g_gamesError);
     switch (opengames::Asked()) {
         case opengames::Answer::None:
-            if (!g_gamesError.empty()) p.Error(g_gamesError);
+            if (row && row->Full()) p.Note(TR("В этой игре нет мест.", "This game is full."));
+            else if (row && row->presence == favorites::Presence::NotSeen)
+                p.Note(TR("Возможно, хост играет без списка или не в игре.", "The host may be playing privately, or not playing."));
             break;
         case opengames::Answer::Waiting:
             p.Note(Format(TR("Заявка отправлена. Ждём ответа хоста %s.", "The request is sent. Waiting for the host %s."), host.c_str()), sa::kLit,

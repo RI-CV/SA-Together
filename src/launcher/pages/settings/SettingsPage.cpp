@@ -146,25 +146,11 @@ private:
 
     static constexpr int kTabs = (int)Section::Count;
 
-    // The sections side by side over their rows: the arrows walk them and open each at once, the mouse by a click
     void Tabs(ui::Ui& ui) {
-        auto& g = ui.g;
-        float x = 30;
-        const float y = 126;
-        int open = -1;
-        for (int i = 0; i < kTabs; ++i) {
-            float at = x + 60;
-            std::wstring_view label = Name((Section)i);
-            if (widgets::Next(ui, label, x, y)) open = i;
-            if (i != (int)m_section) continue;
-            if (ui.Focus() != i) g.Text(style::kItem, at, y + 9, label, colour::kGray, Edge::Bold);
-            g.Fill(at, y + 40, g.Width(style::kItem, label), 3, colour::kSelected);
-        }
-        if (int focus = ui.Focus(); focus != m_focus) {
-            if (focus < kTabs && m_focus >= 0 && !ui.In().moved) open = focus;
-            m_focus = focus;
-        }
-        if (open < 0 || open == (int)m_section || Capturing()) return;
+        std::vector<std::wstring> names;
+        for (int i = 0; i < kTabs; ++i) names.push_back(Name((Section)i));
+        int open = widgets::Tabs(ui, names, (int)m_section, m_focus);
+        if (open < 0 || Capturing()) return;
         m_section = (Section)open;
         m_keyError.clear();
         ui.Again();

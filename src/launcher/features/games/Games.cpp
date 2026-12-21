@@ -15,6 +15,7 @@ namespace coop::launcher::games {
 namespace {
 
 State g_state = State::Idle;
+bool g_known = false;
 std::vector<Game> g_list;
 
 Answer g_answer = Answer::None;
@@ -49,6 +50,7 @@ void Refresh() {
         std::vector<Game> list = lobby::Collect(replies->ByTime());
         task::Post([list = std::move(list), ok] {
             g_list = list;
+            g_known = ok;
             g_state = ok ? State::Ready : State::Failed;
         });
     });
@@ -56,6 +58,7 @@ void Refresh() {
 
 State Status() { return g_state; }
 std::vector<Game> List() { return g_list; }
+bool Known() { return g_known; }
 
 void Ask(const Game& game, const std::string& nickname) {
     Forget();

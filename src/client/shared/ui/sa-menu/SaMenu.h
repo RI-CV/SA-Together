@@ -51,7 +51,8 @@ struct Page {
     void Error(const std::string& text, bool centre = false);  // a long one in the small letters
 
     // A row's name and the light over it; true under the mouse. The caller draws the rest and moves y
-    bool Row(const std::string& name, bool enabled = true);
+    // height: 0 of one line
+    bool Row(const std::string& name, bool enabled = true, float height = 0);
     void Hint(const std::string& text) { if (lit) hint = text; }  // of the last row drawn
     // small items in a line, in two when they do not fit; the one clicked, -1: none
     int Tabs(const std::vector<std::string>& names, int active);

@@ -14,6 +14,7 @@ enum class State { Idle, Loading, Ready, Failed };
 void Refresh();  // asks the signalling servers for the list; the window calls it at open and every 20 s
 State Status();  // on the game's thread, each frame the list is shown: the servers' answers are taken here
 std::vector<Game> List();
+bool Known();  // the last answer of the servers brought the list: a host not in it is not listed
 
 enum class Answer { None, Waiting, Yes, No, Silent };
 void Ask(const Game& game, const std::string& nickname);

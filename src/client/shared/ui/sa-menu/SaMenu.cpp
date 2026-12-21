@@ -89,9 +89,9 @@ void Page::Error(const std::string& text, bool centre) {
     Note(text, kError, Gfx().Wrap(FONT_NORMAL, Widen(text), w).size() <= 2 ? FONT_NORMAL : FONT_SMALL, centre);
 }
 
-bool Page::Row(const std::string& name, bool enabled) {
+bool Page::Row(const std::string& name, bool enabled, float height) {
     auto& g = Gfx();
-    float pad = 12 * g.Scale(), h = RowHeight();
+    float pad = 12 * g.Scale(), h = height > 0 ? height : RowHeight();
     bool hover = lit = enabled && Inside(x - pad, y, w + 2 * pad, h);
     if (hover) g.Rect(x - pad, y, w + 2 * pad, h, kGlow);
     g.Text(FONT_NORMAL, x, Middle(FONT_NORMAL, y, h), name, !enabled ? kOff : hover ? kLit : kName, TEXT_SHADOW);

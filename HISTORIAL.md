@@ -30,6 +30,17 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 6. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 
+## Sin publicar
+
+Cambian el cliente y el lanzador. El protocolo sigue en 68 y el servidor no cambia, así que se conecta con las 2.0.x anteriores.
+
+### Novedades y cambios
+- Lanzador, Unirse: tres pestañas, **Con código**, **Públicos** y **Favoritos**. La lista de partidas abiertas, que antes solo estaba en F9, ya se ve también aquí, y al crear una partida se puede elegir si aparece en ella (viene en «No»).
+- Favoritos: los hosts guardados son los mismos en el lanzador y en F9 (`%LOCALAPPDATA%\SA-Together\favorites.ini`). Cada uno sale «En la lista», «No visible» (partida privada o sin jugar) o «Estado desconocido» (la lista no cargó). Se reconocen por el apodo exacto, que otra persona también puede usar: por eso dice «posible coincidencia». En el lanzador se pueden agregar escribiendo el apodo.
+- Públicos: buscador por host o misión, filtro por idioma y «Solo disponibles», que viene activado y oculta las partidas llenas o de otra versión. Filtrar no vuelve a consultar la lista.
+- Un clic en una partida solo la elige. Debajo aparecen «Pedir entrar», que envía la solicitud al host, y «Guardar en favoritos» o «Quitar». Antes el primer clic ya enviaba la solicitud.
+- F9, Partidas abiertas: las mismas pestañas Públicos y Favoritos, con los mismos filtros y botones.
+
 ## 2.0.2 — 2026-12-21 (PATCH; etiqueta `v2.0.2`)
 
 Cambian el cliente, el lanzador y los textos de `/help` del servidor. El protocolo sigue en 68, así que se conecta con la 2.0.0 y la 2.0.1.

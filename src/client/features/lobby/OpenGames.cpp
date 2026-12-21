@@ -18,6 +18,7 @@ constexpr uint64_t kPollMs = 8000;   // the servers' answers to the list (the la
 constexpr uint64_t kWaitMs = 75000;  // the host answers in its game (Y or N); its mod drops a request after a minute
 
 State g_state = State::Idle;
+bool g_known = false;
 std::vector<Game> g_list;
 std::shared_ptr<nat::SignalReplies> g_poll;
 uint64_t g_pollSince = 0;
@@ -69,17 +70,20 @@ void Refresh() {
 State Status() {
     if (g_state == State::Loading && g_poll && (g_poll->Finished() || NowMs() - g_pollSince > kPollMs)) {
         g_list = lobby::Collect(g_poll->ByTime());
-        g_state = g_poll->ok > 0 ? State::Ready : State::Failed;
+        g_known = g_poll->ok > 0;
+        g_state = g_known ? State::Ready : State::Failed;
         g_poll.reset();
     }
     return g_state;
 }
 
 std::vector<Game> List() { return g_list; }
+bool Known() { return g_known; }
 
 void Fill(const std::vector<std::string>& messages) {
     g_poll.reset();
     g_list = lobby::Collect(messages);
+    g_known = true;
     g_state = State::Ready;
 }
 

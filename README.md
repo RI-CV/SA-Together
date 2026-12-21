@@ -376,8 +376,9 @@ deja entrar y dice cuáles son (la lista completa queda en `coop\missing-mods.tx
 "Exigir mis mods" desmarcada solo avisa y deja entrar.
 
 La pestaña "Unirse" recuerda la última partida: "Volver con <host>" vuelve a ella sin pedir el código, mientras el host no
-la haya creado de nuevo. "Partidas abiertas", a su lado, muestra las partidas abiertas de SA:Together: eliges una y el host te
-acepta con Y. Una partida solo aparece ahí si su host marca "En la lista de partidas" al crearla. La lista publica el apodo del
+la haya creado de nuevo. "Partidas abiertas", a su lado, muestra las partidas abiertas de SA:Together: eliges una, pulsas
+"Pedir entrar" y el host te acepta con Y. La misma lista está en el lanzador, en Unirse, Públicos, y los hosts guardados en
+"Favoritos" son los mismos en los dos sitios. Una partida solo aparece ahí si su host marca "En la lista de partidas" al crearla. La lista publica el apodo del
 host, la misión, la cantidad de jugadores y el idioma, nunca su dirección.
 
 Con Steam abierto en los dos PC no hace falta código: el host pulsa "Invitar por Steam" en F9, el amigo acepta la

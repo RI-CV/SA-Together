@@ -73,7 +73,8 @@ src/
 │   ├── api/net/               ENet: MTU, límites de paquetes, envío por canal
 │   ├── api/net/Kex.h          intercambio de claves de cada conexión
 │   ├── api/nat-traversal/     UPnP, STUN, códigos de invitación, canal de señalización, TCP y ZeroTier
-│   ├── api/lobby/             lista de partidas abiertas y solicitudes para entrar
+│   ├── api/lobby/             lista de partidas abiertas y solicitudes para entrar; hosts favoritos
+│   │                          (`Favorites`, `favorites.ini`, común al lanzador y a F9)
 │   ├── config/version/        nombre, versión, versión del protocolo, puerto, tamaño del exe
 │   └── lib/                   buffer (Writer/Reader), ini, log, util
 │
