@@ -91,6 +91,15 @@ void Keys(const crypto::KexPair& mine, const uint8_t theirs[crypto::kPubLen], co
     crypto::SessionKeys(mine, theirs, (const uint8_t*)t.data(), t.size(), nullptr, out);
 }
 
+// what the host's identity signs in an answer: the request with the player's key, the game with its own, and the answer
+std::string ProofText(const Ask& ask, const uint8_t hostPub[crypto::kPubLen], const std::string& id, const std::string& answer) {
+    std::string t = "satogether-lobby-proof|" + id + "|" + ask.reply + "|";
+    t.append((const char*)ask.pub, crypto::kPubLen);
+    t.append((const char*)hostPub, crypto::kPubLen);
+    return t + answer;
+}
+std::string HostIdText(const std::string& game, const std::string& host) { return "satogether-hostid|" + game + "|" + host; }
+
 void Commit(const uint8_t secret[kSecretLen], uint8_t out[kCommitLen]) {
     static const char kKey[] = "satogether-lobby-end";
     uint8_t mac[64];
@@ -185,9 +194,31 @@ bool Ends(const End& end, const Game& game) {
     return end.id == game.id && crypto::Equal(commit, game.commit, kCommitLen);
 }
 
+std::string AnnounceHostId(const identity::Key& key, const std::string& game, const std::string& host) {
+    std::string name = SanitizeNickname(host), text = HostIdText(game, name);
+    uint8_t sig[crypto::kSignLen];
+    crypto::Sign(key.key, text.data(), text.size(), sig);
+    return "HOSTID " + game + " " + Hex(key.key.pub, crypto::kSignPubLen) + " " + Hex(name) + " " + Hex(sig, sizeof sig);
+}
+
+bool ParseHostId(const std::string& text, std::string& game, HostId& out) {
+    std::vector<std::string> f = Split(text, ' ');
+    std::vector<uint8_t> pub, sig;
+    std::string host;
+    if (f.size() != 5 || f[0] != "HOSTID" || !IsId(f[1], 16)) return false;
+    if (!Unhex(f[2], pub, crypto::kSignPubLen) || pub.size() != crypto::kSignPubLen) return false;
+    if (!UnhexText(f[3], host, 64) || host.empty() || SanitizeNickname(host) != host) return false;
+    if (!Unhex(f[4], sig, crypto::kSignLen) || sig.size() != crypto::kSignLen) return false;
+    std::string signedText = HostIdText(f[1], host);
+    if (!crypto::SignatureValid(pub.data(), signedText.data(), signedText.size(), sig.data())) return false;
+    game = f[1];
+    out = {identity::ServerIdOf(pub.data()), host};
+    return true;
+}
+
 bool Listed::Compatible() const { return protocol == (int)kProtocolVersion; }
 
-std::vector<Listed> Collect(const std::vector<std::string>& messages) {
+std::vector<Listed> Collect(const std::vector<std::string>& messages, const std::vector<std::string>& ids) {
     std::vector<End> ends;
     std::map<std::string, Listed> games;
     for (const std::string& text : messages) {
@@ -204,6 +235,17 @@ std::vector<Listed> Collect(const std::vector<std::string>& messages) {
             ends.push_back(end);
         }
     }
+    for (const std::string& text : ids) {
+        // only the listed games' signatures are worked out: the topic holds the last hours' others
+        auto at = text.size() > 24 ? games.find(text.substr(7, 16)) : games.end();
+        std::string game;
+        HostId one;
+        if (at == games.end() || !ParseHostId(text, game, one)) continue;
+        std::vector<HostId>& of = at->second.hostIds;
+        auto same = std::find_if(of.begin(), of.end(), [&one](const HostId& h) { return h.id == one.id; });
+        if (same == of.end()) of.push_back(one);
+        else *same = one;  // the later message: the nickname now
+    }
     std::vector<Listed> list;
     for (auto& [id, g] : games)
         if (std::none_of(ends.begin(), ends.end(), [&g](const End& e) { return Ends(e, g); })) list.push_back(g);
@@ -212,6 +254,14 @@ std::vector<Listed> Collect(const std::vector<std::string>& messages) {
         return a.players > b.players;
     });
     return list;
+}
+
+bool LoadList(std::vector<Listed>& out) {
+    auto games = nat::SignalPollAsync(kTopic, std::to_string(kKeptSec) + "s");
+    auto ids = nat::SignalPollAsync(kIdTopic, std::to_string(kIdKeptSec) + "s");
+    for (int i = 0; i < 80 && !(games->Finished() && ids->Finished()); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    out = Collect(games->ByTime(), ids->ByTime());
+    return games->ok > 0;
 }
 
 std::string Link(const Game& g) {
@@ -238,13 +288,15 @@ std::string AskTopic(const std::string& id) { return "satogether-ask-" + id; }
 std::string ReplyTopic(const std::string& reply) { return "satogether-reply-" + reply; }
 
 std::string FormatAsk(const Ask& a) {
-    return "ASK " + Hex(a.nickname.substr(0, 64)) + " " + a.reply + " " + Hex(a.pub, crypto::kPubLen);
+    return "ASK " + Hex(a.nickname.substr(0, 64)) + " " + a.reply + " " + Hex(a.pub, crypto::kPubLen) + (a.serverId.empty() ? "" : " ID");
 }
 
 bool ParseAsk(const std::string& text, Ask& a) {
     std::vector<std::string> f = Split(text, ' ');
-    if (f.size() != 4 || f[0] != "ASK" || !IsId(f[2], 24)) return false;
+    const bool proof = f.size() == 5 && f[4] == "ID";
+    if ((f.size() != 4 && !proof) || f[0] != "ASK" || !IsId(f[2], 24)) return false;
     Ask out;
+    out.wantsProof = proof;
     out.reply = f[2];
     if (!UnhexText(f[1], out.nickname, 64) || out.nickname.empty() || !UnhexKey(f[3], out.pub)) return false;
     a = out;
@@ -252,12 +304,18 @@ bool ParseAsk(const std::string& text, Ask& a) {
 }
 
 std::string Answer(const crypto::KexPair& host, const Ask& ask, const std::string& id, bool yes, const std::string& code,
-                   const std::string& password) {
+                   const std::string& password, const identity::Key& key) {
     uint8_t keys[64];
     Keys(host, ask.pub, ask, host.pub, id, keys);
     crypto::Channel ch;
     ch.Begin(keys + 32, keys);
     std::string plain = yes ? "Y" + code.substr(0, 40) + '\x1F' + password.substr(0, 64) : "N";
+    if (ask.wantsProof && key.Valid()) {
+        std::string text = ProofText(ask, host.pub, id, plain);
+        uint8_t sig[crypto::kSignLen];
+        crypto::Sign(key.key, text.data(), text.size(), sig);
+        plain = "P" + std::string((const char*)key.key.pub, crypto::kSignPubLen) + std::string((const char*)sig, sizeof sig) + plain;
+    }
     std::vector<uint8_t> sealed;
     ch.Seal((const uint8_t*)plain.data(), plain.size(), sealed);
     return "ANSWER " + Hex(sealed.data(), sealed.size());
@@ -273,6 +331,14 @@ int OpenAnswer(const crypto::KexPair& mine, const Ask& ask, const uint8_t hostPu
     crypto::Channel ch;
     ch.Begin(keys, keys + 32);
     if (!ch.Open(sealed.data(), sealed.size(), plain) || plain.empty()) return -1;
+    bool proven = false;
+    constexpr size_t kProof = 1 + crypto::kSignPubLen + crypto::kSignLen;
+    if (!ask.serverId.empty() && plain[0] == 'P' && plain.size() > kProof) {
+        const uint8_t *pub = plain.data() + 1, *sig = pub + crypto::kSignPubLen;
+        std::string signedText = ProofText(ask, hostPub, id, std::string(plain.begin() + kProof, plain.end()));
+        proven = identity::ServerIdOf(pub) == ask.serverId && crypto::SignatureValid(pub, signedText.data(), signedText.size(), sig);
+        plain.erase(plain.begin(), plain.begin() + kProof);
+    }
     if (plain[0] == 'N') return 0;
     std::string text2(plain.begin() + 1, plain.end());
     size_t sep = text2.find('\x1F');
@@ -282,6 +348,7 @@ int OpenAnswer(const crypto::KexPair& mine, const Ask& ask, const uint8_t hostPu
     nat::Endpoint ep;
     uint64_t secret;
     if (!nat::ParseInviteCode(text2.substr(0, sep), ep, secret) || !PlainText(text2.substr(sep + 1))) return -1;
+    if (!ask.serverId.empty() && !proven) return kNotProven;  // listed under an id its host does not hold
     code = text2.substr(0, sep);
     password = text2.substr(sep + 1);
     return 1;

@@ -3,10 +3,12 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <atomic>
 #include <functional>
 
 #include "common/lib/ini/Ini.h"
 #include "common/lib/log/Log.h"
+#include "common/lib/shared-data/SharedData.h"
 #include "common/lib/util/Util.h"
 
 namespace coop::favorites {
@@ -15,41 +17,17 @@ namespace {
 
 constexpr const char *kHost = "apodo_host", *kServerId = "server_id", *kSection = "favorito_";
 
-std::wstring Folder() {
-    wchar_t dir[MAX_PATH];
-    for (const wchar_t* name : {L"SATOGETHER_LAUNCHER_DATA", L"LOCALAPPDATA"}) {  // the first: tests, as the launcher's Paths
-        DWORD n = GetEnvironmentVariableW(name, dir, MAX_PATH);
-        if (!n || n >= MAX_PATH) continue;
-        std::wstring out = dir;
-        if (out.back() != L'\\') out += L'\\';
-        return name[0] == L'L' ? out + L"SA-Together\\" : out;
-    }
-    return L"";
-}
 std::wstring Path() {
-    static const std::wstring path = Folder().empty() ? L"" : Folder() + L"favorites.ini";
+    static const std::wstring folder = shared_data::Folder(), path = folder.empty() ? L"" : folder + L"favorites.ini";
     return path;
 }
 
-// one of the two programs at a time from reading the file to writing it
-struct Lock {
-    HANDLE h = CreateMutexW(nullptr, FALSE, L"Local\\SA-Together-favorites");
-    bool held = false;
-    Lock() {
-        DWORD r = h ? WaitForSingleObject(h, 1500) : WAIT_FAILED;
-        held = r == WAIT_OBJECT_0 || r == WAIT_ABANDONED;
-    }
-    ~Lock() {
-        if (held) ReleaseMutex(h);
-        if (h) CloseHandle(h);
-    }
-};
-
-// an entry without a nickname, or with one no host can have, is passed over and stays in the file
+// an entry with neither a server_id nor a nickname a host can have is passed over and stays in the file
 bool Read(const Ini& ini, const std::string& section, Favorite& out) {
     out.host = ini.Get(section, kHost);
-    out.serverId = ini.Get(section, kServerId);
-    return section.rfind(kSection, 0) == 0 && CanKeep(out.host);
+    out.serverId = identity::ParseServerId(ini.Get(section, kServerId));
+    if (!CanKeep(out.host)) out.host.clear();
+    return section.rfind(kSection, 0) == 0 && !out.Name().empty();
 }
 
 // False when the file is there and cannot be read (another program holds it): it must not be taken for an empty one
@@ -63,17 +41,17 @@ bool Load(const std::wstring& path, Ini& ini) {
 
 std::vector<Favorite> g_list;
 FILETIME g_time{};
-bool g_read = false;
+std::atomic<bool> g_read{false};  // Learn has a thread of its own
 uint64_t g_checked = 0;
 
 bool Change(const std::function<bool(Ini&)>& change) {
     const std::wstring path = Path();
     if (path.empty()) return false;
-    Lock lock;
+    shared_data::Lock lock(L"Local\\SA-Together-favorites");  // the launcher or the game
     Ini ini;
-    bool ok = lock.held && Load(path, ini);
+    bool ok = lock.Held() && Load(path, ini);
     if (ok && change(ini)) {
-        EnsureDirectory(Folder());
+        EnsureDirectory(shared_data::Folder());
         ok = false;
         for (int i = 0; i < 5 && !ok; ++i)  // the other program may be reading it this very moment
             if (!(ok = ini.Save(path))) Sleep(20);
@@ -83,13 +61,17 @@ bool Change(const std::function<bool(Ini&)>& change) {
     return ok;
 }
 
-// the host's lasting id: the list's message has no field for it yet
-std::string ServerId(const lobby::Listed&) { return {}; }
+enum class Match { No, Possible, Proven };
 
-bool Same(const Favorite& f, const lobby::Listed& game, bool& possible) {
-    std::string id = ServerId(game);
-    possible = f.serverId.empty() || id.empty();
-    return possible ? f.host == game.host : f.serverId == id;  // another id is another host, whatever its nickname
+// now: the favourite with the nickname its host signs with at present
+Match Same(const Favorite& f, const lobby::Listed& game, Favorite& now) {
+    now = f;
+    if (!f.serverId.empty()) {
+        for (const lobby::HostId& h : game.hostIds)
+            if (h.id == f.serverId) return now.host = h.host, Match::Proven;
+        if (!game.hostIds.empty()) return Match::No;  // another id is another host, whatever its nickname
+    }
+    return !f.host.empty() && f.host == game.host ? Match::Possible : Match::No;
 }
 
 class Words {
@@ -130,17 +112,33 @@ std::vector<Favorite> List() {
     return g_list;
 }
 
-bool Add(const std::string& host) {
-    if (!CanKeep(host)) return false;
+bool Add(const std::string& host, const std::string& serverId) {
+    const std::string id = identity::ParseServerId(serverId);
+    if (id.empty() ? !serverId.empty() || !CanKeep(host) : !host.empty() && !CanKeep(host)) return false;
     return Change([&](Ini& ini) {
         std::vector<std::string> sections = ini.Sections();
-        for (const std::string& s : sections)
-            if (Favorite f; Read(ini, s, f) && f.host == host) return false;
+        std::string bare;  // the entry of this nickname without an id
+        for (const std::string& s : sections) {
+            Favorite f;
+            if (!Read(ini, s, f)) continue;
+            if (id.empty() && f.host == host) return false;
+            if (!id.empty() && f.serverId == id) {
+                if (host.empty() || f.host == host) return false;
+                ini.Set(s, kHost, host);
+                return true;
+            }
+            // an id there that does not read as one is not replaced either
+            if (bare.empty() && !host.empty() && f.host == host && ini.Get(s, kServerId).empty()) bare = s;
+        }
+        if (!bare.empty()) {
+            ini.Set(bare, kServerId, id);
+            return true;
+        }
         int n = 1;
         while (std::find(sections.begin(), sections.end(), kSection + std::to_string(n)) != sections.end()) ++n;
         std::string section = kSection + std::to_string(n);
         ini.Set(section, kHost, host);
-        ini.Set(section, kServerId, "");
+        ini.Set(section, kServerId, id);
         return true;
     });
 }
@@ -149,7 +147,24 @@ bool Remove(const Favorite& who) {
     return Change([&](Ini& ini) {
         bool any = false;
         for (const std::string& s : ini.Sections())
-            if (Favorite f; Read(ini, s, f) && f.host == who.host && f.serverId == who.serverId) ini.RemoveSection(s), any = true;
+            if (Favorite f; Read(ini, s, f) && f.serverId == who.serverId && (!f.serverId.empty() || f.host == who.host)) ini.RemoveSection(s), any = true;
+        return any;
+    });
+}
+
+void Learn(const std::vector<lobby::Listed>& games) {
+    if (std::all_of(games.begin(), games.end(), [](const lobby::Listed& g) { return g.hostIds.empty(); }) || !FileExists(Path())) return;
+    Change([&](Ini& ini) {
+        bool any = false;
+        for (const std::string& s : ini.Sections()) {
+            Favorite f, now;
+            if (!Read(ini, s, f)) continue;
+            for (const lobby::Listed& game : games) {
+                if (Same(f, game, now) != Match::Proven || now.host == f.host || !CanKeep(now.host)) continue;
+                ini.Set(s, kHost, f.host = now.host);
+                any = true;
+            }
+        }
         return any;
     });
 }
@@ -162,12 +177,13 @@ std::vector<Row> PublicRows(const std::vector<lobby::Listed>& games, const Filte
     std::vector<Row> rows;
     for (const lobby::Listed& game : games) {
         Row r;
-        r.key = game.id, r.game = game, r.who.host = game.host;
+        r.key = game.id, r.game = game, r.who = {game.host, game.ServerId()};
         if (filter.onlyAvailable && !r.CanAsk()) continue;
         if (!filter.language.empty() && game.language != filter.language) continue;
         if (!words.In(game.host, game.mission)) continue;
-        for (const Favorite& f : favorites)
-            if (bool possible; !r.favorite && Same(f, game, possible)) r.favorite = true, r.possible = possible, r.who = f;
+        for (Match want : {Match::Proven, Match::Possible})  // the one known by its id before one of the same nickname
+            for (const Favorite& f : favorites)
+                if (Favorite now; !r.favorite && Same(f, game, now) == want) r.favorite = true, r.possible = want == Match::Possible, r.who = now;
         rows.push_back(r);
     }
     return rows;
@@ -178,14 +194,17 @@ std::vector<Row> FavoriteRows(const std::vector<lobby::Listed>& games, bool know
     std::vector<Row> found, absent;
     for (const Favorite& f : List()) {
         int n = 0;  // two hosts of one nickname, or one that fell and hosts again: a line each
-        const std::string key = f.host + "\n" + f.serverId + "\n";
-        for (const lobby::Listed& game : games) {
-            Row r;
-            if (!Same(f, game, r.possible)) continue;
-            r.key = key + std::to_string(n++), r.who = f, r.favorite = true, r.game = game;
-            if (words.In(f.host, game.mission)) found.push_back(r);
+        const std::string key = (f.serverId.empty() ? f.host : f.serverId) + "\n";
+        for (Match want : {Match::Proven, Match::Possible}) {
+            if (n) break;  // found by its id: another of its nickname is somebody else
+            for (const lobby::Listed& game : games) {
+                Row r;
+                if (Same(f, game, r.who) != want) continue;
+                r.key = key + std::to_string(n++), r.favorite = true, r.possible = want == Match::Possible, r.game = game;
+                if (words.In(r.who.Name(), game.mission)) found.push_back(r);
+            }
         }
-        if (n || !words.In(f.host, "")) continue;
+        if (n || !words.In(f.Name(), "")) continue;
         Row r;
         r.key = key + "0", r.who = f, r.favorite = true;
         r.presence = known ? Presence::NotSeen : Presence::Unknown;

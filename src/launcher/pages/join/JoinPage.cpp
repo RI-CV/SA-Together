@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "common/api/lobby/Favorites.h"
+#include "common/api/lobby/HostIdentity.h"
 #include "common/api/nat-traversal/NatTraversal.h"
 #include "common/lib/util/Util.h"
 #include "entities/coop-config/CoopConfig.h"
@@ -135,14 +136,14 @@ private:
         m_preflight.Go([this, &ui, address, password = WideToUtf8(m_password)] { Start(ui, address, password); });
     }
 
-    void Ask(const games::Game& game) {
+    void Ask(const games::Game& game, const std::string& serverId = "") {
         // the host's yes would go to a launcher that cannot start the game
         if (game::Running(game::CurrentDir()))
             return void(m_error = TR(L"Игра уже запущена. Подключиться можно в ней, в окне F9.", L"The game is already running. Join from its F9 window."));
         if (game::CurrentDir().empty() || game::Current().mod.empty())
             return void(m_error = TR(L"Мод не установлен.", L"The mod is not installed."));
         m_error.clear();
-        games::Ask(game, coopcfg::Get("player", "name", "Player"));
+        games::Ask(game, coopcfg::Get("player", "name", "Player"), serverId);
         ui::Play(ui::Sound::Select);
     }
 
@@ -166,9 +167,9 @@ private:
         ui.Field(TR(L"Поиск", L"Search"), m_filter.text, tx, top, 280, 32, TR(L"Хост или миссия", L"Host or mission"));
         if (m_filter.text != was) ui.Again();
         if (favorites) {
-            // only a nickname for now; an id of the host's will be taken here as well (common/api/lobby/Favorites.h)
-            bool add = ui.Field(TR(L"Точный ник хоста", L"Exact nickname of the host"), m_add, tx + 320, top, 260, 20);
-            add |= ui.Link(TR(L"Добавить", L"Add"), tx + 600, value);
+            // the id, the nickname, or both as the host's own window copies them (common/api/lobby/HostIdentity.h)
+            bool add = ui.Field(TR(L"ID или точный ник хоста", L"Host ID or exact nickname"), m_add, tx + 320, top, 340, 48, L"SAT-XXXX-XXXX-XXXX-XXXX");
+            add |= ui.Link(TR(L"Добавить", L"Add"), tx + 680, value);
             if (add) Add();
         } else {
             std::wstring language = m_filter.language.empty() ? TR(L"Все", L"All") : Utf8ToWide(m_filter.language);
@@ -213,8 +214,8 @@ private:
     const wchar_t* Empty(bool none) const {
         if (m_tab == kFavorites)
             return !favorites::List().empty() ? TR(L"В избранном никого не нашлось.", L"No favorite matches the search.")
-                                              : TR(L"В избранном пока никого. Сохраните хоста из открытых игр или добавьте его по нику.",
-                                                   L"No favorites yet. Save a host from the public games, or add one by nickname.");
+                                              : TR(L"В избранном пока никого. Сохраните хоста из открытых игр или добавьте его по ID или нику.",
+                                                   L"No favorites yet. Save a host from the public games, or add one by ID or nickname.");
         if (!none) return TR(L"Под фильтры не подходит ни одна игра.", L"No game matches the filters.");
         return games::Status() == games::State::Loading ? TR(L"Загружаем список...", L"Loading the list...")
                : games::Status() == games::State::Failed ? TR(L"Список не загрузился. Нет связи с сервером списка.", L"The list did not load. No connection to its server.")
@@ -227,25 +228,27 @@ private:
         if (row.key == m_chosen) g.Fill(r.x, r.y, r.w, r.h, 0x20ACCBF1);
         if (focused) g.Picture(Pic::Cross, r.x, r.y - 1, 40, 65);
         const Colour c = focused || row.key == m_chosen ? colour::kSelected : row.Listed() && game.Compatible() ? colour::kGray : colour::kNormal;
-        std::wstring cells[] = {Utf8ToWide(row.who.host), L"-", L"-", L"-"};
+        std::wstring cells[] = {Utf8ToWide(row.who.Name()), L"-", L"-", L"-"};
         if (row.Listed()) {
             cells[1] = !game.Compatible() ? TR(L"Другая версия мода: ", L"Another version of the mod: ") + Utf8ToWide(game.modVersion)
                        : game.mission.empty() ? L"-" : Utf8ToWide(game.mission);
             cells[2] = std::to_wstring(game.players) + L"/" + std::to_wstring(game.max);
             cells[3] = game.language == "en" ? L"EN" : game.language == "es" ? L"ES" : L"RU";
         }
+        const bool idOnly = row.who.host.empty();  // longer than its column, which the mission's empty one lends
+        if (idOnly) cells[1].clear();
         float x = r.x + 60;
         const float y = r.y + (favorites ? 4 : 8);
         for (int i = 0; i < 4; ++i) {
             const Style& s = i < 2 ? style::kBody : style::kCard;  // the menu face has no small letters: a nickname keeps its own
-            g.Text(s, x, i < 2 ? y - 1 : y, i < 2 ? widgets::Fit(ui, s, cells[i], cols.w[i] - 14) : cells[i], c);
+            g.Text(s, x, i < 2 ? y - 1 : y, i < 2 ? widgets::Fit(ui, s, cells[i], cols.w[i] + (i == 0 && idOnly ? cols.w[1] : 0) - 14) : cells[i], c);
             x += cols.w[i];
         }
         if (!favorites) return;
         std::wstring state = row.presence == favorites::Presence::Listed    ? TR(L"В списке", L"In the list")
                              : row.presence == favorites::Presence::NotSeen ? TR(L"Не видно", L"Not visible")
                                                                             : TR(L"Состояние неизвестно", L"Unknown status");
-        if (row.Listed() && row.possible) state += TR(L", возможное совпадение", L", possible match");
+        if (row.Listed()) state += row.possible ? TR(L", возможное совпадение", L", possible match") : TR(L", ID подтверждён", L", ID confirmed");
         g.Text(style::kBody, r.x + 60, r.y + 22, state, row.Listed() ? colour::kDim : colour::kNormal);
     }
 
@@ -261,20 +264,25 @@ private:
         if (!row) return;
         const wchar_t* ask = TR(L"Попроситься", L"Ask to join");
         const bool can = row->CanAsk() && !waiting;
-        if (ui.Item(ask, 30, y, can, true) && can) Ask(row->game);
+        if (ui.Item(ask, 30, y, can, true) && can) Ask(row->game, row->ProofId());
         const float side = 30 + ui.ItemWidth(ask) + 48;
         if (row->favorite) {
-            if (ui.Link(TR(L"Убрать", L"Remove"), side, y + 15)) Kept(favorites::Remove(row->who));
+            const wchar_t* remove = TR(L"Убрать", L"Remove");
+            if (ui.Link(remove, side, y + 15)) Kept(favorites::Remove(row->who));
+            // kept by the nickname alone, and this host has an id: from now on it is known by that
+            if (row->CanTakeId() && ui.Link(TR(L"Сохранить его ID", L"Save its ID"), side + ui.g.Width(style::kSmall, remove) + 32, y + 15))
+                Kept(favorites::Add(row->who.host, row->game.ServerId()));
         } else if (favorites::CanKeep(row->who.host) && ui.Link(TR(L"В избранное", L"Save to favorites"), side, y + 15)) {
-            Kept(favorites::Add(row->who.host));
+            Kept(favorites::Add(row->who.host, row->who.serverId));
         }
     }
 
     void Add() {
-        std::string host = Trim(WideToUtf8(m_add));
-        if (!favorites::CanKeep(host))
-            return void(m_error = TR(L"В нике от 2 до 20 символов: буквы, цифры, знаки _-.[]", L"A nickname has 2 to 20 characters: letters, digits, _-.[]"));
-        if (Kept(favorites::Add(host))) m_add.clear();
+        std::string id, host;
+        if (!identity::ParseShared(WideToUtf8(m_add), id, host))
+            return void(m_error = TR(L"Проверьте: ID вида SAT-XXXX-XXXX-XXXX-XXXX или ник от 2 до 20 символов без пробелов.",
+                                     L"Check it: an ID like SAT-XXXX-XXXX-XXXX-XXXX, or a nickname of 2 to 20 characters without spaces."));
+        if (Kept(favorites::Add(host, id))) m_add.clear();
     }
     bool Kept(bool ok) {
         m_error = ok ? L"" : TR(L"Не удалось записать избранное.", L"Could not save the favorites.");
@@ -313,6 +321,10 @@ private:
                                     : TR(L" не ответил. Возможно, он сейчас в миссии.", L" did not answer. Maybe the host is in a mission."));
             c = colour::kError;
             break;
+        case games::Answer::NotProven:
+            line = host + TR(L" не подтвердил свой ID хоста. Подключение отменено.", L" could not prove the host ID. The game was not joined.");
+            c = colour::kError;
+            break;
         }
         ui.g.Text(style::kBody, 90, y, line, c);
     }
@@ -326,7 +338,7 @@ private:
     Tab m_tab = kByCode;
     int m_tabFocus = -1;
     favorites::Filter m_filter;
-    std::wstring m_add;      // the nickname typed for the favourites
+    std::wstring m_add;      // the server_id or the nickname typed for the favourites
     std::string m_chosen;    // the line chosen (favorites::Row::key)
     widgets::Scroll m_scroll;
 };

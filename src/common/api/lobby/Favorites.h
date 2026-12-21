@@ -4,10 +4,12 @@
 //
 //     [favorito_1]
 //     apodo_host = Rafa_CJ
-//     server_id =
+//     server_id = SAT-XXXX-XXXX-XXXX-XXXX
 //
-// server_id is for a lasting id of the host's: the list carries none yet, so it stays empty and a favourite is known by
-// its exact nickname alone, which anybody can take: such a match is only a possible one.
+// A favourite with a server_id (HostIdentity.h) is known by it, whatever its nickname is now. Without one, or when the
+// game comes with none (a host with 2.0.2 or older), it is known by its exact nickname alone, which anybody can take:
+// such a match is only a possible one. A server_id in the file is never emptied nor replaced; the nickname beside it
+// follows the host's.
 #include <string>
 #include <vector>
 
@@ -16,15 +18,20 @@
 namespace coop::favorites {
 
 struct Favorite {
-    std::string host, serverId;
+    std::string host, serverId;  // the nickname may be empty beside a server_id, until the host is seen
+    const std::string& Name() const { return host.empty() ? serverId : host; }
 };
 
 std::vector<Favorite> List();                // the file as it is now: read again when the other program has changed it
 bool CanKeep(const std::string& host);       // a nickname as the mod writes them (SanitizeNickname)
 // Each reads the file anew, changes only its own entry and writes it, the other program waiting meanwhile. False: the
-// file could not be read or written, and stays as it was. A host kept already stays as it is, its server_id too.
-bool Add(const std::string& host);
+// file could not be read or written, and stays as it was.
+// By its nickname alone a host kept already stays as it is. With a server_id: the entry that has it takes the nickname,
+// or else the entry of this nickname that has none takes the id.
+bool Add(const std::string& host, const std::string& serverId = "");
 bool Remove(const Favorite& who);
+// The nicknames now of the favourites known by their server_id in the list just loaded. Waits for the file: on a thread
+void Learn(const std::vector<lobby::Listed>& games);
 
 enum class Presence {
     Listed,   // found in the list of open games
@@ -35,12 +42,15 @@ enum class Presence {
 // A line of either list
 struct Row {
     std::string key;    // the same line after the list came anew
-    Favorite who;       // the favourite, or just the host's nickname
+    Favorite who;       // the favourite, or just the host: its nickname and server_id
     bool favorite = false;
     Presence presence = Presence::Listed;
     bool possible = false;  // the favourite and the game share only a nickname
     lobby::Listed game;     // with Presence::Listed
     bool Listed() const { return presence == Presence::Listed; }
+    // the server_id its host has to prove when asked to join: the favourite's, or the only one the game is listed with
+    std::string ProofId() const { return favorite && !possible ? who.serverId : game.ServerId(); }
+    bool CanTakeId() const { return favorite && possible && who.serverId.empty() && !game.ServerId().empty(); }
     bool Full() const { return Listed() && game.players >= game.max; }
     bool CanAsk() const { return Listed() && game.Compatible() && !Full(); }
 };

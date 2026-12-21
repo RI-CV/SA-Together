@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "common/api/lobby/HostIdentity.h"
 #include "common/lib/util/Util.h"
 #include "entities/coop-config/CoopConfig.h"
 #include "entities/game/Game.h"
@@ -9,6 +10,7 @@
 #include "features/games/Games.h"
 #include "features/launch/Launch.h"
 #include "shared/lib/i18n/Lang.h"
+#include "shared/lib/shell/Shell.h"
 #include "widgets/chrome/Chrome.h"
 #include "widgets/question/Preflight.h"
 
@@ -31,6 +33,7 @@ public:
     int FirstFocus() const override { return games::kOpenGames ? 8 : 7; }  // «Создать сервер»: the options stay from the last game
     void Shown() override { m_slots = saves::List(game::UserFiles(game::CurrentDir())); }
 
+    uint64_t FrameAt() const override { return Copied() ? m_copiedAt + kCopiedMs : 0; }
     bool Modal() const override { return m_preflight.Box().Open(); }
     void Frame(ui::Ui& ui) override {
         widgets::Question& ask = m_preflight.Box();
@@ -41,6 +44,9 @@ public:
     }
 
 private:
+    static constexpr uint64_t kCopiedMs = 1500;
+    bool Copied() const { return m_copiedAt && GetTickCount64() - m_copiedAt < kCopiedMs; }
+
     void Content(ui::Ui& ui) {
         widgets::Screen(ui, TR(L"Создать игру", L"Host a game"), Pic::Back2, TR(L"Стрелки влево и вправо - изменить", L"Left and right arrows - change"));
         int slot = coopcfg::GetInt("connect", "load_slot", 0);
@@ -93,6 +99,13 @@ private:
             });
         }
         if (ui.Item(TR(L"Назад", L"Back"), 30, ui.H - 110)) ui.Back();
+        const bool ownId = !m_id.empty();
+        if (ownId) {  // with the nickname after it: the favourites' field takes both in one paste
+            std::wstring line = Copied() ? TR(L"ID скопирован", L"ID copied") : TR(L"Скопировать ID хоста: ", L"Copy your host ID: ") + Utf8ToWide(m_id);
+            if (ui.Link(line, ui.W - 40, ui.H - 95, Align::Right) &&
+                shell::CopyText(Utf8ToWide(Trim(m_id + " " + SanitizeNickname(coopcfg::Get("player", "name"))))))
+                m_copiedAt = GetTickCount64();
+        }
         if (!m_error.empty()) ui.g.Text(style::kBody, 90, ui.H - 205, m_error, colour::kError);
 
         // a note only where the row's name does not say it all (the players' rule: no obvious hints)
@@ -108,6 +121,10 @@ private:
             TR(L"Команды чата: /tp переносит к игроку, /tphere зовёт его к себе.", L"Chat commands: /tp goes to a player, /tphere brings one over."),
             TR(L"Запрет действует и на вас.", L"The ban holds for you too.")};
         int focus = ui.Focus();
+        if (ownId && focus == ui.Count() - 1)
+            widgets::NoteBeside(ui, x, w, top + 8 * h, TR(L"ID хоста", L"Host ID"),
+                                TR(L"Дайте его друзьям. С ним в избранном они узнают ваши игры, даже если вы смените ник.",
+                                   L"Give it to your friends. With it in their favorites they recognize your games, even under another nickname."));
         if (!games::kOpenGames && focus >= 3) ++focus;  // the row left out
         if (focus >= 0 && focus < 8 && notes[focus])
             widgets::NoteBeside(ui, x, w, top + 8 * h, labels[focus], notes[focus]);
@@ -129,6 +146,8 @@ private:
     std::vector<saves::Slot> m_slots;
     widgets::Preflight m_preflight;
     std::wstring m_password, m_written, m_error;
+    const std::string m_id = identity::Own().serverId;
+    uint64_t m_copiedAt = 0;
 };
 
 }  // namespace

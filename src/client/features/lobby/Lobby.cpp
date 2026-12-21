@@ -8,6 +8,7 @@
 #include <thread>
 #include <utility>
 
+#include "common/api/lobby/HostIdentity.h"
 #include "common/api/lobby/Lobby.h"
 #include "common/api/nat-traversal/NatTraversal.h"
 #include "common/api/protocol/Protocol.h"
@@ -50,6 +51,11 @@ bool g_started = false;  // an earlier run's game ended in the list, if it fell 
 bool g_byLink = false;   // the invite link was copied: requests by it, until this server ends
 bool g_listed = false;   // announced in the list: its end goes there
 
+identity::Key g_key;     // our lasting identity: who we are to those who keep us as a favourite
+uint64_t g_nextId = 0;
+std::string g_idName;    // the nickname signed in its last announcement
+std::shared_ptr<nat::SignalReplies> g_idSent;
+
 std::wstring EndFile() { return Cfg().coopDir + lobby::kEndFile; }
 
 int Players() { return (int)Net().Peers().size() + 1; }
@@ -77,6 +83,18 @@ void Announce() {
     nat::SignalPublishAsync(lobby::kTopic, lobby::Announce(g));
 }
 
+// Our server_id beside the game in the list: as it opens, with a new nickname and once an hour
+void AnnounceId(uint64_t now) {
+    if (g_idSent && g_idSent->Finished()) {
+        if (!g_idSent->ok) g_nextId = now + lobby::kIdRetrySec * 1000ull;  // no server took it
+        g_idSent.reset();
+    }
+    if (!g_key.Valid() || (now < g_nextId && g_idName == Cfg().nickname)) return;
+    g_nextId = now + lobby::kIdEverySec * 1000ull;
+    g_idName = Cfg().nickname;
+    g_idSent = nat::SignalPublishAsync(lobby::kIdTopic, lobby::AnnounceHostId(g_key, g_session.game.id, g_idName));
+}
+
 // The host waits for the friend in the messenger the link went by, and a request stands a minute: the game's button in the
 // taskbar blinks until the game is in front
 void Blink() {
@@ -91,6 +109,8 @@ void Start() {
     g_session = lobby::NewSession();
     g_mission = LoadedSaveTitle();
     g_nextAnnounce = 0, g_lastAnnounce = 0, g_changed = false;
+    g_key = identity::Own();
+    g_nextId = 0, g_idSent.reset();
     g_hub = std::make_unique<nat::SignalHub>();
     g_hub->Start(lobby::AskTopic(g_session.game.id), [](const std::string& text) {
         lobby::Ask ask;
@@ -128,7 +148,7 @@ void Stop(int waitMs = 0) {
 
 void SendAnswer(const lobby::Ask& ask, bool yes) {
     nat::SignalPublishAsync(lobby::ReplyTopic(ask.reply),
-                            lobby::Answer(g_session.pair, ask, g_session.game.id, yes, Net().InviteCode(), Cfg().password));
+                            lobby::Answer(g_session.pair, ask, g_session.game.id, yes, Net().InviteCode(), Cfg().password, g_key));
     LOGI("Lobby: a request %s", yes ? "accepted" : "refused");
 }
 
@@ -168,6 +188,7 @@ public:
             if (!std::exchange(g_listed, true)) lobby::KeepEnd(EndFile(), g_session);  // only a listed game has an end to send
             Announce();
         }
+        AnnounceId(now);
     }
 };
 

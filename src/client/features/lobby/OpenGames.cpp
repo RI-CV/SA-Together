@@ -1,10 +1,13 @@
 #include "features/lobby/OpenGames.h"
 
+#include <atomic>
 #include <cstring>
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <utility>
 
+#include "common/api/lobby/Favorites.h"
 #include "common/api/nat-traversal/NatTraversal.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
@@ -14,14 +17,17 @@ namespace coop::opengames {
 
 namespace {
 
-constexpr uint64_t kPollMs = 8000;   // the servers' answers to the list (the launcher waits as long)
 constexpr uint64_t kWaitMs = 75000;  // the host answers in its game (Y or N); its mod drops a request after a minute
 
 State g_state = State::Idle;
 bool g_known = false;
 std::vector<Game> g_list;
-std::shared_ptr<nat::SignalReplies> g_poll;
-uint64_t g_pollSince = 0;
+struct Loading {
+    std::atomic<bool> done{false};
+    bool ok = false;
+    std::vector<Game> list;
+};
+std::shared_ptr<Loading> g_load;
 
 std::mutex g_mutex;  // the request: a signalling thread opens its answer, the game's thread reads it
 Answer g_answer = Answer::None;
@@ -63,16 +69,20 @@ struct Reg {
 void Refresh() {
     if (g_state == State::Loading) return;
     g_state = State::Loading;
-    g_poll = nat::SignalPollAsync(lobby::kTopic, std::to_string(lobby::kKeptSec) + "s");
-    g_pollSince = NowMs();
+    g_load = std::make_shared<Loading>();
+    std::thread([load = g_load] {  // the server_ids' signatures and the favourites' file are no work for a frame
+        load->ok = lobby::LoadList(load->list);
+        favorites::Learn(load->list);
+        load->done = true;
+    }).detach();
 }
 
 State Status() {
-    if (g_state == State::Loading && g_poll && (g_poll->Finished() || NowMs() - g_pollSince > kPollMs)) {
-        g_list = lobby::Collect(g_poll->ByTime());
-        g_known = g_poll->ok > 0;
+    if (g_state == State::Loading && g_load && g_load->done) {
+        g_list = std::move(g_load->list);
+        g_known = g_load->ok;
         g_state = g_known ? State::Ready : State::Failed;
-        g_poll.reset();
+        g_load.reset();
     }
     return g_state;
 }
@@ -81,19 +91,20 @@ std::vector<Game> List() { return g_list; }
 bool Known() { return g_known; }
 
 void Fill(const std::vector<std::string>& messages) {
-    g_poll.reset();
+    g_load.reset();
     g_list = lobby::Collect(messages);
     g_known = true;
     g_state = State::Ready;
 }
 
-void Ask(const Game& game, const std::string& nickname) {
+void Ask(const Game& game, const std::string& nickname, const std::string& serverId) {
     Forget();
     std::lock_guard<std::mutex> lock(g_mutex);
     g_pair = crypto::NewKexPair();
     g_ask = lobby::Ask{};
     g_ask.nickname = nickname.empty() ? "Player" : nickname;
     g_ask.reply = RandomHex(12);
+    g_ask.serverId = serverId;
     memcpy(g_ask.pub, g_pair.pub, crypto::kPubLen);
     g_asked = game;
     g_host = game.host;
@@ -105,13 +116,13 @@ void Ask(const Game& game, const std::string& nickname) {
     g_hub->Start(lobby::ReplyTopic(g_ask.reply), [serial](const std::string& text) {
         std::lock_guard<std::mutex> lock(g_mutex);
         // a late answer counts too: a slow line may keep the servers' word that they took the request, not the request
-        if (serial != g_askSerial || g_answer == Answer::Yes || g_answer == Answer::No) return;
+        if (serial != g_askSerial || (g_answer != Answer::Waiting && g_answer != Answer::Silent)) return;
         std::string code, password;
         int r = lobby::OpenAnswer(g_pair, g_ask, g_asked.pub, g_asked.id, text, code, password);
         if (r < 0) return;  // somebody else's message on the topic, or one with no invite code
-        g_answer = r ? Answer::Yes : Answer::No;
+        g_answer = r == lobby::kNotProven ? Answer::NotProven : r ? Answer::Yes : Answer::No;
         g_code = code, g_password = password;
-        LOGI("Open games: the host %s", r ? "let us in" : "said no");
+        LOGI("Open games: the host %s", r == lobby::kNotProven ? "has not proven its server_id" : r ? "let us in" : "said no");
     });
     g_sent = nat::SignalPublishAsync(lobby::AskTopic(game.id), lobby::FormatAsk(g_ask));
     LOGI("Open games: asked to join %s", game.host.empty() ? "by an invite link" : ("a game of " + game.modVersion).c_str());

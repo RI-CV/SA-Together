@@ -36,7 +36,12 @@ Cambian el cliente y el lanzador. El protocolo sigue en 68 y el servidor no camb
 
 ### Novedades y cambios
 - Lanzador, Unirse: tres pestañas, **Con código**, **Públicos** y **Favoritos**. La lista de partidas abiertas, que antes solo estaba en F9, ya se ve también aquí, y al crear una partida se puede elegir si aparece en ella (viene en «No»).
-- Favoritos: los hosts guardados son los mismos en el lanzador y en F9 (`%LOCALAPPDATA%\SA-Together\favorites.ini`). Cada uno sale «En la lista», «No visible» (partida privada o sin jugar) o «Estado desconocido» (la lista no cargó). Se reconocen por el apodo exacto, que otra persona también puede usar: por eso dice «posible coincidencia». En el lanzador se pueden agregar escribiendo el apodo.
+- Favoritos: los hosts guardados son los mismos en el lanzador y en F9 (`%LOCALAPPDATA%\SA-Together\favorites.ini`). Cada uno sale «En la lista», «No visible» (partida privada o sin jugar) o «Estado desconocido» (la lista no cargó). En el lanzador se pueden agregar escribiendo el ID o el apodo.
+- **ID de host** (`SAT-XXXX-XXXX-XXXX-XXXX`): cada PC tiene uno propio y permanente, que se crea solo la primera vez. Se ve y se copia con un clic en el lanzador (Crear partida) y en F9 (Jugadores y Crear partida). Un favorito guardado con su ID sale como «ID verificado», aunque el host cambie de apodo; el apodo guardado se actualiza solo.
+- Los hosts con la 2.0.2 o anterior no tienen ID. Ellos, y los favoritos guardados solo por apodo, se siguen reconociendo por el apodo exacto, que otra persona también puede usar: por eso dice «posible coincidencia». Si ese host tiene ID, «Guardar su ID» lo añade al favorito.
+- Al pedir entrar, el host demuestra que el ID es suyo dentro de la respuesta cifrada. Si no lo demuestra, no se entra en la partida.
+- La clave que respalda el ID está en `%LOCALAPPDATA%\SA-Together\host_identity.ini` y no sale del PC. Ese archivo no se comparte: quien lo tenga puede hacerse pasar por ti. Si se pierde, se crea otro ID. Uno dañado se aparta como `host_identity.damaged.ini`.
+- El ID se anuncia aparte de la partida: al publicarla, al cambiar de apodo y una vez por hora. Las versiones 2.0.0 a 2.0.2 siguen viendo las partidas nuevas, y al revés.
 - Públicos: buscador por host o misión, filtro por idioma y «Solo disponibles», que viene activado y oculta las partidas llenas o de otra versión. Filtrar no vuelve a consultar la lista.
 - Un clic en una partida solo la elige. Debajo aparecen «Pedir entrar», que envía la solicitud al host, y «Guardar en favoritos» o «Quitar». Antes el primer clic ya enviaba la solicitud.
 - F9, Partidas abiertas: las mismas pestañas Públicos y Favoritos, con los mismos filtros y botones.
