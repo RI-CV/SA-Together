@@ -129,6 +129,25 @@ bool Next(ui::Ui& ui, std::wstring_view label, float& x, float y, bool enabled) 
     return ui.Item(label, at, y, enabled);
 }
 
+int Tabs(ui::Ui& ui, const std::vector<std::wstring>& names, int active, int& focus) {
+    auto& g = ui.g;
+    float x = 30;
+    const float y = 126;
+    int open = -1;
+    for (int i = 0; i < (int)names.size(); ++i) {
+        float at = x + 60;
+        if (Next(ui, names[i], x, y)) open = i;
+        if (i != active) continue;
+        if (ui.Focus() != i) g.Text(style::kItem, at, y + 9, names[i], colour::kGray, Edge::Bold);
+        g.Fill(at, y + 40, g.Width(style::kItem, names[i]), 3, colour::kSelected);
+    }
+    if (int now = ui.Focus(); now != focus) {
+        if (now < (int)names.size() && focus >= 0 && !ui.In().moved) open = now;
+        focus = now;
+    }
+    return open == active ? -1 : open;
+}
+
 void NoteBeside(ui::Ui& ui, float listX, float listW, float listBottom, std::wstring_view title, std::wstring_view text) {
     // beside the list under the picture; under it only when there is no room, as it may run into the items below
     float x = listX + listW + 40, room = ui.W - 40 - x;

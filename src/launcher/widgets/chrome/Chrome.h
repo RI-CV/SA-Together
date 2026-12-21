@@ -40,6 +40,9 @@ float RowsWidth(ui::Ui& ui, const std::vector<std::pair<std::wstring, std::wstri
 int FileRow(ui::Ui& ui, const std::wstring& name, std::wstring_view value, float x, float y, float w, gfx::Colour valueColour, bool seen);
 // An item beside the one before: x goes on to the next one's place
 bool Next(ui::Ui& ui, std::wstring_view label, float& x, float y, bool enabled = true);
+// The parts of a page side by side under its title, the first items of the page: the arrows walk them and open each at
+// once, the mouse by a click. The one to open, -1: none. focus: the page's, the focus of the last pass, -1 at first
+int Tabs(ui::Ui& ui, const std::vector<std::wstring>& names, int active, int& focus);
 
 // A titled note in the corner, as the game's help box; returns its height.
 float Note(ui::Ui& ui, float x, float y, float w, std::wstring_view title, std::wstring_view text);

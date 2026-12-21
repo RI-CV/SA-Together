@@ -163,6 +163,15 @@ bool ReservedFileName(std::string_view name) {
     return n.size() == 4 && (n.compare(0, 3, "com") == 0 || n.compare(0, 3, "lpt") == 0) && n[3] >= '1' && n[3] <= '9';
 }
 
+std::wstring SearchText(const std::wstring& text) {
+    std::wstring out(text.size() * 4 + 4, L'\0');
+    int n = text.empty() ? 0 : FoldStringW(MAP_COMPOSITE, text.data(), (int)text.size(), out.data(), (int)out.size());
+    out.resize(n > 0 ? (size_t)n : 0);
+    std::erase_if(out, [](wchar_t c) { return c >= 0x300 && c < 0x370; });
+    CharLowerBuffW(out.data(), (DWORD)out.size());
+    return out;
+}
+
 std::string SanitizeNickname(std::string_view nick) {
     std::wstring w = Utf8ToWide(Trim(nick));
     std::wstring out;

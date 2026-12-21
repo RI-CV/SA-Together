@@ -10,13 +10,14 @@ namespace coop::launcher::games {
 // its game; the code comes sealed for this launcher alone.
 using Game = lobby::Listed;
 
-// The list in the launcher is hidden; the F9 window has it (docs/PLAN-v2.0.0.md, step 7)
-inline constexpr bool kOpenGames = false;
+// The list in the launcher and the row that puts a hosted game in it
+inline constexpr bool kOpenGames = true;
 
 enum class State { Idle, Loading, Ready, Failed };
 void Refresh();  // asks the signalling servers for the list (on a thread); the page calls it at open and every 20 s
 State Status();
 std::vector<Game> List();
+bool Known();  // the last answer of the servers brought the list: a host not in it is not listed
 
 enum class Answer { None, Waiting, Yes, No, Silent };
 void Ask(const Game& game, const std::string& nickname);

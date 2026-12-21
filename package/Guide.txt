@@ -123,8 +123,9 @@ Through Steam:
   invite again.
 
 To play with strangers:
-  "Open games" is on the right of the "Join a game" tab. Choose a game and wait for its host
-  to let you in.
+  "Open games" is on the right of the "Join a game" tab. Choose a game, press
+  "Ask to join" and wait for its host to let you in. The launcher has the same list: "Join a
+  game", "Public". Hosts you save are in "Favorites" there and in "Favorite hosts" in F9.
 
 Back to the last game:
   "Back to ..." is on the left of the "Join a game" tab. It needs no code and works until the
