@@ -6,6 +6,7 @@
 #include <algorithm>
 
 #include "common/api/protocol/Protocol.h"
+#include "common/config/coop-ini/DefaultIni.h"
 #include "common/config/version/Version.h"
 #include "common/lib/ini/Ini.h"
 #include "common/lib/util/Util.h"
@@ -35,6 +36,7 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     }
     Ini ini;
     if (!ini.Load(iniPath)) return false;
+    if (coopini::DropOldTabKeys(ini)) ini.Save(iniPath);
 
     nickname = SanitizeNickname(ini.Get("player", "name", nickname));
     if (nickname.size() < 2) nickname = "Player";

@@ -89,15 +89,15 @@ struct ClientConfig {
     bool steamWay = true;             // enabled: invites and joins through Steam as Spacewar (features/steam-join)
     bool steamOverlay = true;         // overlay: Steam's overlay in the game; off by itself after a start it did not live
 
-    // [keys]
+    // [keys]: 0 is no key. The four of the F9 window's tabs have none until the player gives them one
     int chatKey = 0x54;               // T
     int passengerKey = 0x47;          // G
-    int playerListKey = 0x71;         // F2
-    int skinsKey = 0x73;              // F4: not a letter, a cheat code being typed never opens the skins
+    int playerListKey = 0;            // F9 on the players
+    int skinsKey = 0;                 // on the skins
 
-    int vehiclesKey = 0x74;           // F5: the personal vehicles
+    int vehiclesKey = 0;              // on the vehicles
     int wheelKey = 0x79;              // F10: the emote wheel
-    int animsKey = 0x55;              // U: the animations window
+    int animsKey = 0;                 // on the animations
     // Any key above may be a side button of the mouse, VK_XBUTTON1 (back) or VK_XBUTTON2 (forward): Input::FeedSideButtons
 
     // [wheel]

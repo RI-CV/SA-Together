@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include "common/config/version/Version.h"
+#include "common/lib/ini/Ini.h"
 #include "common/lib/util/Util.h"
 
 namespace coop::coopini {
@@ -85,17 +86,27 @@ void WriteDefault(const std::wstring& path) {
         "public = 0\r\n"
         "\r\n"
         "[keys]\r\n"
-        "; Коды клавиш Windows: чат (84 = T), сесть пассажиром (71 = G), список игроков (113 = F2). Их проще\r\n"
-        "; поменять в окне F9, кнопка «Настройки».\r\n"
+        "; Коды клавиш Windows: чат (84 = T), сесть пассажиром (71 = G), список игроков. 0 - без клавиши.\r\n"
+        "; Их проще поменять в окне F9, «Клавиши».\r\n"
         "chat = 84\r\n"
         "enter_as_passenger = 71\r\n"
-        "player_list = 113\r\n"
+        "player_list = 0\r\n"
+        "only_f9 = 1\r\n"
         "\r\n"
         "[debug]\r\n"
         "; Отладочная информация на экране и подробный лог. Включайте, если вас попросили прислать лог.\r\n"
         "overlay = 0\r\n"
         "verbose_log = 0\r\n";
     WriteFileBytes(path, text.data(), text.size());
+}
+
+bool DropOldTabKeys(Ini& ini) {
+    if (ini.GetBool("keys", "only_f9")) return false;
+    const struct { const char* name; int old; } tabs[] = {{"player_list", VK_F2}, {"skins", VK_F4}, {"vehicles", VK_F5}, {"anims", 'U'}};
+    for (const auto& t : tabs)
+        if (ini.GetInt("keys", t.name) == t.old) ini.SetInt("keys", t.name, 0);
+    ini.SetInt("keys", "only_f9", 1);
+    return true;
 }
 
 }  // namespace coop::coopini

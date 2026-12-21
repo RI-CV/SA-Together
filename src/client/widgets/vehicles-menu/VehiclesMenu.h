@@ -3,7 +3,7 @@
 
 namespace coop::ui {
 
-// The F9 window's vehicles (F5 opens it there): the player's personal ones (entities/personal-car) with a button for each:
+// The F9 window's vehicles: the player's personal ones (entities/personal-car) with a button for each:
 // out onto the nearest street, back, or bought back after a wreck. A second tab has every vehicle of the game where the
 // host's server allows it.
 void ShowVehiclesView(bool visible, bool ours = false);  // the tab is opened (ours: on the personal ones) or left

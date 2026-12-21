@@ -576,6 +576,7 @@ void PadAnswers() {
 }
 
 bool OnKeyDown(int vk, bool repeat) {
+    if (!vk) return false;  // 0 is "no key" in the settings
     auto& cfg = Cfg();
     // before this key counts as the last letter (the codes' timing)
     bool typingU = !repeat && TypingCheat(vk, kCheatsWithU);
@@ -614,11 +615,11 @@ bool OnKeyDown(int vk, bool repeat) {
         return true;
     }
     bool inMenu = game::MenuActive();
-    if (vk == cfg.animsKey && !inMenu && IsPlayerReady() && !typingCheat) {  // U unless the F9 window's keys page moved it
+    if (vk == cfg.animsKey && !inMenu && IsPlayerReady() && !typingCheat) {  // U, when the player gave it this
         ui::ToggleConnectMenuTab(ui::MenuTab::Anims);
         return false;  // U reaches the game too: a cheat code beginning with it goes on (the window gives way, above)
     }
-    if (vk == cfg.skinsKey && !inMenu && IsPlayerReady()) {  // F4: no letter, a cheat code typed never opens it
+    if (vk == cfg.skinsKey && !inMenu && IsPlayerReady()) {
         ui::ToggleConnectMenuTab(ui::MenuTab::Skins);
         return true;
     }

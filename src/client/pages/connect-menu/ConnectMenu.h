@@ -9,10 +9,12 @@ namespace coop::ui {
 // pages. At the right the one that is open. It alone takes the keys and the mouse, whatever it shows.
 void SetConnectMenuVisible(bool visible);
 bool IsConnectMenuVisible();
-// F2, F4, U and F5: the window open on that tab, or closed when it shows it already. Home: the players of a session
+// The tabs' own keys, when the player gave them any: the window open on that tab, or closed when it shows it already.
+// Home: the players of a session
 enum class MenuTab { Home, Skins, Anims, Vehicles };
 void ToggleConnectMenuTab(MenuTab tab);
-// when U opened it on the animations (0: it did not): a cheat code beginning with U typed on closes it and goes to the game
+// when their key opened it on the animations (0: it did not): a cheat code beginning with it (U) and typed on closes it
+// and goes to the game
 uint64_t ConnectMenuAnimsMs();
 // the window on its list of open games, as its item opens it but without asking the servers (the stand's pictures fill
 // the list themselves)
