@@ -42,6 +42,16 @@ bool ProofValid(const uint8_t key[kKeyLen], char kind, const uint8_t nonce[kNonc
 std::string SignMessage(const uint8_t key[kKeyLen], const std::string& text);
 bool OpenMessage(const uint8_t key[kKeyLen], const std::string& signedText, std::string& text);
 
+// A signature anybody checks with the public key alone, unlike SignMessage's: the core's Ed25519, over the first half of
+// the message's SHA-512 (the host's lasting identity, common/api/lobby/HostIdentity.h)
+constexpr size_t kSignPubLen = 32, kSignLen = 64;
+struct SignKey {
+    uint8_t priv[32] = {}, pub[kSignPubLen] = {};
+};
+SignKey NewSignKey();
+void Sign(const SignKey& key, const void* msg, size_t len, uint8_t out[kSignLen]);
+bool SignatureValid(const uint8_t pub[kSignPubLen], const void* msg, size_t len, const uint8_t sig[kSignLen]);
+
 // The connection's key exchange (Curve25519, a pair for each connection)
 struct KexPair {
     uint8_t priv[64] = {};  // the core's private set: Curve25519 first, Ed25519 (unused) after

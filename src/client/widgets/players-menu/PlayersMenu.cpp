@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "common/api/lobby/HostIdentity.h"
 #include "common/api/nat-traversal/NatTraversal.h"
 #include "common/lib/util/Util.h"
 #include "entities/player/Players.h"
@@ -41,7 +42,7 @@ std::wstring g_amount;
 std::string g_note;  // what the last action did, shown a while
 bool g_noteError = false;
 uint64_t g_noteUntil = 0;
-uint64_t g_copiedMs = 0;
+uint64_t g_copiedMs = 0, g_idCopiedMs = 0;
 
 void Note(const std::string& text, bool error) { g_note = text, g_noteError = error, g_noteUntil = NowMs() + 6000; }
 
@@ -176,21 +177,6 @@ void Submit() {
     g_giveTo = 0xFF;
     g_amount.clear();
     w::SetFocus("");
-}
-
-bool CopyToClipboard(const std::string& utf8) {
-    std::wstring text = Utf8ToWide(utf8);
-    if (!OpenClipboard(nullptr)) return false;
-    EmptyClipboard();
-    bool done = false;
-    if (HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, (text.size() + 1) * sizeof(wchar_t))) {
-        memcpy(GlobalLock(mem), text.c_str(), (text.size() + 1) * sizeof(wchar_t));
-        GlobalUnlock(mem);
-        done = SetClipboardData(CF_UNICODETEXT, mem) != nullptr;
-        if (!done) GlobalFree(mem);
-    }
-    CloseClipboard();
-    return done;
 }
 
 // the players, a row each: who they are, and what we can do for the others
@@ -373,7 +359,7 @@ void Host(sa::Page& p) {
         bool copied = NowMs() - g_copiedMs < 1500;
         const char *copy = TR("Скопировать", "Copy"), *done = TR("Скопировано", "Copied");
         float ih = g.LineHeight(FONT_MENU) + 12 * s, cw = std::max(g.TextWidth(FONT_MENU, copy), g.TextWidth(FONT_MENU, done));
-        if (sa::Item(p.x, p.y, cw, ih, copied ? done : copy, false, true, copied) && CopyToClipboard(code)) g_copiedMs = NowMs();
+        if (sa::Item(p.x, p.y, cw, ih, copied ? done : copy, false, true, copied) && w::CopyText(code)) g_copiedMs = NowMs();
         if (steamjoin::CanInvite()) {  // the game's Steam lobby: a friend joins by Steam's invite
             const char* steam = TR("Пригласить через Steam", "Invite through Steam");
             float sw = g.TextWidth(FONT_MENU, steam), sx = p.x + cw + 60 * s;
@@ -404,6 +390,16 @@ void Host(sa::Page& p) {
     }
 }
 }  // namespace
+
+void HostIdRow(sa::Page& p) {
+    const std::string id = identity::Own().serverId;
+    if (id.empty() || p.y + p.RowHeight() > p.bottom) return;
+    const bool copied = NowMs() - g_idCopiedMs < 1500;
+    // with our nickname after it: the launcher's favourites take both in one paste
+    if (p.Key(TR("ID хоста", "Your host ID"), copied ? TR("Скопировано", "Copied") : id, false) && w::CopyText(id + " " + Cfg().nickname))
+        g_idCopiedMs = NowMs();
+    p.Hint(TR("Щелчок копирует ID. Кто его сохранит, узнает ваши игры.", "Click to copy it. Friends who save it recognize your games."));
+}
 
 void ResetPlayersView() {
     g_giveTo = g_voiceOf = 0xFF;
@@ -445,6 +441,7 @@ void RenderPlayersView(sa::Page& p) {
     if (std::string coming = skinshare::Status(); !coming.empty()) p.Gap(6), p.Note(coming, sa::kLit);
     if (g_stats && play) Stats(p, all);
     else if (host) Host(p);
+    if (!g_stats || !play) p.Gap(host ? 0.0f : 10.0f), HostIdRow(p);
 }
 
 }  // namespace coop::ui

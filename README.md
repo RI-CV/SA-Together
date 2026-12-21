@@ -378,8 +378,11 @@ deja entrar y dice cuáles son (la lista completa queda en `coop\missing-mods.tx
 La pestaña "Unirse" recuerda la última partida: "Volver con <host>" vuelve a ella sin pedir el código, mientras el host no
 la haya creado de nuevo. "Partidas abiertas", a su lado, muestra las partidas abiertas de SA:Together: eliges una, pulsas
 "Pedir entrar" y el host te acepta con Y. La misma lista está en el lanzador, en Unirse, Públicos, y los hosts guardados en
-"Favoritos" son los mismos en los dos sitios. Una partida solo aparece ahí si su host marca "En la lista de partidas" al crearla. La lista publica el apodo del
-host, la misión, la cantidad de jugadores y el idioma, nunca su dirección.
+"Favoritos" son los mismos en los dos sitios. Cada host tiene un ID permanente
+(`SAT-XXXX-XXXX-XXXX-XXXX`), que se copia en "Crear partida" o en F9, Jugadores: un favorito guardado con ese ID se reconoce
+aunque el host cambie de apodo; guardado solo por el apodo, sale como "posible coincidencia". La clave de tu ID está en
+`%LOCALAPPDATA%\SA-Together\host_identity.ini`; no compartas ese archivo. Una partida solo aparece en la lista si su host marca "En la lista de partidas" al crearla. La lista publica el apodo del
+host, su ID, la misión, la cantidad de jugadores y el idioma, nunca su dirección.
 
 Con Steam abierto en los dos PC no hace falta código: el host pulsa "Invitar por Steam" en F9, el amigo acepta la
 invitación y su juego entra solo. Steam reconoce el mod como "Spacewar", una aplicación de prueba de Valve, y muestra ese

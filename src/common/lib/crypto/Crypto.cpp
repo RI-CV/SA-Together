@@ -175,6 +175,40 @@ bool OpenMessage(const uint8_t key[kKeyLen], const std::string& signedText, std:
     return true;
 }
 
+// The core's keys are Curve25519 first and Ed25519 after. Its signatures end with the digest they sign: whoever checks one
+// has it from the message, so it is not sent.
+SignKey NewSignKey() {
+    ZeroTier::ECC::Pair p = ZeroTier::ECC::generate();
+    SignKey k;
+    memcpy(k.priv, p.priv.data + 32, sizeof(k.priv));
+    memcpy(k.pub, p.pub.data + 32, sizeof(k.pub));
+    Wipe(&p, sizeof(p));
+    return k;
+}
+
+void Sign(const SignKey& key, const void* msg, size_t len, uint8_t out[kSignLen]) {
+    ZeroTier::ECC::Private priv;
+    ZeroTier::ECC::Public pub;
+    memset(priv.data, 0, sizeof(priv.data)), memset(pub.data, 0, sizeof(pub.data));
+    memcpy(priv.data + 32, key.priv, sizeof(key.priv));
+    memcpy(pub.data + 32, key.pub, sizeof(key.pub));
+    uint8_t sig[kSignLen + 32];
+    ZeroTier::ECC::sign(priv, pub, msg, (unsigned)len, sig);
+    memcpy(out, sig, kSignLen);
+    Wipe(&priv, sizeof(priv));
+}
+
+bool SignatureValid(const uint8_t pub[kSignPubLen], const void* msg, size_t len, const uint8_t sig[kSignLen]) {
+    ZeroTier::ECC::Public p;
+    memset(p.data, 0, sizeof(p.data));
+    memcpy(p.data + 32, pub, kSignPubLen);
+    uint8_t whole[kSignLen + 32], digest[64];
+    ZeroTier::SHA512(digest, msg, (unsigned)len);
+    memcpy(whole, sig, kSignLen);
+    memcpy(whole + kSignLen, digest, 32);
+    return ZeroTier::ECC::verify(p, msg, (unsigned)len, whole);
+}
+
 KexPair NewKexPair() {
     ZeroTier::ECC::Pair p = ZeroTier::ECC::generate();
     KexPair k;

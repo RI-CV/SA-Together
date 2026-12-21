@@ -96,6 +96,21 @@ std::wstring ClipboardText() {
     return clip;
 }
 
+bool CopyText(const std::string& utf8) {
+    std::wstring text = Widen(utf8);
+    if (!OpenClipboard(nullptr)) return false;
+    EmptyClipboard();
+    bool done = false;
+    if (HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, (text.size() + 1) * sizeof(wchar_t))) {
+        memcpy(GlobalLock(mem), text.c_str(), (text.size() + 1) * sizeof(wchar_t));
+        GlobalUnlock(mem);
+        done = SetClipboardData(CF_UNICODETEXT, mem) != nullptr;
+        if (!done) GlobalFree(mem);
+    }
+    CloseClipboard();
+    return done;
+}
+
 bool TextBox(const char* id, float x, float y, float w, float h, std::wstring& value, size_t maxLen, bool password,
              bool digitsOnly, const char* placeholder) {
     auto& g = Gfx();

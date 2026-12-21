@@ -12,6 +12,7 @@ bool Recycle(const std::vector<std::wstring>& files);  // to the recycle bin, wi
 void Open(const std::wstring& urlOrPath);   // a link in the browser, a folder in Explorer
 void ShowInExplorer(const std::wstring& file);
 bool Restart(bool asAdmin);                  // starts the launcher again (elevated when asked) and returns true
+bool CopyText(const std::wstring& text);     // to the clipboard
 std::wstring ClipboardText();                // one line of the clipboard's text, trimmed; empty when there is none
 
 }  // namespace coop::launcher::shell

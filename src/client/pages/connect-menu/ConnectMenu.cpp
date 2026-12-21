@@ -491,25 +491,27 @@ bool GameLine(sa::Page& p, const favorites::Row& row, const float (&widths)[4], 
     if (chosen) g.Rect(p.x - 12 * s, p.y, p.w + 24 * s, h, sa::kGlow);
     const bool hover = p.Row("", true, h);
     const uint32_t c = hover || chosen ? sa::kLit : row.Listed() && game.Compatible() ? sa::kText : sa::kOff;
-    std::string cells[] = {row.who.host, "-", "-", "-"};
+    std::string cells[] = {row.who.Name(), "-", "-", "-"};
     if (row.Listed()) {
         cells[1] = !game.Compatible() ? TR("Другая версия мода: ", "Mod version ") + game.modVersion  // the English one fits its narrower column
                    : game.mission.empty() ? "-" : game.mission;
         cells[2] = Format("%d/%d", game.players, game.max);
         cells[3] = game.language == "en" ? "EN" : game.language == "es" ? "ES" : "RU";
     }
+    const bool idOnly = row.who.host.empty();  // longer than its column, which the mission's empty one lends
+    if (idOnly) cells[1].clear();
     const float one = p.RowHeight();
     float x = p.x;
     for (int k = 0; k < 4; x += widths[k++]) {  // a stranger's name or title as long as the list lets it: inside its column
         FontId f = k == 1 ? FONT_SMALL : FONT_NORMAL;
-        std::string cell = sa::Fit(cells[k], widths[k] - (k < 3 ? 6 * s : 0.0f), f);
+        std::string cell = sa::Fit(cells[k], widths[k] + (k == 0 && idOnly ? widths[1] : 0.0f) - (k < 3 ? 6 * s : 0.0f), f);
         g.Text(f, x, p.y + (one - (f == FONT_SMALL ? sh : lh)) * 0.5f, cell, c, TEXT_SHADOW);
     }
     if (h > one) {  // a favourite: whether it is in the list
         std::string state = row.presence == favorites::Presence::Listed    ? TR("В списке", "In the list")
                             : row.presence == favorites::Presence::NotSeen ? TR("Не видно", "Not visible")
                                                                            : TR("Состояние неизвестно", "Unknown status");
-        if (row.Listed() && row.possible) state += TR(", возможное совпадение", ", possible match");
+        if (row.Listed()) state += row.possible ? TR(", возможное совпадение", ", possible match") : TR(", ID подтверждён", ", ID confirmed");
         g.Text(FONT_SMALL, p.x, p.y + one - 4 * s, state, row.Listed() ? sa::kItem : sa::kOff, TEXT_SHADOW);
     }
     p.y += h;
@@ -590,15 +592,19 @@ void PageGames(sa::Page& p) {
         const char* ask = TR("Попроситься", "Ask to join");
         act.y = actionsY, act.w = g.TextWidth(FONT_BIG, ask) + 56 * s;
         if (act.Main(ask, row->CanAsk() && !waiting)) {
-            if (ApplyNick()) g_gamesError.clear(), opengames::Ask(row->game, Cfg().nickname);
+            if (ApplyNick()) g_gamesError.clear(), opengames::Ask(row->game, Cfg().nickname, row->ProofId());
             else g_gamesError = g_formError;
         }
         const float side = p.x, sy = actionsY + mainH + 12 * s;
         bool ok = true;
         if (row->favorite) {
-            if (sa::Small(side, sy, TR("Убрать", "Remove"))) ok = favorites::Remove(row->who);
+            const char* remove = TR("Убрать", "Remove");
+            // kept by the nickname alone, and this host has an id: from now on it is known by that
+            if (row->CanTakeId() && sa::Small(side + g.TextWidth(FONT_MENU_SMALL, remove) + 34 * s, sy, TR("Сохранить его ID", "Save its ID")))
+                ok = favorites::Add(row->who.host, row->game.ServerId());
+            if (sa::Small(side, sy, remove)) ok = favorites::Remove(row->who);
         } else if (favorites::CanKeep(row->who.host) && sa::Small(side, sy, TR("В избранное", "Save to favorites"))) {
-            ok = favorites::Add(row->who.host);
+            ok = favorites::Add(row->who.host, row->who.serverId);
         }
         if (!ok) g_gamesError = TR("Не удалось записать избранное.", "Could not save the favorites.");
     }
@@ -625,6 +631,9 @@ void PageGames(sa::Page& p) {
             break;
         case opengames::Answer::Silent:
             p.Error(Format(TR("%s не ответил. Возможно, он сейчас в миссии.", "%s did not answer. Maybe the host is in a mission."), host.c_str()));
+            break;
+        case opengames::Answer::NotProven:
+            p.Error(Format(TR("%s не подтвердил свой ID хоста. Подключение отменено.", "%s could not prove the host ID. The game was not joined."), host.c_str()));
             break;
     }
 }
@@ -733,6 +742,8 @@ void PageHost(sa::Page& p) {
     // the list of open games (features/lobby): strangers ask, the host lets them in with Y
     p.Switch(TR("В списке игр", "In the games list"), cfg.lobbyPublic, yes, no);
     p.Hint(TR("Игру увидят все. Войдёт только тот, кого вы примете.", "Everybody sees the game. Only those you let in join."));
+
+    if (!g_hostMore) HostIdRow(p);  // unfolded, the page has no room
 
     // the rest, folded; a password set there is told on its row
     p.Gap(6);

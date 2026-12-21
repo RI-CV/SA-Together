@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "common/api/lobby/HostIdentity.h"
 #include "common/lib/crypto/Crypto.h"
 
 namespace coop::lobby {
@@ -23,6 +24,11 @@ constexpr const char* kTopic = "satogether-lobby-1";
 constexpr int kAnnounceEverySec = 150;  // the host repeats its game this often
 constexpr int kChangeGapSec = 5;        // and says a change (players, its save) no sooner than this after the last time
 constexpr int kKeptSec = 330;           // a game not repeated for this long has ended: one lost repeat is not an end
+// The host's server_id goes on a topic of its own: 2.0.2 and older do not read it, and the list's messages stay as they
+// were. The servers keep a message half a day and this topic is asked for further back than the games, so once an hour is
+// enough (one lost repeat is no end here either): ten messages of the day's 250 in ten hours of hosting.
+constexpr const char* kIdTopic = "satogether-hostid-1";
+constexpr int kIdEverySec = 3600, kIdRetrySec = 300, kIdKeptSec = 7800;
 constexpr size_t kMaxName = 20, kMaxMission = 48;
 
 constexpr size_t kSecretLen = 16, kCommitLen = 8;
@@ -65,8 +71,20 @@ bool SendEnd(const std::wstring& file, int waitMs = 0);
 bool Parse(const std::string& text, Game& game, End& end);
 bool Ends(const End& end, const Game& game);  // the end's secret is the one the game committed to
 
+// "HOSTID <game's id> <Ed25519 key> <nickname> <signature>": the holder of a server_id says that this game is its own,
+// signing the game's id and its nickname. The id holds the game's key, so a signature seen here serves no other game.
+struct HostId {
+    std::string id, host;  // the server_id and the nickname signed with it
+};
+std::string AnnounceHostId(const identity::Key& key, const std::string& game, const std::string& host);
+bool ParseHostId(const std::string& text, std::string& game, HostId& out);  // with a right signature only
+
 // A game of the list as a player sees it: its mod's version and network protocol taken apart
 struct Listed : Game {
+    // Who signed for it. Anybody can sign for a stranger's game with a key of its own, so there may be several; the host
+    // proves its own in the answer to a request (Ask::serverId).
+    std::vector<HostId> hostIds;
+    std::string ServerId() const { return hostIds.size() == 1 ? hostIds[0].id : ""; }  // empty for 2.0.2 and older
     std::string modVersion;  // "0.3.6"
     int protocol = 0;        // the host's network protocol: another one cannot connect
     bool Compatible() const;
@@ -74,7 +92,10 @@ struct Listed : Game {
 // The open games in the messages of kTopic from every server at once (the launcher's list and the one of the mod's F9
 // window): the latest message of each game, none that ended (an end seen on one server holds against its announcements
 // on another), the ones that can be joined first, then the fuller ones (somebody plays there).
-std::vector<Listed> Collect(const std::vector<std::string>& messages);
+// ids: the messages of kIdTopic
+std::vector<Listed> Collect(const std::vector<std::string>& messages, const std::vector<std::string>& ids = {});
+// Asks the signalling servers for both topics and waits for them, eight seconds at most: on a thread. False: no list
+bool LoadList(std::vector<Listed>& out);
 
 // The invite link (15.12.2026): a request to join a game that need not be in the list. It holds the game's id and its
 // host's key for this run of the server, no code, address, password or nickname: whoever has it asks, the host lets each
@@ -88,6 +109,10 @@ constexpr uint32_t kLinkMessage = 0x4B4E494C;  // WM_COPYDATA's dwData: the laun
 struct Ask {
     std::string nickname, reply;
     uint8_t pub[crypto::kPubLen] = {};
+    // The player's side: the server_id the host has to prove. Only a host that announced one is asked for it ("ID" at the
+    // end of the request): 2.0.2 and older take no such request.
+    std::string serverId;
+    bool wantsProof = false;  // the host's side: "ID" was there
 };
 std::string AskTopic(const std::string& id);
 std::string ReplyTopic(const std::string& reply);
@@ -95,11 +120,15 @@ std::string FormatAsk(const Ask& a);
 bool ParseAsk(const std::string& text, Ask& a);
 
 // The host's answer, sealed both ways (an answer of someone else's opens neither yes nor no): yes carries the code and
-// the game's password, which the player let in needs as well
+// the game's password, which the player let in needs as well. key: the host's identity; a player who asked for the proof
+// gets, sealed before the rest, the public key and a signature over this request and the answer (the request's topic and
+// key are new each time: they are the challenge)
 std::string Answer(const crypto::KexPair& host, const Ask& ask, const std::string& id, bool yes, const std::string& code,
-                   const std::string& password);
+                   const std::string& password, const identity::Key& key = {});
 // The asking player's side: 1 yes (code and password filled), 0 no, -1 not this host's answer to this request, or one
-// whose code is no invite code or whose password holds a control character
+// whose code is no invite code or whose password holds a control character; kNotProven: a yes without the proof of
+// ask.serverId, nothing filled
+constexpr int kNotProven = 2;
 int OpenAnswer(const crypto::KexPair& mine, const Ask& ask, const uint8_t hostPub[crypto::kPubLen], const std::string& id,
                const std::string& text, std::string& code, std::string& password);
 

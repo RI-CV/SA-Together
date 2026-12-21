@@ -5,6 +5,7 @@
 #include <memory>
 #include <mutex>
 
+#include "common/api/lobby/Favorites.h"
 #include "common/api/nat-traversal/NatTraversal.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
@@ -44,10 +45,9 @@ void Refresh() {
     if (g_state == State::Loading) return;
     g_state = State::Loading;
     task::Async([] {
-        auto replies = nat::SignalPollAsync(lobby::kTopic, std::to_string(lobby::kKeptSec) + "s");
-        for (int i = 0; i < 80 && !replies->Finished(); ++i) Sleep(100);
-        bool ok = replies->ok > 0;
-        std::vector<Game> list = lobby::Collect(replies->ByTime());
+        std::vector<Game> list;
+        bool ok = lobby::LoadList(list);
+        favorites::Learn(list);
         task::Post([list = std::move(list), ok] {
             g_list = list;
             g_known = ok;
@@ -60,12 +60,13 @@ State Status() { return g_state; }
 std::vector<Game> List() { return g_list; }
 bool Known() { return g_known; }
 
-void Ask(const Game& game, const std::string& nickname) {
+void Ask(const Game& game, const std::string& nickname, const std::string& serverId) {
     Forget();
     g_pair = crypto::NewKexPair();
     g_ask = lobby::Ask{};
     g_ask.nickname = nickname.empty() ? "Player" : nickname;
     g_ask.reply = RandomHex(12);
+    g_ask.serverId = serverId;
     memcpy(g_ask.pub, g_pair.pub, crypto::kPubLen);
     g_asked = game;
     g_host = game.host;
@@ -77,13 +78,13 @@ void Ask(const Game& game, const std::string& nickname) {
     g_hub->Start(lobby::ReplyTopic(g_ask.reply), [serial](const std::string& text) {
         task::Post([serial, text] {
             // a late answer counts too: a slow line may keep the servers' word that they took the request, not the request
-            if (serial != g_askSerial || g_answer == Answer::Yes || g_answer == Answer::No) return;
+            if (serial != g_askSerial || (g_answer != Answer::Waiting && g_answer != Answer::Silent)) return;
             std::string code, password;
             int r = lobby::OpenAnswer(g_pair, g_ask, g_asked.pub, g_asked.id, text, code, password);
             if (r < 0) return;  // somebody else's message on the topic, or one with no invite code
-            g_answer = r ? Answer::Yes : Answer::No;
+            g_answer = r == lobby::kNotProven ? Answer::NotProven : r ? Answer::Yes : Answer::No;
             g_code = code, g_password = password;
-            LOGI("Games: the host %s", r ? "let us in" : "said no");
+            LOGI("Games: the host %s", r == lobby::kNotProven ? "has not proven its server_id" : r ? "let us in" : "said no");
         });
     });
     g_sent = nat::SignalPublishAsync(lobby::AskTopic(game.id), lobby::FormatAsk(g_ask));
