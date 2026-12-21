@@ -73,3 +73,6 @@ jobs:
             dist/SA-Together-${{ github.ref_name }}.zip
             dist/sa_together.exe
           body_path: dist/release-notes.md
+          # a draft until tools/sign_release.py adds the signed list and publishes it: the launchers install nothing
+          # unsigned, and a draft is not in their list
+          draft: true

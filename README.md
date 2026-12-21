@@ -1,4 +1,4 @@
-# SA:Together v2.0.2
+# SA:Together v2.0.3
 
 <p align="center">
   <a href="https://github.com/RI-CV/SA-Together/releases/latest/download/sa_together.exe"><b>⬇ Descargar SA:Together (sa_together.exe)</b></a>
@@ -23,6 +23,21 @@ Conserva el juego cooperativo de la historia y suma mejoras de jugabilidad, cone
 las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
 
 ![CJ y su compañero de chaqueta verde junto a un muro que acaban de grafitear](docs/images/hero.jpg)
+
+**Contenido:** [Inicio rápido](#inicio-rápido) · [Lo que distingue a SA:Together](#lo-que-distingue-a-satogether) ·
+[Qué hace el mod](#qué-hace-el-mod) · [Instalación](#instalación) · [Actualizar](#actualizar) · [Cómo jugar](#cómo-jugar) ·
+[Teclas](#teclas) · [Seguridad](#seguridad) · [Limitaciones](#limitaciones) ·
+[Preguntas frecuentes](#preguntas-frecuentes-y-solución-de-problemas) · [Errores e ideas](#errores-e-ideas) ·
+[Compilar](#compilar-desde-el-código)
+
+## Inicio rápido
+
+1. Ten GTA San Andreas **1.0 US** (si es de Steam o del Rockstar Games Launcher, bájalo antes a la 1.0 US).
+2. Descarga [`sa_together.exe`](https://github.com/RI-CV/SA-Together/releases/latest/download/sa_together.exe) **solo
+   desde las Releases de este repositorio**, ábrelo, elige la carpeta del juego y pulsa **Instalar**.
+3. Pulsa **Jugar**. El host va a **Crear partida**; el amigo, a **Unirse a una partida**, y pega el código del host o
+   elige la partida en **Públicos** o **Favoritos**.
+4. En el juego, **F9** abre la ventana del mod: jugadores, skins, animaciones, vehículos y ajustes.
 
 ## Lo que distingue a SA:Together
 
@@ -53,6 +68,8 @@ las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
 - Conexión por Internet que prueba varios caminos a la vez: directo, TCP y ZeroTier integrado, o por Steam con una
   invitación. Hay además un relé TURN opcional.
 - Todo lo que viaja entre el juego y el servidor va cifrado, con claves nuevas en cada conexión.
+- Las actualizaciones del lanzador van firmadas (Ed25519) y se comprueban archivo por archivo antes de instalarse. Las
+  claves y contraseñas guardadas en el PC se cifran para tu usuario de Windows (DPAPI). Detalles en [Seguridad](#seguridad).
 - Compilación automatizada con Python y LLVM-MinGW, más comprobaciones del diseño por capas y de las traducciones.
 - El mod declara el juego "DPI aware" al cargarse (sin tocar la compatibilidad de Windows) y amplía los límites de
   tareas y eventos de los personajes del juego, que el cooperativo agotaba. Los registros (`coop.log` y el del
@@ -296,6 +313,13 @@ borra al salir de la partida. En la pestaña "Jugadores" de F9, Skins, se puede 
 todo" para todas), y el botón del pack del host descarga todas las skins del host que falten. Esto se apaga en F9,
 Ajustes, Juego, "Skins de otros".
 
+En las **partidas públicas** (las de la lista, como host o al entrar desde ella) las skins de otros jugadores no se
+descargan hasta que lo permites en F9, Ajustes, Juego, "Skins de otros en partidas públicas". Al activarlo, un aviso
+explica que esos `.dff` y `.txd` llegan directamente de otros usuarios y pueden provocar cierres o errores en el motor
+del juego; lo aceptas con "Aceptar y continuar". Con el código o el enlace de un amigo todo sigue como antes. En
+cualquier caso, antes de guardar la skin de otro jugador el mod revisa su estructura (cantidades, índices, nombres y
+tamaños de textura) y descarta la que no cuadra, además de comprobar su tamaño y su CRC-32.
+
 <p align="center">
   <img src="docs/images/fork/skins-propias.jpg" width="49%" alt="La pestaña de skins propias con su retrato">
   <img src="docs/images/fork/skins-jugadores.jpg" width="49%" alt="La pestaña Jugadores de las skins con la skin de otro jugador y el pack del host">
@@ -376,13 +400,34 @@ deja entrar y dice cuáles son (la lista completa queda en `coop\missing-mods.tx
 "Exigir mis mods" desmarcada solo avisa y deja entrar.
 
 La pestaña "Unirse" recuerda la última partida: "Volver con <host>" vuelve a ella sin pedir el código, mientras el host no
-la haya creado de nuevo. "Partidas abiertas", a su lado, muestra las partidas abiertas de SA:Together: eliges una, pulsas
-"Pedir entrar" y el host te acepta con Y. La misma lista está en el lanzador, en Unirse, Públicos, y los hosts guardados en
-"Favoritos" son los mismos en los dos sitios. Cada host tiene un ID permanente
-(`SAT-XXXX-XXXX-XXXX-XXXX`), que se copia en "Crear partida" o en F9, Jugadores: un favorito guardado con ese ID se reconoce
-aunque el host cambie de apodo; guardado solo por el apodo, sale como "posible coincidencia". La clave de tu ID está en
-`%LOCALAPPDATA%\SA-Together\host_identity.ini`; no compartas ese archivo. Una partida solo aparece en la lista si su host marca "En la lista de partidas" al crearla. La lista publica el apodo del
-host, su ID, la misión, la cantidad de jugadores y el idioma, nunca su dirección.
+la haya creado de nuevo.
+
+**Públicos y Favoritos.** "Partidas abiertas" en F9, y Unirse a una partida, **Públicos**, en el lanzador, muestran las
+partidas de SA:Together que su host puso "En la lista de partidas" (viene en "No"). Se filtran por host o misión, por
+idioma y por "Solo disponibles". Un clic elige una; "Pedir entrar" envía la solicitud y el host te acepta con Y. La
+lista publica el apodo del host, su ID, la misión, la cantidad de jugadores y el idioma, nunca su dirección. Los hosts
+guardados en **Favoritos** son los mismos en F9 y en el lanzador, y cada uno sale como "En línea · Pública", "En línea ·
+Privada", "No visible" o "Estado desconocido".
+
+**ID de host (`server_id`).** Cada PC tiene un ID permanente, `SAT-XXXX-XXXX-XXXX-XXXX`, que se copia en "Crear partida"
+o en F9, Jugadores. Un favorito guardado con ese ID se reconoce aunque el host cambie de apodo ("ID verificado"); uno
+guardado solo por el apodo sale como "posible coincidencia", porque otra persona puede usar el mismo apodo. Al pedir
+entrar, el host demuestra que el ID es suyo; si no, no se entra.
+
+**Amigos.** "Copiar pase de amigo" (lanzador, Crear partida; F9, Jugadores) copia tu ID, una clave de confianza y tu
+apodo. Dalo solo a tus amigos: al pegarlo en Favoritos (en el lanzador, en el mismo campo del ID; en F9, con "Pegar
+pase de amigo") te guardan como **amigo de confianza** con el ID verificado, y ven también tus **partidas privadas**:
+las que no están en la lista se anuncian cifradas solo para quienes tienen tu pase. Los amigos de confianza salen
+primero en las listas. "Confiar" / "Quitar confianza" y "Bloquear" están a un clic en Favoritos y en F9, Jugadores.
+De un bloqueado no se te muestran sus partidas, y sus solicitudes a las tuyas se descartan sin
+preguntarte; "Bloqueados" en el lanzador permite desbloquearlos. "Regenerar clave de confianza" invalida todos los pases
+que diste. Con "Entrada directa a amigos de confianza" (F9, Ajustes, Juego, o Crear partida en el lanzador; viene
+desactivada), tus amigos de confianza entran sin que tengas que pulsar Y: su solicitud va firmada con su ID.
+
+**Tu IP.** El mod conecta directamente con el host, así que el host (y en algunos casos otros jugadores) ve tu dirección
+IP. Antes de pedir entrar a una partida pública de alguien que no es amigo de confianza, un aviso lo explica y te deja
+"Continuar con conexión directa" o "Cancelar". No hay un relé que oculte la IP; si no quieres mostrarla, juega con
+gente de confianza.
 
 Con Steam abierto en los dos PC no hace falta código: el host pulsa "Invitar por Steam" en F9, el amigo acepta la
 invitación y su juego entra solo. Steam reconoce el mod como "Spacewar", una aplicación de prueba de Valve, y muestra ese
@@ -460,7 +505,8 @@ y se maneja con el ratón o con el teclado. Su menú:
   vienen integrados), SA-MP, los limit adjusters y otra copia de `coop.asi`. "Apagar conflictos" los desactiva juntos,
   sin borrar archivos.
 - **Versiones:** las versiones publicadas en GitHub con sus novedades. Se puede instalar una más nueva o volver a una
-  anterior.
+  anterior. Desde la 2.0.3 llevan una etiqueta amarilla con candado, "Más segura"; las anteriores, una roja, "Menos
+  segura". Ver [Actualizar](#actualizar).
 - **Opciones:** juego, voz, teclas y lanzador. "Arte del menú" permite usar imágenes propias: cada tipo tiene su carpeta
   (`personajes`, `fondos` y `skins`, en `%LOCALAPPDATA%\SA-Together\arte`), con el formato y las medidas indicados en
   pantalla. "Descargar arte original" copia ahí el del juego como ejemplo.
@@ -479,11 +525,23 @@ así funciona con escalas de Windows por encima del 100 % y con Widescreen Fix. 
 otro: si su `user_dir` apunta a una carpeta que no existe en este PC, se ignora (queda anotado en `coop\coop.log`) y
 las partidas van a `Documentos\GTA San Andreas User Files`.
 
-El historial de cada versión está en [HISTORIAL.md](HISTORIAL.md).
+## Actualizar
 
-Para actualizar, usa la pestaña Versiones del lanzador o descomprime el nuevo paquete sobre los archivos anteriores. Tu configuración y el progreso de los
-compañeros se conservan, y no hace falta volver a ejecutar `install.bat`. Todos los jugadores deben actualizar: la 2.0.0
-cambió el protocolo de red y **no se conecta con las versiones 1.x** ni con otros mods cooperativos.
+La forma recomendada es la pestaña **Versiones** del lanzador: elige la versión e "Instalar". El lanzador descarga solo
+los archivos que cambiaron, conserva `coop.ini` y `server.ini` (solo agrega las opciones nuevas) y, si el paquete trae
+otro `sa_together.exe`, se reinicia solo.
+
+Desde la 2.0.3, cada release lleva una **firma** (`SA-Together-vX.Y.Z.sig`): la lista de sus archivos con su tamaño y
+su huella SHA-256, firmada por el mantenedor. El lanzador comprueba la firma antes de escribir nada y cada archivo
+antes de ponerlo en su sitio. Si falta o no es válida, la instalación se cancela con un aviso. Las versiones 2.0.2 y
+anteriores solo se pueden instalar desde el lanzador si su release recibió la firma después.
+
+A mano: descarga `SA-Together-vX.Y.Z.zip` de [Releases](https://github.com/RI-CV/SA-Together/releases) y descomprímelo
+sobre los archivos anteriores. No hace falta volver a ejecutar `install.bat`. Tu configuración y el progreso de los
+compañeros se conservan.
+
+Todos los jugadores de una partida deben tener versiones compatibles: la 2.0.x usa el protocolo 68 y **no se conecta
+con las versiones 1.x** ni con otros mods cooperativos. El historial de cada versión está en [HISTORIAL.md](HISTORIAL.md).
 
 ## Cómo jugar
 
@@ -561,6 +619,27 @@ un título propio, para que el programa de grabación distinga una copia del jue
 se usa su ventana y estas opciones no tienen efecto. `clean_screen = 1` en la
 sección `[debug]` quita todo lo que dibuja el mod: el chat, los nombres sobre los jugadores y las ventanas.
 
+## Seguridad
+
+- **Descarga solo de las [Releases oficiales](https://github.com/RI-CV/SA-Together/releases)** de este repositorio.
+  Copias de otras páginas pueden traer cambios que nadie revisó.
+- **Actualizaciones firmadas:** el lanzador lleva la clave pública del mantenedor y solo instala archivos que aparecen
+  en la lista firmada de la release, con el mismo tamaño y la misma huella SHA-256. La clave privada no está en GitHub.
+- **No compartas** `%LOCALAPPDATA%\SA-Together\host_identity.ini` (tu ID de host y tu clave de confianza) ni
+  `coop\coop.ini` (puede tener la contraseña de tu partida). Lo que sí se comparte es el ID (`SAT-…`) o el pase de amigo,
+  y este solo con amigos.
+- **DPAPI:** la clave del ID, la clave de confianza, la contraseña de `coop.ini` y los pases guardados se cifran con
+  DPAPI de Windows para tu usuario (en el archivo empiezan por `dpapi:`). Otra cuenta u otro PC no pueden leerlos: si
+  copias la carpeta a otro equipo, el mod crea un ID nuevo y aparta el viejo como `host_identity.otro-pc.ini`, y la
+  contraseña guardada queda vacía.
+- **Tu IP:** la conexión es directa; el host la ve. Ver [Tu IP](#conexión).
+- **Skins de otros jugadores:** en partidas públicas solo se descargan si lo autorizas, y siempre se revisan antes de
+  usarse. Ver [Skins](#skins).
+- **Otros mods:** los `.asi`, los scripts CLEO y lo que cargue ModLoader se ejecutan con los permisos de tu usuario de
+  Windows, igual que el juego. Instala solo mods de fuentes en las que confíes.
+- **Compilación endurecida:** el mod, el servidor y el lanzador se compilan con protector de pila, ASLR y DEP; el
+  lanzador y el servidor, además, con Control Flow Guard.
+
 ## Limitaciones
 
 - El progreso con las novias del compañero no se conserva: viene del mundo del host. Las ganancias de los negocios
@@ -594,10 +673,37 @@ sección `[debug]` quita todo lo que dibuja el mod: el chat, los nombres sobre l
 - CLEO, SilentPatch, el limit adjuster de fastman92 y el mod de primera persona (First Person Mod 3.0 de BoPoH) con
   skins propias funcionan. Cuando SA-MP inicia el juego, el mod se desactiva y no estorba.
 
+## Preguntas frecuentes y solución de problemas
+
+**¿Necesito Hamachi, Radmin o abrir puertos?** No. El código prueba todos los caminos a la vez y, si no hay uno directo,
+pasa por ZeroTier, que viene integrado. Abrir el puerto 7788 (UDP y TCP) en el router del host solo baja el ping.
+
+**El amigo dice que el servidor no responde.** Que el host acepte el aviso del Firewall de Windows al crear la partida.
+Si el antivirus bloqueó `coop-server.exe`, añade la carpeta del juego a sus exclusiones. "Ayuda", en el lanzador, tiene
+una prueba de conexión.
+
+**"Cannot find 1920×1080×32 video mode" o el juego no abre.** El lanzador lo detecta y lo corrige con un clic. No hace
+falta tocar la compatibilidad de `gta_sa.exe`.
+
+**El lanzador no quiere instalar una versión: "no tienen una firma válida".** Esa release no tiene `.sig` o el archivo
+descargado no coincide con el firmado. Descárgala solo de las Releases oficiales; si el aviso sigue, repórtalo.
+
+**Se ve como "posible coincidencia".** El favorito está guardado solo por el apodo o el host usa una versión sin ID.
+Si el host tiene ID, "Guardar su ID" lo deja verificado.
+
+**No veo la partida privada de mi amigo.** Necesitas su pase de amigo actual: si regeneró su clave de confianza, pídele
+uno nuevo. Su partida privada se anuncia cada cinco minutos.
+
+**Llevé `coop.ini` o la carpeta `SA-Together` a otro PC y perdí la contraseña o el ID.** Es lo esperado: están cifrados
+para el PC y el usuario de origen. Escribe la contraseña de nuevo; el ID nuevo se comparte como el anterior.
+
+**Las skins de los demás no aparecen.** En partidas públicas hay que permitirlo en F9, Ajustes, Juego. Una skin que no
+pasa la revisión se descarta; el motivo queda en `coop\coop.log`.
+
 ## Errores e ideas
 
-Los errores, crashes e ideas se reportan en los [Issues](../../issues) de este repositorio: qué pasó, cómo repetirlo,
-la versión del mod y qué juego tienes.
+Los errores, crashes e ideas se reportan en los [Issues](https://github.com/RI-CV/SA-Together/issues) de este
+repositorio: qué pasó, cómo repetirlo, la versión del mod y qué juego tienes.
 
 Con un reporte de error, adjunta `coop\coop.log` de la carpeta del juego del jugador que tuvo el problema. Si el juego
 crasheó, adjunta también `coop\crash.log`, y si no puedes conectarte, el `coop\server-data\server.log` del host. El
@@ -616,10 +722,12 @@ python tools/build.py dist     # lo mismo más el paquete listo dist/SA-Together
 python tools/fsd_check.py      # revisa las dependencias entre capas
 python tools/i18n_check.py     # revisa que cada texto del juego tenga su versión en inglés
 python tools/spanish_check.py  # revisa que cada texto tenga su versión en español
+python tools/tests/run_security_tests.py --game "C:/ruta/GTA San Andreas"   # pruebas de seguridad y fuzzing
 ```
 
-GitHub Actions compila cada push y guarda el paquete en los artefactos de la compilación. Una etiqueta como `v0.2.0`
-publica una versión con `SA-Together-vX.Y.Z.zip` adjunto y sus notas de HISTORIAL.md.
+GitHub Actions compila cada push y guarda el paquete en los artefactos de la compilación. Una etiqueta como `v2.0.3`
+crea la release como borrador, con `SA-Together-vX.Y.Z.zip` adjunto y sus notas de HISTORIAL.md. El mantenedor la firma
+y la publica con `python tools/sign_release.py vX.Y.Z` (la clave privada queda en su PC, fuera del repositorio).
 
 ## Estructura del proyecto
 
@@ -649,7 +757,8 @@ protocolo se describen en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - [ENet](http://enet.bespin.org) (licencia MIT): transporte de red, `third_party/enet`.
 - [MinHook](https://github.com/TsudaKageyu/minhook) (licencia BSD 2-Clause): intercepción de funciones, `third_party/minhook`.
 - [ZeroTier One](https://github.com/zerotier/ZeroTierOne) 1.16.2 (su núcleo, licencia MPL 2.0): el camino de reserva entre los
-  jugadores, `third_party/zerotier`.
+  jugadores y la criptografía (Ed25519, Salsa20/Poly1305) de los ID, los anuncios y la firma de las actualizaciones,
+  `third_party/zerotier`.
 - `steam_api.dll` de Valve (Steamworks SDK), tal como Valve la firma: las invitaciones por Steam. No forma parte del mod
   ni de su licencia.
 - [Font Awesome Free](https://fontawesome.com) (licencia CC BY 4.0): el icono de micrófono del chat de voz,

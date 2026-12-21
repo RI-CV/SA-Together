@@ -30,6 +30,11 @@ constexpr int kKeptSec = 330;           // a game not repeated for this long has
 constexpr const char* kIdTopic = "satogether-hostid-1";
 constexpr int kIdEverySec = 3600, kIdRetrySec = 300, kIdKeptSec = 7800;
 constexpr size_t kMaxName = 20, kMaxMission = 48;
+// A private game (not in the list) is announced to the holders of its host's pass alone (2.0.3): its GAME and HOSTID
+// sealed with a key of the pass's trust secret, on a topic of their own, and seldom: nobody browses for it, the friend
+// looks once in a while. "PRIV <nonce, 32 hex digits> <sealed hex>"; its end goes the same way.
+constexpr const char* kPrivateTopic = "satogether-private-1";
+constexpr int kPrivateEverySec = 300, kPrivateChangeGapSec = 60, kPrivateKeptSec = 660;
 
 constexpr size_t kSecretLen = 16, kCommitLen = 8;
 
@@ -77,6 +82,15 @@ struct HostId {
     std::string id, host;  // the server_id and the nickname signed with it
 };
 std::string AnnounceHostId(const identity::Key& key, const std::string& game, const std::string& host);
+
+// inner: the GAME or GONE line, and for a game its HOSTID line after a line break
+std::string SealPrivate(const uint8_t trust[identity::kTrustLen], const std::string& inner);
+bool OpenPrivate(const uint8_t trust[identity::kTrustLen], const std::string& text, std::string& inner);
+// A friend whose pass we keep: its private games open with its secret and must carry its server_id's signature
+struct Friend {
+    std::string serverId;
+    uint8_t trust[identity::kTrustLen] = {};
+};
 bool ParseHostId(const std::string& text, std::string& game, HostId& out);  // with a right signature only
 
 // A game of the list as a player sees it: its mod's version and network protocol taken apart
@@ -85,6 +99,7 @@ struct Listed : Game {
     // proves its own in the answer to a request (Ask::serverId).
     std::vector<HostId> hostIds;
     std::string ServerId() const { return hostIds.size() == 1 ? hostIds[0].id : ""; }  // empty for 2.0.2 and older
+    bool privateGame = false;  // from a friend's sealed announcement: its HOSTID is the friend's own (verified)
     std::string modVersion;  // "0.3.6"
     int protocol = 0;        // the host's network protocol: another one cannot connect
     bool Compatible() const;
@@ -93,9 +108,11 @@ struct Listed : Game {
 // window): the latest message of each game, none that ended (an end seen on one server holds against its announcements
 // on another), the ones that can be joined first, then the fuller ones (somebody plays there).
 // ids: the messages of kIdTopic
-std::vector<Listed> Collect(const std::vector<std::string>& messages, const std::vector<std::string>& ids = {});
-// Asks the signalling servers for both topics and waits for them, eight seconds at most: on a thread. False: no list
-bool LoadList(std::vector<Listed>& out);
+// privates: the messages of kPrivateTopic, opened with the friends' secrets
+std::vector<Listed> Collect(const std::vector<std::string>& messages, const std::vector<std::string>& ids = {},
+                            const std::vector<std::string>& privates = {}, const std::vector<Friend>& friends = {});
+// Asks the signalling servers for the topics and waits for them, eight seconds at most: on a thread. False: no list
+bool LoadList(std::vector<Listed>& out, const std::vector<Friend>& friends = {});
 
 // The invite link (15.12.2026): a request to join a game that need not be in the list. It holds the game's id and its
 // host's key for this run of the server, no code, address, password or nickname: whoever has it asks, the host lets each
@@ -113,11 +130,17 @@ struct Ask {
     // end of the request): 2.0.2 and older take no such request.
     std::string serverId;
     bool wantsProof = false;  // the host's side: "ID" was there
+    // Who asks (2.0.3): the player's own identity signs the request ("W<key><signature>" at its end), so a host can let a
+    // trusted friend in at once or drop a blocked one. Sent only with "ID": older hosts take no longer request.
+    uint8_t askerPub[crypto::kSignPubLen] = {}, askerSig[crypto::kSignLen] = {};
+    bool signedByAsker = false;
+    std::string askerId;  // the host's side: the server_id the signature proves (ParseAsk with the game's id)
 };
+void SignAsk(Ask& a, const identity::Key& me, const std::string& gameId);
 std::string AskTopic(const std::string& id);
 std::string ReplyTopic(const std::string& reply);
 std::string FormatAsk(const Ask& a);
-bool ParseAsk(const std::string& text, Ask& a);
+bool ParseAsk(const std::string& text, Ask& a, const std::string& gameId = "");
 
 // The host's answer, sealed both ways (an answer of someone else's opens neither yes nor no): yes carries the code and
 // the game's password, which the player let in needs as well. key: the host's identity; a player who asked for the proof

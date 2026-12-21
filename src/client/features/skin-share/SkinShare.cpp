@@ -33,6 +33,7 @@
 #include "common/api/protocol/Protocol.h"
 #include "common/lib/ini/Ini.h"
 #include "common/lib/log/Log.h"
+#include "common/lib/rw-check/RwCheck.h"
 #include "common/lib/util/Util.h"
 #include "entities/skin/OwnSkins.h"
 #include "shared/api/net-session/Session.h"
@@ -170,7 +171,7 @@ float g_window = 2.0f;                    // pieces asked for ahead
 uint32_t g_lowOurs = 0, g_lowTheirs = 0;  // the lowest pings seen, ours and the sender's
 std::map<std::string, int> g_failed;      // tries that came to nothing; kTries: no more in this session
 uint64_t g_cameBytes = 0;
-bool g_stopped = false, g_toldTemporary = false, g_toldPack = false;
+bool g_stopped = false, g_toldTemporary = false, g_toldPack = false, g_toldConsent = false;
 
 std::set<std::string> g_pack;  // the host's skins the player asked for, all of them till the last is here; empty: none
 uint8_t g_packFrom = 0;
@@ -351,14 +352,38 @@ void GiveUp(const char* why, int tries) {
     DropIncoming();
 }
 
+// The model and the textures of another player's skin are looked at before they go into our folder: the game's reader
+// trusts every count in them (common/lib/rw-check). Empty: nothing wrong
+std::string CheckFiles(const std::wstring& in, const std::wstring& base) {
+    for (int i : {0, 1}) {
+        std::vector<uint8_t> bytes;
+        std::wstring path = in + base + kExt[i];
+        if (!FileExists(path)) continue;
+        if (!ReadFileBytes(path, bytes)) return "it could not be read back";
+        std::string why = i == 0 ? rwcheck::WhatIsWrongDff(bytes.data(), bytes.size()) : rwcheck::WhatIsWrongTxd(bytes.data(), bytes.size());
+        if (!why.empty()) return Format("%s failed the check (%s)", i == 0 ? "the model" : "the textures", why.c_str());
+    }
+    return "";
+}
+
 void Finish() {
     g_dl.closing = true;
     bool keep = g_pack.count(g_dl.name) != 0;
     Job([keep, name = g_dl.name, files = g_dl.files, in = Incoming(), to = keep ? skin::OwnFolder() : skin::TemporaryFolder(),
          session = g_session] {
         CloseFile(g_write);
-        CreateDirectoryW(to.c_str(), nullptr);
         std::wstring base = Utf8ToWide(name);
+        std::string bad = CheckFiles(in, base);
+        if (!bad.empty()) {
+            for (int i = 0; i < 4; ++i) DeleteFileW((in + base + kExt[i]).c_str());
+            RemoveDirectoryW(in.c_str());
+            Done([=] {
+                if (session != g_session || !g_dl.on || g_dl.name != name) return;
+                GiveUp(bad.c_str(), kTries);  // not asked for again in this game
+            });
+            return;
+        }
+        CreateDirectoryW(to.c_str(), nullptr);
         if (files[3].size) {  // its picture's name in the sender's folder may be another
             Ini ini;
             if (ini.Load(in + base + L".ini")) ini.Set("skin", "portrait", name + ".rgba"), ini.Save(in + base + L".ini");
@@ -418,7 +443,19 @@ void Pump() {
     }
 }
 
+// In a public game the others' skins come only with the player's yes (F9, «Skins de otros jugadores en partidas públicas»)
+bool MayDownload() {
+    const bool publicGame = Net().IsHost() ? Cfg().lobbyPublic : Cfg().publicSession;
+    return !publicGame || Cfg().skinPublicConsent;
+}
+
 void Next() {
+    if (!MayDownload()) {
+        if (!std::exchange(g_toldConsent, true))
+            ui::TheChat().AddSystem(TR("Это открытая игра: чужие скины не загружаются, пока вы не разрешите это в F9, «Игра».",
+                                       "This is a public game: other players' skins are not downloaded until you allow it in F9, Game."));
+        return;
+    }
     auto wanted = Wanted();
     if (!g_pack.empty() && std::none_of(wanted.begin(), wanted.end(), [](auto& w) { return g_pack.count(w.first); })) {
         TellPackHere();
@@ -571,7 +608,7 @@ void Deliver(uint64_t now) {
 void Reset() {
     ++g_session;
     g_ours.clear(), g_theirs.clear(), g_toldConflict.clear(), g_failed.clear(), g_out.clear(), g_serving.clear(), g_indexNames.clear();
-    g_indexed = g_indexing = g_indexAgain = g_stopped = g_toldTemporary = g_toldPack = false;
+    g_indexed = g_indexing = g_indexAgain = g_stopped = g_toldTemporary = g_toldPack = g_toldConsent = false;
     EndPack();
     g_dl = {};
     g_window = 2.0f;

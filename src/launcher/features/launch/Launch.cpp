@@ -8,6 +8,7 @@
 #include "common/config/coop-ini/DefaultIni.h"
 #include "common/lib/ini/Ini.h"
 #include "common/lib/log/Log.h"
+#include "common/lib/secret/Secret.h"
 #include "common/lib/util/Util.h"
 #include "entities/game/Game.h"
 #include "entities/saves/Backup.h"
@@ -56,7 +57,7 @@ void WatchStart(std::wstring dir, bool own, FILETIME started, HANDLE process) {
 
 }  // namespace
 
-std::wstring Start(Mode mode, const std::string& address, const std::string& password) {
+std::wstring Start(Mode mode, const std::string& address, const std::string& password, bool fromList) {
     const std::wstring& dir = game::CurrentDir();
     const game::Check& c = game::Current();
     if (dir.empty() || c.exe.empty()) return TR(L"Игра не найдена.", L"The game is not found.");
@@ -76,7 +77,8 @@ std::wstring Start(Mode mode, const std::string& address, const std::string& pas
         ini.Set("connect", "mode", mode == Mode::Host ? "host" : "join");
         if (mode == Mode::Join) {
             ini.Set("connect", "host", address);
-            ini.Set("connect", "password", password);
+            ini.Set("connect", "password", secret::Protect(password));
+            ini.SetInt("connect", "from_list", fromList);
         }
     }
     bool watch = want || own;  // «Играть одному» with the player's own auto_connect: off for this start only

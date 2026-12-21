@@ -46,7 +46,7 @@ void Refresh() {
     g_state = State::Loading;
     task::Async([] {
         std::vector<Game> list;
-        bool ok = lobby::LoadList(list);
+        bool ok = lobby::LoadList(list, favorites::Friends());
         favorites::Learn(list);
         task::Post([list = std::move(list), ok] {
             g_list = list;
@@ -68,6 +68,7 @@ void Ask(const Game& game, const std::string& nickname, const std::string& serve
     g_ask.reply = RandomHex(12);
     g_ask.serverId = serverId;
     memcpy(g_ask.pub, g_pair.pub, crypto::kPubLen);
+    lobby::SignAsk(g_ask, identity::Own(), game.id);  // our server_id: a trusted friend may be let in at once, a blocked one not
     g_asked = game;
     g_host = game.host;
     g_answer = Answer::Waiting;
@@ -104,6 +105,7 @@ Answer Asked() {
 std::string Code() { return g_code; }
 std::string Password() { return g_password; }
 std::string AskedHost() { return g_host; }
+bool AskedPublic() { return !g_asked.host.empty() && !g_asked.privateGame; }
 
 void Forget() {
     ++g_askSerial;

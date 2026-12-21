@@ -112,6 +112,19 @@ std::vector<std::string> Ini::Sections() const {
     return out;
 }
 
+std::vector<std::string> Ini::Keys(const std::string& section) const {
+    std::vector<std::string> out;
+    for (const Line& l : m_lines)
+        if (!l.key.empty() && ToLower(l.section) == ToLower(section) && m_values.count(MakeKey(l.section, l.key))) out.push_back(l.key);
+    return out;
+}
+
+bool Ini::RemoveKey(const std::string& section, const std::string& key) {
+    const std::string k = MakeKey(section, key);
+    std::erase_if(m_lines, [&](const Line& l) { return !l.key.empty() && MakeKey(l.section, l.key) == k; });
+    return m_values.erase(k) > 0;
+}
+
 void Ini::RemoveSection(const std::string& section) {
     std::erase_if(m_lines, [&](const Line& l) { return ToLower(l.section) == ToLower(section); });
     std::string head = MakeKey(section, "");

@@ -68,9 +68,9 @@ public:
     uint64_t FrameAt() const override { return m_scroll.FrameAt(); }
     bool Busy() const override { return games::Status() == games::State::Loading || games::Asked() == games::Answer::Waiting; }
 
-    bool Modal() const override { return m_preflight.Box().Open(); }
+    bool Modal() const override { return m_preflight.Box().Open() || m_notice.Open(); }
     void Frame(ui::Ui& ui) override {
-        widgets::Question& ask = m_preflight.Box();
+        widgets::Question& ask = m_notice.Open() ? m_notice : m_preflight.Box();
         ui.Mute(ask.Open(), ask.Under());
         Content(ui);
         ui.Mute(false);
@@ -147,8 +147,8 @@ private:
         ui::Play(ui::Sound::Select);
     }
 
-    void Start(ui::Ui& ui, const std::string& address, const std::string& password) {
-        m_error = launch::Start(launch::Mode::Join, address, password);
+    void Start(ui::Ui& ui, const std::string& address, const std::string& password, bool fromList = false) {
+        m_error = launch::Start(launch::Mode::Join, address, password, fromList);
         if (!m_error.empty()) return ui.Again();  // after the host's yes nothing else draws the page again
         m_byLink = false;
         launch::AfterStart(ui);
@@ -168,7 +168,7 @@ private:
         if (m_filter.text != was) ui.Again();
         if (favorites) {
             // the id, the nickname, or both as the host's own window copies them (common/api/lobby/HostIdentity.h)
-            bool add = ui.Field(TR(L"ID или точный ник хоста", L"Host ID or exact nickname"), m_add, tx + 320, top, 340, 48, L"SAT-XXXX-XXXX-XXXX-XXXX");
+            bool add = ui.Field(TR(L"ID, пропуск друга или точный ник", L"ID, friend's pass or exact nickname"), m_add, tx + 320, top, 340, 120, L"SAT-XXXX-XXXX-XXXX-XXXX");
             add |= ui.Link(TR(L"Добавить", L"Add"), tx + 680, value);
             if (add) Add();
         } else {
@@ -209,6 +209,9 @@ private:
         m_scroll.End(ui);
         Chosen(ui, favorites::Find(rows, m_chosen));
         if (ui.Link(TR(L"Обновить", L"Refresh"), right, ui.H - 95, Align::Right)) Refresh();
+        if (const size_t blocked = favorites::BlockedList().size();
+            blocked && ui.Link(TR(L"Заблокированные: ", L"Blocked: ") + std::to_wstring(blocked), right - ui.g.Width(style::kSmall, TR(L"Обновить", L"Refresh")) - 40, ui.H - 95, Align::Right))
+            BlockedBox();
     }
 
     const wchar_t* Empty(bool none) const {
@@ -245,11 +248,13 @@ private:
             x += cols.w[i];
         }
         if (!favorites) return;
-        std::wstring state = row.presence == favorites::Presence::Listed    ? TR(L"В списке", L"In the list")
+        // whether it plays, in a public game or a private one (a trusted friend's sealed announcement)
+        std::wstring state = row.Listed() ? (game.privateGame ? TR(L"В сети · Закрытая", L"Online · Private") : TR(L"В сети · Открытая", L"Online · Public"))
                              : row.presence == favorites::Presence::NotSeen ? TR(L"Не видно", L"Not visible")
                                                                             : TR(L"Состояние неизвестно", L"Unknown status");
         if (row.Listed()) state += row.possible ? TR(L", возможное совпадение", L", possible match") : TR(L", ID подтверждён", L", ID confirmed");
-        g.Text(style::kBody, r.x + 60, r.y + 22, state, row.Listed() ? colour::kDim : colour::kNormal);
+        if (row.trusted) state = TR(L"Доверенный друг · ", L"Trusted friend · ") + state;
+        g.Text(style::kBody, r.x + 60, r.y + 22, state, row.trusted && row.Listed() ? colour::kSelected : row.Listed() ? colour::kDim : colour::kNormal);
     }
 
     // under the list: how the request goes, and the two things to do with the line chosen
@@ -264,20 +269,67 @@ private:
         if (!row) return;
         const wchar_t* ask = TR(L"Попроситься", L"Ask to join");
         const bool can = row->CanAsk() && !waiting;
-        if (ui.Item(ask, 30, y, can, true) && can) Ask(row->game, row->ProofId());
-        const float side = 30 + ui.ItemWidth(ask) + 48;
+        if (ui.Item(ask, 30, y, can, true) && can) {
+            // a public game's host gets our address: told first, unless it is a trusted friend's
+            if (row->game.privateGame || row->trusted) Ask(row->game, row->ProofId());
+            else IpNotice(row->game, row->ProofId());
+        }
+        float side = 30 + ui.ItemWidth(ask) + 48;
+        auto link = [&](const wchar_t* label) {
+            bool hit = ui.Link(label, side, y + 15);
+            side += ui.g.Width(style::kSmall, label) + 32;
+            return hit;
+        };
+        const std::string id = row->possible ? "" : row->favorite ? row->who.serverId : row->game.ServerId();
         if (row->favorite) {
-            const wchar_t* remove = TR(L"Убрать", L"Remove");
-            if (ui.Link(remove, side, y + 15)) Kept(favorites::Remove(row->who));
+            if (link(TR(L"Убрать", L"Remove"))) Kept(favorites::Remove(row->who));
             // kept by the nickname alone, and this host has an id: from now on it is known by that
-            if (row->CanTakeId() && ui.Link(TR(L"Сохранить его ID", L"Save its ID"), side + ui.g.Width(style::kSmall, remove) + 32, y + 15))
-                Kept(favorites::Add(row->who.host, row->game.ServerId()));
-        } else if (favorites::CanKeep(row->who.host) && ui.Link(TR(L"В избранное", L"Save to favorites"), side, y + 15)) {
+            if (row->CanTakeId() && link(TR(L"Сохранить его ID", L"Save its ID"))) Kept(favorites::Add(row->who.host, row->game.ServerId()));
+            if (!id.empty() && link(row->trusted ? TR(L"Не доверять", L"Remove trust") : TR(L"Доверять", L"Trust")))
+                Kept(favorites::SetTrusted(id, row->who.host, !row->trusted));
+        } else if (favorites::CanKeep(row->who.host) && link(TR(L"В избранное", L"Save to favorites"))) {
             Kept(favorites::Add(row->who.host, row->who.serverId));
         }
+        if (!id.empty() && link(TR(L"Заблокировать", L"Block")) && Kept(favorites::Block(id, row->who.host))) m_chosen.clear();
+    }
+
+    // The direct connection's notice before a request to a public game: the host and maybe others see the player's IP
+    void IpNotice(const games::Game& game, const std::string& serverId) {
+        m_notice.Ask(TR(L"Прямое подключение", L"Direct connection"),
+                     TR(L"Чтобы играть в этой открытой игре, ваш компьютер подключится напрямую к хосту. Ваш IP-адрес увидит хост и, "
+                        L"в некоторых случаях, другие игроки. По нему можно примерно определить ваше местоположение или направить "
+                        L"вам нежелательный трафик. В SA:Together нет ретранслятора, который скрывает IP: если вы не хотите его "
+                        L"показывать, играйте только с людьми, которым доверяете.",
+                        L"To play this public game, your computer will connect directly to the host. Your IP address will be visible "
+                        L"to the host and, in some cases, to other players. It could be used to estimate your approximate location or "
+                        L"to send you unwanted traffic. SA:Together has no relay that hides the IP: if you prefer not to show it, play "
+                        L"only with people you trust."),
+                     {TR(L"Продолжить с прямым подключением", L"Continue with a direct connection"), TR(L"Отмена", L"Cancel")},
+                     [this, game, serverId](int answer) {
+                         if (answer == 0) Ask(game, serverId);
+                     }, 1);
+    }
+
+    // The blocked server_ids, all let back in at once
+    void BlockedBox() {
+        std::wstring names;
+        for (const favorites::BlockedOne& b : favorites::BlockedList())
+            names += (names.empty() ? L"" : L", ") + Utf8ToWide(b.host.empty() ? b.serverId : b.host + " (" + b.serverId + ")");
+        m_notice.Ask(TR(L"Заблокированные", L"Blocked"),
+                     TR(L"Их игры не показываются, их заявки в ваши игры отклоняются без вопроса: ", L"Their games are hidden and their requests to your games are dropped: ") + names,
+                     {TR(L"Разблокировать всех", L"Unblock all"), TR(L"Закрыть", L"Close")}, [](int answer) {
+                         if (answer == 0)
+                             for (const favorites::BlockedOne& b : favorites::BlockedList()) favorites::Unblock(b.serverId);
+                     }, 1);
     }
 
     void Add() {
+        identity::Pass pass;  // a friend's pass: a trusted friend, its private games shown
+        if (identity::ParsePass(WideToUtf8(m_add), pass)) {
+            if (!favorites::AddPass(pass)) return void(m_error = TR(L"Этот пропуск не сохранить (ваш собственный?).", L"This pass could not be saved (your own?)."));
+            m_add.clear(), m_error.clear();
+            return Refresh();
+        }
         std::string id, host;
         if (!identity::ParseShared(WideToUtf8(m_add), id, host))
             return void(m_error = TR(L"Проверьте: ID вида SAT-XXXX-XXXX-XXXX-XXXX или ник от 2 до 20 символов без пробелов.",
@@ -307,9 +359,10 @@ private:
             break;
         case games::Answer::Yes: {
             std::string code = games::Code(), password = games::Password();
+            const bool fromList = games::AskedPublic();
             games::Forget();
             ui::Play(ui::Sound::Start);
-            Start(ui, code, password);
+            Start(ui, code, password, fromList);
             return;
         }
         case games::Answer::No:
@@ -333,6 +386,7 @@ private:
     bool m_byLink = false, m_askNow = false;
     std::wstring m_address, m_password, m_error;
     widgets::Preflight m_preflight;
+    widgets::Question m_notice;  // the direct connection's notice, the blocked ones
     const wchar_t* m_from = nullptr;  // where the field's text came from, when not from coop.ini
     ULONGLONG m_refreshed = 0;
     Tab m_tab = kByCode;

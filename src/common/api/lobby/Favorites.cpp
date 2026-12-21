@@ -8,6 +8,7 @@
 
 #include "common/lib/ini/Ini.h"
 #include "common/lib/log/Log.h"
+#include "common/lib/secret/Secret.h"
 #include "common/lib/shared-data/SharedData.h"
 #include "common/lib/util/Util.h"
 
@@ -15,7 +16,8 @@ namespace coop::favorites {
 
 namespace {
 
-constexpr const char *kHost = "apodo_host", *kServerId = "server_id", *kSection = "favorito_";
+constexpr const char *kHost = "apodo_host", *kServerId = "server_id", *kSection = "favorito_", *kTrusted = "confianza", *kPass = "pase";
+constexpr const char* kBlockedSection = "bloqueados";
 
 std::wstring Path() {
     static const std::wstring folder = shared_data::Folder(), path = folder.empty() ? L"" : folder + L"favorites.ini";
@@ -27,7 +29,17 @@ bool Read(const Ini& ini, const std::string& section, Favorite& out) {
     out.host = ini.Get(section, kHost);
     out.serverId = identity::ParseServerId(ini.Get(section, kServerId));
     if (!CanKeep(out.host)) out.host.clear();
+    out.trusted = !out.serverId.empty() && ini.GetBool(section, kTrusted);
+    out.pass.clear();
+    // a pass sealed on another PC opens nothing here: the friend stays, its private games do not show until it is pasted again
+    if (!out.serverId.empty() && secret::Reveal(ini.Get(section, kPass), out.pass) == secret::Read::Failed) out.pass.clear();
+    if (out.pass.size() != 2 * identity::kTrustLen || out.pass.find_first_not_of("0123456789abcdef") != std::string::npos) out.pass.clear();
     return section.rfind(kSection, 0) == 0 && !out.Name().empty();
+}
+
+std::wstring BlockedPath() {
+    static const std::wstring folder = shared_data::Folder(), path = folder.empty() ? L"" : folder + L"bloqueados.ini";
+    return path;
 }
 
 // False when the file is there and cannot be read (another program holds it): it must not be taken for an empty one
@@ -40,12 +52,14 @@ bool Load(const std::wstring& path, Ini& ini) {
 }
 
 std::vector<Favorite> g_list;
+std::vector<BlockedOne> g_blocked;
+std::atomic<bool> g_blockedRead{false};
+uint64_t g_blockedChecked = 0;
 FILETIME g_time{};
 std::atomic<bool> g_read{false};  // Learn has a thread of its own
 uint64_t g_checked = 0;
 
-bool Change(const std::function<bool(Ini&)>& change) {
-    const std::wstring path = Path();
+bool Change(const std::function<bool(Ini&)>& change, const std::wstring& path = Path()) {
     if (path.empty()) return false;
     shared_data::Lock lock(L"Local\\SA-Together-favorites");  // the launcher or the game
     Ini ini;
@@ -58,7 +72,20 @@ bool Change(const std::function<bool(Ini&)>& change) {
     }
     if (!ok) LOGW("Favorites: the file was not changed (error %lu)", GetLastError());
     g_read = false;  // read anew by the next List
+    g_blockedRead = false;
     return ok;
+}
+
+// the entry of a server_id, or a new one
+std::string EntryOf(Ini& ini, const std::string& id) {
+    std::vector<std::string> sections = ini.Sections();
+    for (const std::string& s : sections)
+        if (Favorite f; Read(ini, s, f) && f.serverId == id) return s;
+    int n = 1;
+    while (std::find(sections.begin(), sections.end(), kSection + std::to_string(n)) != sections.end()) ++n;
+    std::string section = kSection + std::to_string(n);
+    ini.Set(section, kServerId, id);
+    return section;
 }
 
 enum class Match { No, Possible, Proven };
@@ -143,6 +170,93 @@ bool Add(const std::string& host, const std::string& serverId) {
     });
 }
 
+bool AddPass(const identity::Pass& pass) {
+    if (pass.serverId.empty() || pass.serverId == identity::Own().serverId) return false;  // our own pass is no friend
+    Unblock(pass.serverId);
+    std::string hex;
+    for (uint8_t b : pass.trust) hex += Format("%02x", b);
+    std::string sealed = secret::Protect(hex);
+    SecureZeroMemory(hex.data(), hex.size());
+    return Change([&](Ini& ini) {
+        std::string s = EntryOf(ini, pass.serverId);
+        if (!pass.host.empty() && CanKeep(pass.host)) ini.Set(s, kHost, pass.host);
+        ini.SetInt(s, kTrusted, 1);
+        ini.Set(s, kPass, sealed);
+        return true;
+    });
+}
+
+bool SetTrusted(const std::string& serverId, const std::string& host, bool trusted) {
+    const std::string id = identity::ParseServerId(serverId);
+    if (id.empty() || (trusted && Blocked(id))) return false;
+    return Change([&](Ini& ini) {
+        std::string s = EntryOf(ini, id);
+        if (ini.Get(s, kHost).empty() && CanKeep(host)) ini.Set(s, kHost, host);
+        ini.SetInt(s, kTrusted, trusted ? 1 : 0);
+        return true;
+    });
+}
+
+bool Trusted(const std::string& serverId) {
+    if (serverId.empty()) return false;
+    for (const Favorite& f : List())
+        if (f.serverId == serverId) return f.trusted;
+    return false;
+}
+
+std::vector<lobby::Friend> Friends() {
+    std::vector<lobby::Friend> out;
+    for (const Favorite& f : List()) {
+        lobby::Friend fr;
+        if (f.pass.size() != 2 * identity::kTrustLen || Blocked(f.serverId)) continue;
+        fr.serverId = f.serverId;
+        for (size_t i = 0; i < identity::kTrustLen; ++i) fr.trust[i] = (uint8_t)strtol(f.pass.substr(2 * i, 2).c_str(), nullptr, 16);
+        out.push_back(fr);
+    }
+    return out;
+}
+
+std::vector<BlockedOne> BlockedList() {
+    uint64_t now = NowMs();
+    if (g_blockedRead && now - g_blockedChecked < 1000) return g_blocked;
+    g_blockedChecked = now;
+    Ini ini;
+    if (FileExists(BlockedPath()) && !ini.Load(BlockedPath())) return g_blocked;
+    g_blocked.clear();
+    for (const std::string& id : ini.Keys(kBlockedSection)) {
+        std::string sid = identity::ParseServerId(id);
+        if (!sid.empty()) g_blocked.push_back({sid, ini.Get(kBlockedSection, id)});
+    }
+    g_blockedRead = true;
+    return g_blocked;
+}
+
+bool Blocked(const std::string& serverId) {
+    if (serverId.empty()) return false;
+    for (const BlockedOne& b : BlockedList())
+        if (b.serverId == serverId) return true;
+    return false;
+}
+
+bool Block(const std::string& serverId, const std::string& host) {
+    const std::string id = identity::ParseServerId(serverId);
+    if (id.empty() || id == identity::Own().serverId) return false;
+    Favorite f;
+    f.serverId = id;
+    Remove(f);
+    bool ok = Change([&](Ini& ini) {
+        ini.Set(kBlockedSection, id, CanKeep(host) ? host : "");
+        return true;
+    }, BlockedPath());
+    LOGI("Favorites: a server_id blocked");
+    return ok;
+}
+
+bool Unblock(const std::string& serverId) {
+    if (!Blocked(serverId)) return true;
+    return Change([&](Ini& ini) { return ini.RemoveKey(kBlockedSection, serverId); }, BlockedPath());
+}
+
 bool Remove(const Favorite& who) {
     return Change([&](Ini& ini) {
         bool any = false;
@@ -180,12 +294,15 @@ std::vector<Row> PublicRows(const std::vector<lobby::Listed>& games, const Filte
         r.key = game.id, r.game = game, r.who = {game.host, game.ServerId()};
         if (filter.onlyAvailable && !r.CanAsk()) continue;
         if (!filter.language.empty() && game.language != filter.language) continue;
+        if (game.privateGame || Blocked(game.ServerId())) continue;  // a friend's private game is under its favourite only
         if (!words.In(game.host, game.mission)) continue;
         for (Match want : {Match::Proven, Match::Possible})  // the one known by its id before one of the same nickname
             for (const Favorite& f : favorites)
                 if (Favorite now; !r.favorite && Same(f, game, now) == want) r.favorite = true, r.possible = want == Match::Possible, r.who = now;
+        r.trusted = r.favorite && !r.possible && r.who.trusted;
         rows.push_back(r);
     }
+    std::stable_partition(rows.begin(), rows.end(), [](const Row& r) { return r.trusted; });  // the friends first
     return rows;
 }
 
@@ -200,16 +317,22 @@ std::vector<Row> FavoriteRows(const std::vector<lobby::Listed>& games, bool know
             for (const lobby::Listed& game : games) {
                 Row r;
                 if (Same(f, game, r.who) != want) continue;
+                // a private game only by the server_id it was opened for
+                if (game.privateGame && (want != Match::Proven || game.ServerId() != f.serverId)) continue;
                 r.key = key + std::to_string(n++), r.favorite = true, r.possible = want == Match::Possible, r.game = game;
+                r.trusted = f.trusted && !r.possible;
                 if (words.In(r.who.Name(), game.mission)) found.push_back(r);
             }
         }
         if (n || !words.In(f.Name(), "")) continue;
         Row r;
-        r.key = key + "0", r.who = f, r.favorite = true;
+        r.key = key + "0", r.who = f, r.favorite = true, r.trusted = f.trusted;
         r.presence = known ? Presence::NotSeen : Presence::Unknown;
         absent.push_back(r);
     }
+    // the trusted friends first, online before the others
+    std::stable_partition(found.begin(), found.end(), [](const Row& r) { return r.trusted; });
+    std::stable_partition(absent.begin(), absent.end(), [](const Row& r) { return r.trusted; });
     found.insert(found.end(), absent.begin(), absent.end());
     return found;
 }
