@@ -95,8 +95,8 @@ src/
     │   ├── crash-handler/     crash.log y detector de bloqueos
     │   └── diagnostics/       registro detallado del arranque (verbose_log)
     ├── pages/                 connect-menu, la ventana F9
-    ├── widgets/               pestañas de F9: players-menu (F2), skins-menu (F4), vehicles-menu (F5 y la
-    │                          pregunta del garaje), anims-menu (U y rueda F10); overlay (avisos y
+    ├── widgets/               pestañas de F9: players-menu, skins-menu, vehicles-menu (con la
+    │                          pregunta del garaje), anims-menu (y la rueda F10); overlay (avisos y
     │                          preguntas en pantalla), party (lista de jugadores)
     ├── features/              una carpeta por función; la más grande es story/ (misiones, cinemáticas,
     │                          carreras, billar, desafíos, trabajos secundarios...)
