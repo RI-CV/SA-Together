@@ -15,6 +15,7 @@
 #include "common/lib/log/Log.h"
 #include "common/lib/save/SaveCheck.h"
 #include "common/lib/save/SaveTitle.h"
+#include "common/lib/secret/Secret.h"
 #include "common/lib/util/Util.h"
 #include "entities/mission/Mission.h"
 #include "entities/personal-car/PersonalCars.h"
@@ -399,7 +400,7 @@ void SaveConnectSettings() {
     ini.Set("connect", "mode", cfg.wantsHost ? "host" : "join");  // the menu opens on the same tab next time
     ini.Set("connect", "host", cfg.host);
     ini.SetInt("connect", "port", cfg.port);
-    ini.Set("connect", "password", cfg.password);
+    ini.Set("connect", "password", secret::Protect(cfg.password));
     ini.SetInt("connect", "friendly_fire", cfg.friendlyFire);
     ini.SetInt("connect", "partner_teleport", cfg.partnerTeleport);
     ini.SetInt("connect", "shared_life", cfg.sharedLife);
@@ -408,7 +409,10 @@ void SaveConnectSettings() {
     ini.SetInt("connect", "max_players", cfg.maxPlayers);
     ini.Set("connect", "last_host", cfg.lastHost);
     ini.Set("connect", "last_join", cfg.lastJoin);
-    ini.Set("connect", "last_password", cfg.lastPassword);
+    ini.Set("connect", "last_password", secret::Protect(cfg.lastPassword));
+    ini.SetInt("connect", "from_list", cfg.publicSession);
+    ini.SetInt("lobby", "direct_friends", cfg.directFriends);
+    ini.SetInt("skins", "public", cfg.skinPublicConsent);
     ini.SetInt("connect", "last_port", cfg.lastPort);
     ini.SetInt("lobby", "public", cfg.lobbyPublic);
     ini.SetInt("connect", "mod_check", cfg.modCheck);

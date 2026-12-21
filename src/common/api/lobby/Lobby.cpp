@@ -218,9 +218,71 @@ bool ParseHostId(const std::string& text, std::string& game, HostId& out) {
 
 bool Listed::Compatible() const { return protocol == (int)kProtocolVersion; }
 
-std::vector<Listed> Collect(const std::vector<std::string>& messages, const std::vector<std::string>& ids) {
+namespace {
+std::string AskerText(const std::string& gameId, const Ask& a) {
+    std::string t = "satogether-asker|" + gameId + "|" + a.reply + "|";
+    t.append((const char*)a.pub, crypto::kPubLen);
+    return t;
+}
+void PrivateKey(const uint8_t trust[identity::kTrustLen], const uint8_t nonce[16], uint8_t out[crypto::kKeyLen]) {
+    static const char kLabel[] = "satogether-private";
+    uint8_t msg[sizeof kLabel - 1 + 16], mac[64];
+    memcpy(msg, kLabel, sizeof kLabel - 1);
+    memcpy(msg + sizeof kLabel - 1, nonce, 16);
+    crypto::Hmac(trust, identity::kTrustLen, msg, sizeof msg, mac);
+    memcpy(out, mac, crypto::kKeyLen);
+}
+}  // namespace
+
+std::string SealPrivate(const uint8_t trust[identity::kTrustLen], const std::string& inner) {
+    uint8_t nonce[16], key[crypto::kKeyLen];
+    crypto::Random(nonce, sizeof nonce);
+    PrivateKey(trust, nonce, key);
+    crypto::Channel ch;
+    ch.Begin(key, key);
+    std::vector<uint8_t> sealed;
+    ch.Seal((const uint8_t*)inner.data(), inner.size(), sealed);
+    return "PRIV " + Hex(nonce, sizeof nonce) + " " + Hex(sealed.data(), sealed.size());
+}
+
+bool OpenPrivate(const uint8_t trust[identity::kTrustLen], const std::string& text, std::string& inner) {
+    std::vector<std::string> f = Split(text, ' ');
+    std::vector<uint8_t> nonce, sealed, plain;
+    if (f.size() != 3 || f[0] != "PRIV" || !Unhex(f[1], nonce, 16) || nonce.size() != 16 || !Unhex(f[2], sealed, 1500)) return false;
+    uint8_t key[crypto::kKeyLen];
+    PrivateKey(trust, nonce.data(), key);
+    crypto::Channel ch;
+    ch.Begin(key, key);
+    if (!ch.Open(sealed.data(), sealed.size(), plain) || plain.empty()) return false;
+    inner.assign(plain.begin(), plain.end());
+    return true;
+}
+
+std::vector<Listed> Collect(const std::vector<std::string>& messagesIn, const std::vector<std::string>& idsIn,
+                            const std::vector<std::string>& privates, const std::vector<Friend>& friends) {
     std::vector<End> ends;
     std::map<std::string, Listed> games;
+    std::vector<std::string> messages = messagesIn, ids = idsIn;
+    std::map<std::string, std::string> privateOf;  // a private game's id: the friend whose secret opened it
+    for (const std::string& text : privates)
+        for (const Friend& fr : friends) {
+            std::string inner;
+            if (!OpenPrivate(fr.trust, text, inner)) continue;
+            size_t br = inner.find('\n');
+            std::string first = inner.substr(0, br), second = br == std::string::npos ? "" : inner.substr(br + 1);
+            Game g;
+            End end;
+            std::string game;
+            HostId who;
+            if (!Parse(first, g, end)) {  // its end, or nothing
+                if (!end.id.empty()) messages.push_back(first);
+                break;
+            }
+            // the friend's own game: signed by its server_id. Someone else with the pass cannot speak for it
+            if (!ParseHostId(second, game, who) || game != g.id || who.id != fr.serverId) break;
+            messages.push_back(first), ids.push_back(second), privateOf[g.id] = fr.serverId;
+            break;
+        }
     for (const std::string& text : messages) {
         Game g;
         End end;
@@ -230,6 +292,7 @@ std::vector<Listed> Collect(const std::vector<std::string>& messages, const std:
             size_t slash = g.version.find('/');
             one.modVersion = g.version.substr(0, slash);
             one.protocol = slash == std::string::npos ? 0 : atoi(g.version.c_str() + slash + 1);
+            one.privateGame = privateOf.count(g.id) > 0;
             games[g.id] = one;  // the later message of the same game: its players now (the id holds its key)
         } else if (!end.id.empty()) {
             ends.push_back(end);
@@ -256,11 +319,14 @@ std::vector<Listed> Collect(const std::vector<std::string>& messages, const std:
     return list;
 }
 
-bool LoadList(std::vector<Listed>& out) {
+bool LoadList(std::vector<Listed>& out, const std::vector<Friend>& friends) {
     auto games = nat::SignalPollAsync(kTopic, std::to_string(kKeptSec) + "s");
     auto ids = nat::SignalPollAsync(kIdTopic, std::to_string(kIdKeptSec) + "s");
-    for (int i = 0; i < 80 && !(games->Finished() && ids->Finished()); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    out = Collect(games->ByTime(), ids->ByTime());
+    // the private topic only for a player with friends' passes: nobody else can open a word of it
+    auto privates = friends.empty() ? nullptr : nat::SignalPollAsync(kPrivateTopic, std::to_string(kPrivateKeptSec) + "s");
+    for (int i = 0; i < 80 && !(games->Finished() && ids->Finished() && (!privates || privates->Finished())); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    out = Collect(games->ByTime(), ids->ByTime(), privates ? privates->ByTime() : std::vector<std::string>{}, friends);
     return games->ok > 0;
 }
 
@@ -287,18 +353,43 @@ int ParseLink(const std::string& text, Game& game) {
 std::string AskTopic(const std::string& id) { return "satogether-ask-" + id; }
 std::string ReplyTopic(const std::string& reply) { return "satogether-reply-" + reply; }
 
-std::string FormatAsk(const Ask& a) {
-    return "ASK " + Hex(a.nickname.substr(0, 64)) + " " + a.reply + " " + Hex(a.pub, crypto::kPubLen) + (a.serverId.empty() ? "" : " ID");
+void SignAsk(Ask& a, const identity::Key& me, const std::string& gameId) {
+    a.signedByAsker = false;
+    if (!me.Valid() || a.serverId.empty()) return;  // a host without an id may be 2.0.2: it takes no longer request
+    std::string t = AskerText(gameId, a);
+    memcpy(a.askerPub, me.key.pub, crypto::kSignPubLen);
+    crypto::Sign(me.key, t.data(), t.size(), a.askerSig);
+    a.signedByAsker = true;
 }
 
-bool ParseAsk(const std::string& text, Ask& a) {
+std::string FormatAsk(const Ask& a) {
+    std::string text = "ASK " + Hex(a.nickname.substr(0, 64)) + " " + a.reply + " " + Hex(a.pub, crypto::kPubLen) + (a.serverId.empty() ? "" : " ID");
+    if (a.signedByAsker && !a.serverId.empty())
+        text += " W" + Hex(a.askerPub, crypto::kSignPubLen) + Hex(a.askerSig, crypto::kSignLen);
+    return text;
+}
+
+bool ParseAsk(const std::string& text, Ask& a, const std::string& gameId) {
     std::vector<std::string> f = Split(text, ' ');
-    const bool proof = f.size() == 5 && f[4] == "ID";
-    if ((f.size() != 4 && !proof) || f[0] != "ASK" || !IsId(f[2], 24)) return false;
+    const bool proof = f.size() >= 5 && f[4] == "ID";
+    const bool asker = f.size() == 6 && proof && f[5].size() == 1 + 2 * (crypto::kSignPubLen + crypto::kSignLen) && f[5][0] == 'W';
+    if ((f.size() != 4 && !proof) || (f.size() == 6 && !asker) || f.size() > 6 || f[0] != "ASK" || !IsId(f[2], 24)) return false;
     Ask out;
     out.wantsProof = proof;
     out.reply = f[2];
     if (!UnhexText(f[1], out.nickname, 64) || out.nickname.empty() || !UnhexKey(f[3], out.pub)) return false;
+    if (asker) {
+        std::vector<uint8_t> pub, sig;
+        if (!Unhex(f[5].substr(1, 2 * crypto::kSignPubLen), pub, crypto::kSignPubLen) || pub.size() != crypto::kSignPubLen ||
+            !Unhex(f[5].substr(1 + 2 * crypto::kSignPubLen), sig, crypto::kSignLen) || sig.size() != crypto::kSignLen)
+            return false;
+        memcpy(out.askerPub, pub.data(), pub.size());
+        memcpy(out.askerSig, sig.data(), sig.size());
+        out.signedByAsker = true;
+        std::string t = AskerText(gameId, out);
+        // a signature for another game or another request proves nothing: the request stays, without an id
+        if (!gameId.empty() && crypto::SignatureValid(out.askerPub, t.data(), t.size(), out.askerSig)) out.askerId = identity::ServerIdOf(out.askerPub);
+    }
     a = out;
     return true;
 }

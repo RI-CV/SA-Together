@@ -10,6 +10,7 @@
 
 #include "common/lib/ini/Ini.h"
 #include "common/lib/log/Log.h"
+#include "common/lib/release-sign/ReleaseSign.h"
 #include "common/lib/util/Util.h"
 #include "entities/game/Game.h"
 #include "entities/release/Releases.h"
@@ -24,6 +25,7 @@ namespace coop::launcher::update {
 
 namespace {
 
+constexpr DWORD kNotSigned = 0xE0000001;  // WriteEntry's error for a file the signed list does not name so
 constexpr uint64_t kGroupBytes = 32ull << 20;  // files next to each other in the archive come in one request up to this
 constexpr const wchar_t* kManifest = L"coop\\launcher-files.txt";  // the files the launcher put: obsolete ones go
 
@@ -115,7 +117,8 @@ bool PutInPlace(const std::wstring& from, const std::wstring& to) {
     return false;
 }
 
-bool WriteEntry(const zip::Entry& e, std::string_view packed, const std::wstring& target, DWORD& error) {
+// sha256: what the release's signed list names for it; the file goes in place only when its bytes give it
+bool WriteEntry(const zip::Entry& e, std::string_view packed, const std::wstring& target, const std::string& sha256, DWORD& error) {
     size_t slash = target.find_last_of(L'\\');
     if (slash != std::wstring::npos) EnsureDirectory(target.substr(0, slash));
     std::wstring tmp = target + L".satogether-new";
@@ -126,15 +129,23 @@ bool WriteEntry(const zip::Entry& e, std::string_view packed, const std::wstring
     }
     uint32_t crc = 0;
     uint64_t size = 0;
+    release_sign::Sha256 hash;
     auto sink = [&](const uint8_t* p, size_t n) {
         // no byte past the entry's own size: 65 KB of deflate wrote 64 MB before the size was compared (09.12)
         if (n > e.size - size) return false;
         crc = Crc32(p, n, crc);
+        hash.Add(p, n);
         size += n;
         return fwrite(p, 1, n, f) == n && !g_cancel;
     };
     bool ok = e.method == 8 ? zip::Inflate(packed, sink) : e.method == 0 ? sink((const uint8_t*)packed.data(), packed.size()) : false;
     ok = fclose(f) == 0 && ok;
+    if (ok && crc == e.crc && size == e.size && hash.Hex() != sha256) {
+        LOGW("Update: %s is not the file the signed list names: it is not installed", e.name.c_str());
+        DeleteFileW(tmp.c_str());
+        error = kNotSigned;
+        return false;
+    }
     if (!ok || crc != e.crc || size != e.size) {
         LOGW("Update: %s came broken (crc %08X/%08X, size %llu/%llu)", e.name.c_str(), crc, e.crc, (unsigned long long)size,
              (unsigned long long)e.size);
@@ -218,6 +229,27 @@ void Fail(const std::wstring& error, bool admin = false) {
     task::Post([] {});
 }
 
+std::wstring Unsigned() {
+    return TR(L"Обновление отменено: у файлов нет действительной подписи SA:Together. Скачайте его только со страницы Releases проекта.",
+              L"The update was cancelled: its files lack a valid SA:Together signature. Download it only from the project's Releases page.");
+}
+
+// The release's signed list (tools/sign_release.py), checked before a single file is written: without it nothing is installed
+bool SignedList(const release::Release& rel, release_sign::Manifest& out, std::wstring& error) {
+    std::string url = std::string(release::kAssets) + "v" + rel.version + "/SA-Together-v" + rel.version + ".sig";
+    http::Result r = http::Get(url, 0, 0, {}, 1 << 20);
+    if (!r.status) return error = TR(L"Нет связи с GitHub.", L"No connection to GitHub."), false;
+    if (r.status == 404) {
+        LOGW("Update: %s has no signed list (%s)", rel.version.c_str(), url.c_str());
+        return error = Unsigned(), false;
+    }
+    if (r.status != 200) return error = TR(L"GitHub не отдал архив. Попробуйте позже.", L"GitHub did not give the archive. Try again later."), false;
+    release_sign::Check c = release_sign::Verify(r.body, rel.version, out);
+    if (c == release_sign::Check::Ok) return true;
+    LOGW("Update: the signed list of %s does not check out (%d)", rel.version.c_str(), (int)c);
+    return error = Unsigned(), false;
+}
+
 void Work(std::wstring dir, release::Release rel, bool verify, bool newest) {
     if (!rel.zipUrl.empty() && !rel.zipSize) {  // the feed names no sizes: an older version's comes with its download
         http::Result whole = http::Get(rel.zipUrl, 0, 0, [](const char*, size_t) { return false; });
@@ -239,6 +271,18 @@ void Work(std::wstring dir, release::Release rel, bool verify, bool newest) {
     if (cd.size() != cdSize || !zip::Directory(cd, entries)) return Fail(TR(L"Архив релиза повреждён.", L"The release archive is broken."));
     std::sort(entries.begin(), entries.end(), [](const zip::Entry& a, const zip::Entry& b) { return a.offset < b.offset; });
     if (!BeforeDirectory(entries, cdOffset)) return Fail(TR(L"Архив релиза повреждён.", L"The release archive is broken."));
+    release_sign::Manifest signedList;
+    std::wstring signError;
+    if (!SignedList(rel, signedList, signError)) return Fail(signError);
+    for (const zip::Entry& e : entries) {  // a file the list does not name, or names with another size: someone else's archive
+        if (e.name.empty() || e.name.back() == '/' || Target(dir, e.name).empty()) continue;
+        auto it = signedList.files.find(e.name);
+        if (it == signedList.files.end() || it->second.size != e.size) {
+            LOGW("Update: %s of the archive is not in the signed list", e.name.c_str());
+            return Fail(Unsigned());
+        }
+    }
+    LOGI("Update: the signed list of %s checks out (%u files)", rel.version.c_str(), (unsigned)signedList.files.size());
 
     // what to fetch: whole spans of the archive, from a local header to the next one
     std::vector<size_t> need;
@@ -301,11 +345,16 @@ void Work(std::wstring dir, release::Release rel, bool verify, bool newest) {
                 };
                 std::string_view packed = at.substr(head, (size_t)e.packed);
                 bool read = e.method == 8 ? zip::Inflate(packed, sink) : e.method == 0 && sink((const uint8_t*)packed.data(), packed.size());
+                if (read && release_sign::Sha256Hex(text.data(), text.size()) != signedList.files[e.name].sha256) {
+                    LOGW("Update: %s is not the file the signed list names", e.name.c_str());
+                    return Fail(Unsigned());
+                }
                 if (!read || !MergeSettings(target, text, changed)) LOGW("Update: %s stays as it is", e.name.c_str());
                 if (changed) Change([&](Status& s) { s.files++; });
                 continue;
             }
-            if (!WriteEntry(e, at.substr(head, (size_t)e.packed), target, error)) {
+            if (!WriteEntry(e, at.substr(head, (size_t)e.packed), target, signedList.files[e.name].sha256, error)) {
+                if (error == kNotSigned) return Fail(Unsigned());
                 if (error == ERROR_ACCESS_DENIED)
                     return Fail(TR(L"Нет прав на запись в папку игры.", L"No rights to write into the game folder."), true);
                 if (error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION)

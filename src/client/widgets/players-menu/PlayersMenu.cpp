@@ -9,11 +9,13 @@
 #include <utility>
 #include <vector>
 
+#include "common/api/lobby/Favorites.h"
 #include "common/api/lobby/HostIdentity.h"
 #include "common/api/nat-traversal/NatTraversal.h"
 #include "common/lib/util/Util.h"
 #include "entities/player/Players.h"
 #include "entities/session/Flow.h"
+#include "features/lobby/Lobby.h"
 #include "features/money/Money.h"
 #include "features/session-stats/SessionStats.h"
 #include "features/skin-share/SkinShare.h"
@@ -391,14 +393,59 @@ void Host(sa::Page& p) {
 }
 }  // namespace
 
+uint64_t g_passCopiedMs = 0, g_regenArmedMs = 0, g_regenDoneMs = 0;
+std::string g_joinedHostId, g_joinedHost;
+
+void SetJoinedHost(const std::string& serverId, const std::string& host) { g_joinedHostId = serverId, g_joinedHost = host; }
+
 void HostIdRow(sa::Page& p) {
-    const std::string id = identity::Own().serverId;
+    const identity::Key key = identity::Own();
+    const std::string id = key.serverId;
     if (id.empty() || p.y + p.RowHeight() > p.bottom) return;
-    const bool copied = NowMs() - g_idCopiedMs < 1500;
+    const uint64_t now = NowMs();
+    const bool copied = now - g_idCopiedMs < 1500;
     // with our nickname after it: the launcher's favourites take both in one paste
     if (p.Key(TR("ID хоста", "Your host ID"), copied ? TR("Скопировано", "Copied") : id, false) && w::CopyText(id + " " + Cfg().nickname))
-        g_idCopiedMs = NowMs();
+        g_idCopiedMs = now;
     p.Hint(TR("Щелчок копирует ID. Кто его сохранит, узнает ваши игры.", "Click to copy it. Friends who save it recognize your games."));
+    if (p.y + p.RowHeight() > p.bottom) return;
+    if (p.Key(TR("Пропуск друга", "Friend's pass"), now - g_passCopiedMs < 1500 ? TR("Скопирован", "Copied") : TR("Скопировать", "Copy"), false) &&
+        w::CopyText(identity::PassOf(key, Cfg().nickname))) {
+        g_passCopiedMs = now;
+        identity::MarkPassShared();  // from now on a private game is announced to its holders
+    }
+    p.Hint(TR("Дайте его только друзьям: они увидят ваши закрытые игры и смогут доверять вам.",
+              "Give it to friends only: they see your private games and can trust you."));
+    if (p.y + p.RowHeight() > p.bottom) return;
+    const bool armed = now - g_regenArmedMs < 4000;
+    const char* value = now - g_regenDoneMs < 2000 ? TR("Готово", "Done") : armed ? TR("Нажмите ещё раз", "Click again") : TR("Сменить", "Regenerate");
+    if (p.Key(TR("Ключ доверия", "Trust key"), value, false)) {
+        if (!armed) g_regenArmedMs = now;
+        else if (identity::RegenerateTrust()) g_regenArmedMs = 0, g_regenDoneMs = now;
+    }
+    p.Hint(TR("Новый ключ: выданные пропуска перестают работать.", "A new key: every pass given before stops working."));
+}
+
+void FriendRows(sa::Page& p) {
+    const float h = p.RowHeight();
+    auto line = [&](const std::string& nick, const std::string& id) {
+        if (p.y + h > p.bottom) return;
+        const bool trusted = favorites::Trusted(id);
+        float right = p.x + p.w;
+        bool block = p.Act(right, TR("Заблокировать", "Block"));
+        bool trust = p.Act(right, trusted ? TR("Не доверять", "Remove trust") : TR("Доверять", "Trust"));
+        auto& g = Gfx();
+        FontId font = FONT_NORMAL;  // Fit may take the small letters
+        std::string text = sa::Fit(nick + (trusted ? TR(" · доверенный друг", " · trusted friend") : TR(" · ID подтверждён", " · ID verified")), right - p.x, font);
+        g.Text(font, p.x, p.y + (h - g.LineHeight(font)) * 0.5f, text, trusted ? sa::kLit : sa::kText, TEXT_SHADOW);
+        p.y += h;
+        if (trust) favorites::SetTrusted(id, nick, !trusted);
+        if (block) favorites::Block(id, nick);
+    };
+    if (Net().IsHost())
+        for (const auto& [nick, id] : lobbyhost::VerifiedPlayers()) line(nick, id);
+    else if (!g_joinedHostId.empty() && !favorites::Blocked(g_joinedHostId))
+        line(g_joinedHost.empty() ? g_joinedHostId : g_joinedHost, g_joinedHostId);
 }
 
 void ResetPlayersView() {
@@ -441,7 +488,7 @@ void RenderPlayersView(sa::Page& p) {
     if (std::string coming = skinshare::Status(); !coming.empty()) p.Gap(6), p.Note(coming, sa::kLit);
     if (g_stats && play) Stats(p, all);
     else if (host) Host(p);
-    if (!g_stats || !play) p.Gap(host ? 0.0f : 10.0f), HostIdRow(p);
+    if (!g_stats || !play) p.Gap(host ? 0.0f : 10.0f), FriendRows(p), HostIdRow(p);
 }
 
 }  // namespace coop::ui

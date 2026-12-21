@@ -71,7 +71,7 @@ void Refresh() {
     g_state = State::Loading;
     g_load = std::make_shared<Loading>();
     std::thread([load = g_load] {  // the server_ids' signatures and the favourites' file are no work for a frame
-        load->ok = lobby::LoadList(load->list);
+        load->ok = lobby::LoadList(load->list, favorites::Friends());
         favorites::Learn(load->list);
         load->done = true;
     }).detach();
@@ -106,6 +106,7 @@ void Ask(const Game& game, const std::string& nickname, const std::string& serve
     g_ask.reply = RandomHex(12);
     g_ask.serverId = serverId;
     memcpy(g_ask.pub, g_pair.pub, crypto::kPubLen);
+    lobby::SignAsk(g_ask, identity::Own(), game.id);  // our server_id: a trusted friend may be let in at once, a blocked one not
     g_asked = game;
     g_host = game.host;
     g_answer = Answer::Waiting;
@@ -147,6 +148,16 @@ std::string Code() {
 std::string Password() {
     std::lock_guard<std::mutex> lock(g_mutex);
     return g_password;
+}
+
+bool AskedPublic() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return !g_asked.host.empty() && !g_asked.privateGame;
+}
+
+std::string AskedServerId() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return g_answer == Answer::Yes ? g_ask.serverId : "";
 }
 
 std::string AskedHost() {

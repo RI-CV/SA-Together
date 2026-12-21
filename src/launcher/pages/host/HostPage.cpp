@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "common/api/lobby/HostIdentity.h"
+#include "common/lib/secret/Secret.h"
 #include "common/lib/util/Util.h"
 #include "entities/coop-config/CoopConfig.h"
 #include "entities/game/Game.h"
@@ -27,16 +28,19 @@ class Host : public ui::Page {
 public:
     Host() {
         Shown();
-        m_password = Utf8ToWide(coopcfg::Get("connect", "password"));
+        m_password = Utf8ToWide(secret::RevealOrEmpty(coopcfg::Get("connect", "password")));  // sealed for this user (2.0.3)
         m_written = m_password;
     }
     int FirstFocus() const override { return games::kOpenGames ? 8 : 7; }  // «Создать сервер»: the options stay from the last game
     void Shown() override { m_slots = saves::List(game::UserFiles(game::CurrentDir())); }
 
-    uint64_t FrameAt() const override { return Copied() ? m_copiedAt + kCopiedMs : 0; }
-    bool Modal() const override { return m_preflight.Box().Open(); }
+    uint64_t FrameAt() const override {
+        uint64_t at = std::max(Copied() ? m_copiedAt + kCopiedMs : 0, PassCopied() ? m_passAt + kCopiedMs : 0);
+        return std::max(at, m_doneAt && GetTickCount64() - m_doneAt < kCopiedMs ? m_doneAt + kCopiedMs : 0);
+    }
+    bool Modal() const override { return m_preflight.Box().Open() || m_ask.Open(); }
     void Frame(ui::Ui& ui) override {
-        widgets::Question& ask = m_preflight.Box();
+        widgets::Question& ask = m_ask.Open() ? m_ask : m_preflight.Box();
         ui.Mute(ask.Open(), ask.Under());
         Content(ui);
         ui.Mute(false);
@@ -46,6 +50,35 @@ public:
 private:
     static constexpr uint64_t kCopiedMs = 1500;
     bool Copied() const { return m_copiedAt && GetTickCount64() - m_copiedAt < kCopiedMs; }
+    bool PassCopied() const { return m_passAt && GetTickCount64() - m_passAt < kCopiedMs; }
+
+    // the friends' links at the bottom right, over the host ID: the pass, a new trust key, the direct entry. Each returns
+    // its focus index for the note beside the rows
+    void FriendLinks(ui::Ui& ui, int& passAt, int& regenAt, int& directAt) {
+        const float right = ui.W - 40;
+        const bool direct = coopcfg::GetBool("lobby", "direct_friends", false);
+        directAt = ui.Count();
+        if (ui.Link(std::wstring(TR(L"Прямой вход доверенных друзей: ", L"Direct entry for trusted friends: ")) + (direct ? TR(L"да", L"yes") : TR(L"нет", L"no")),
+                    right, ui.H - 185, Align::Right))
+            coopcfg::SetBool("lobby", "direct_friends", !direct);
+        regenAt = ui.Count();
+        const bool done = m_doneAt && GetTickCount64() - m_doneAt < kCopiedMs;
+        if (ui.Link(done ? TR(L"Новый ключ доверия готов", L"New trust key ready") : TR(L"Сменить ключ доверия", L"Regenerate the trust key"), right, ui.H - 155, Align::Right))
+            m_ask.Ask(TR(L"Ключ доверия", L"Trust key"),
+                      TR(L"Все выданные пропуска друзей перестанут работать: ваши закрытые игры больше не будут им видны, пока вы не дадите новый пропуск.",
+                         L"Every friend's pass you gave stops working: your private games are hidden from them until you give a new pass."),
+                      {TR(L"Сменить", L"Regenerate"), TR(L"Отмена", L"Cancel")}, [this](int answer) {
+                          if (answer == 0 && identity::RegenerateTrust()) m_doneAt = GetTickCount64();
+                      }, 1);
+        passAt = ui.Count();
+        if (ui.Link(PassCopied() ? TR(L"Пропуск скопирован", L"Pass copied") : TR(L"Скопировать пропуск друга", L"Copy a friend's pass"), right, ui.H - 125, Align::Right)) {
+            identity::Key key = identity::Own();
+            if (shell::CopyText(Utf8ToWide(identity::PassOf(key, coopcfg::Get("player", "name"))))) {
+                identity::MarkPassShared();  // from now on a private game is announced to its holders
+                m_passAt = GetTickCount64();
+            }
+        }
+    }
 
     void Content(ui::Ui& ui) {
         widgets::Screen(ui, TR(L"Создать игру", L"Host a game"), Pic::Back2, TR(L"Стрелки влево и вправо - изменить", L"Left and right arrows - change"));
@@ -78,7 +111,7 @@ private:
         if (int c = ui.Row(labels[1], values[1], x, top + h, w)) coopcfg::SetInt("connect", "max_players", (players - 2 + (c == -1 ? 2 : 1)) % 3 + 2);
         ui.RowField(labels[2], m_password, x, top + 2 * h, w, 32, TR(L"Нет", L"None"));
         if (m_password != m_written) {
-            coopcfg::Set("connect", "password", WideToUtf8(m_password));
+            coopcfg::Set("connect", "password", secret::Protect(WideToUtf8(m_password)));
             m_written = m_password;
         }
         float y = top + 3 * h;
@@ -100,6 +133,8 @@ private:
         }
         if (ui.Item(TR(L"Назад", L"Back"), 30, ui.H - 110)) ui.Back();
         const bool ownId = !m_id.empty();
+        int passAt = -1, regenAt = -1, directAt = -1;
+        if (ownId) FriendLinks(ui, passAt, regenAt, directAt);
         if (ownId) {  // with the nickname after it: the favourites' field takes both in one paste
             std::wstring line = Copied() ? TR(L"ID скопирован", L"ID copied") : TR(L"Скопировать ID хоста: ", L"Copy your host ID: ") + Utf8ToWide(m_id);
             if (ui.Link(line, ui.W - 40, ui.H - 95, Align::Right) &&
@@ -125,6 +160,18 @@ private:
             widgets::NoteBeside(ui, x, w, top + 8 * h, TR(L"ID хоста", L"Host ID"),
                                 TR(L"Дайте его друзьям. С ним в избранном они узнают ваши игры, даже если вы смените ник.",
                                    L"Give it to your friends. With it in their favorites they recognize your games, even under another nickname."));
+        if (focus >= 0 && focus == passAt)
+            widgets::NoteBeside(ui, x, w, top + 8 * h, TR(L"Пропуск друга", L"Friend's pass"),
+                                TR(L"Дайте его только друзьям. Вставив его в «Избранные», они увидят ваши закрытые игры и будут знать, что это вы.",
+                                   L"Give it to friends only. Pasted in their Favorites, it shows them your private games and proves it is you."));
+        if (focus >= 0 && focus == regenAt)
+            widgets::NoteBeside(ui, x, w, top + 8 * h, TR(L"Ключ доверия", L"Trust key"),
+                                TR(L"Отзывает все выданные пропуска.", L"Revokes every pass given before."));
+        if (focus >= 0 && focus == directAt)
+            widgets::NoteBeside(ui, x, w, top + 8 * h, TR(L"Прямой вход", L"Direct entry"),
+                                TR(L"Заявки доверенных друзей принимаются без вопроса. Их ID подтверждается подписью.",
+                                   L"Trusted friends' requests are accepted without a question. Their ID is proven by a signature."));
+        if (focus == passAt || focus == regenAt || focus == directAt) return;
         if (!games::kOpenGames && focus >= 3) ++focus;  // the row left out
         if (focus >= 0 && focus < 8 && notes[focus])
             widgets::NoteBeside(ui, x, w, top + 8 * h, labels[focus], notes[focus]);
@@ -147,7 +194,8 @@ private:
     widgets::Preflight m_preflight;
     std::wstring m_password, m_written, m_error;
     const std::string m_id = identity::Own().serverId;
-    uint64_t m_copiedAt = 0;
+    uint64_t m_copiedAt = 0, m_passAt = 0, m_doneAt = 0;
+    widgets::Question m_ask;  // a new trust key: asked first
 };
 
 }  // namespace

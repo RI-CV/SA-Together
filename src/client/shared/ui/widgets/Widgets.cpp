@@ -96,6 +96,18 @@ std::wstring ClipboardText() {
     return clip;
 }
 
+std::string PasteText() {
+    if (!OpenClipboard(nullptr)) return "";
+    std::string out;
+    if (HANDLE mem = GetClipboardData(CF_UNICODETEXT))
+        if (const wchar_t* text = (const wchar_t*)GlobalLock(mem)) {
+            out = WideToUtf8(std::wstring(text, wcsnlen(text, 4096)));
+            GlobalUnlock(mem);
+        }
+    CloseClipboard();
+    return out;
+}
+
 bool CopyText(const std::string& utf8) {
     std::wstring text = Widen(utf8);
     if (!OpenClipboard(nullptr)) return false;

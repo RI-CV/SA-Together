@@ -26,6 +26,7 @@ Answer Asked();
 std::string Code();      // the invite code of a host that said yes
 std::string Password();  // and its game's password
 std::string AskedHost(); // its nickname (UTF-8)
+bool AskedPublic();      // a game of the public list: the mod asks before it takes strangers' skins there
 void Forget();           // the request is over: the game started, or the page closed
 
 }  // namespace coop::launcher::games

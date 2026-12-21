@@ -23,6 +23,8 @@ Answer Asked();
 std::string Code();       // the invite code of a host that said yes
 std::string Password();   // and its game's password
 std::string AskedHost();  // its nickname (UTF-8)
+bool AskedPublic();       // a game of the public list (not a friend's private one, not a link): its strangers' skins wait for a yes
+std::string AskedServerId();  // the server_id its host proved; empty: none
 void Forget();            // the request is over: the join started, or the list was left
 // the list from these messages of kTopic as if the servers had sent them (the stand's pictures of the window)
 void Fill(const std::vector<std::string>& messages);

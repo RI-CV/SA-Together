@@ -75,10 +75,14 @@ src/
 │   ├── api/nat-traversal/     UPnP, STUN, códigos de invitación, canal de señalización, TCP y ZeroTier
 │   ├── api/lobby/             lista de partidas abiertas y solicitudes para entrar; hosts favoritos
 │   │                          (`Favorites`, `favorites.ini`, común al lanzador y a F9); identidad
-│   │                          permanente del host (`HostIdentity`, `host_identity.ini`, `server_id`)
+│   │                          permanente del host (`HostIdentity`, `host_identity.ini`, `server_id`);
+│   │                          pase de amigo, anuncios privados cifrados (`satogether-private-1`),
+│   │                          solicitudes firmadas, confianza y `bloqueados.ini` (2.0.3)
 │   ├── config/version/        nombre, versión, versión del protocolo, puerto, tamaño del exe
 │   └── lib/                   buffer (Writer/Reader), ini, log, util, crypto, shared-data
-│                              (carpeta y bloqueo de los archivos comunes al lanzador y al juego)
+│                              (carpeta y bloqueo de los archivos comunes al lanzador y al juego),
+│                              secret (DPAPI), release-sign (lista firmada de una release, SHA-256),
+│                              rw-check (revisión de .dff y .txd antes del lector de RenderWare)
 │
 ├── server/
 │   ├── app/entry/             main.cpp: argumentos, server.ini, carpeta de datos

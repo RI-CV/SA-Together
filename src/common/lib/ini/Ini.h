@@ -21,6 +21,8 @@ public:
 
     std::vector<std::string> Sections() const;  // each once, in the file's order
     void RemoveSection(const std::string& section);
+    std::vector<std::string> Keys(const std::string& section) const;  // as written, in the file's order
+    bool RemoveKey(const std::string& section, const std::string& key);
 
 private:
     struct Line {
