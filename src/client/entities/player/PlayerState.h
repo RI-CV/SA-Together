@@ -7,6 +7,12 @@
 
 namespace coop {
 
+// GInput's GTA IV set of controls (its ControlsSet=2, CPad::Mode 1 while the gamepad is in use) fires on R2 and aims on
+// L2, and drives with them: the button's place says another thing than in the game's own set, by which a copy of the
+// player is played in the others' games. The buttons of `pad`, held by `ped`, as they would be in the game's own set.
+game::CControllerState ClassicButtons(game::CPad* pad, game::CPed* ped);
+bool AimButton(const game::CPad* pad);  // the aim's button held: R1, or L2 in that set
+
 // Compressed pad state (CControllerState).
 struct PadState {
     int8_t lx = 0, ly = 0, rx = 0, ry = 0;  // sticks, -128..127 (game uses -128..128)
@@ -31,7 +37,8 @@ struct PadState {
         B_SELECT = 1 << 15,
     };
 
-    static PadState From(const game::CControllerState& s);
+    // the pad's buttons as the game's own set of controls has them (ClassicButtons)
+    static PadState From(game::CPad* pad, game::CPed* ped);
     void To(game::CControllerState& s) const;
     void Write(Writer& w) const;
     void Read(Reader& r);

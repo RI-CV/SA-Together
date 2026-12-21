@@ -60,7 +60,7 @@ void RenderParty() {
         g.Text(FONT_SMALL, cx + cw, cy, where, WithAlpha(known && rp->state.health == 0 ? 0xFFFF6A6A : 0xFFC8D0DA, alpha),
                TEXT_RIGHT | TEXT_OUTLINE);
         cy += lh + 3 * s;
-        float health = known ? std::min(rp->state.health / 100.0f, 1.0f) : 0.0f, armour = known ? std::min(rp->state.armour / 100.0f, 1.0f) : 0.0f;
+        float health = known ? rp->HealthShare(rp->state.health) : 0.0f, armour = known ? rp->ArmourShare(rp->state.armour) : 0.0f;
         g.Rect(cx, cy, cw, bar, WithAlpha(0xFF501414, alpha));  // the name tags' colours
         g.Rect(cx, cy, cw * health, bar, WithAlpha(0xFFDC3232, alpha));
         cy += bar + 2 * s;

@@ -54,6 +54,10 @@ struct RemotePlayer {
     uint64_t aboardOffMs = 0;   // last told off its place there
     uint64_t jetpackMs = 0;     // when it was last given the jetpack
     std::vector<uint8_t> stats; // owner's CStats block (G_PLAYER_STATS): used while the ped is processed
+    uint8_t maxHealth = 100, maxArmour = 100;  // its full bars (G_PLAYER_STATS): the paramedic's and the vigilante's rewards
+    // how full its bars are, 0 to 1 (2.0.0 does not say its full ones: 100)
+    float HealthShare(float health) const { return health <= 0.0f ? 0.0f : std::min(health / maxHealth, 1.0f); }
+    float ArmourShare(float armour) const { return armour <= 0.0f ? 0.0f : std::min(armour / maxArmour, 1.0f); }
     uint64_t heardMs = 0;       // its last voice frame was played (set by the voice feature)
     bool lookStale = false;     // a script here took its special character's slot: it went back to CJ, the look again
     uint64_t duckOffMs = 0;     // since when the copy's crouch differs from its owner's (a lost crouch press)

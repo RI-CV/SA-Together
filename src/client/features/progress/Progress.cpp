@@ -216,16 +216,16 @@ std::wstring OwnBoughtPath() {
 // by that layout, the tags being no sure count: another count of items is another shopping.dat, and its bytes mean nothing here.
 void BoughtFromSave(const std::wstring& path, std::vector<uint32_t>& keys) {
     std::vector<uint8_t> b;
-    uint32_t items = ShopItems();
+    uint32_t items = Ref<uint32_t>(kShopItems);  // all of a mod's too: the save has a byte for each
     if (!ReadFileBytes(path, b)) return;
     for (size_t i = 0; i + 13 <= b.size(); ++i) {
         if (memcmp(&b[i], "BLOCK", 5)) continue;
         uint32_t mods = *(const uint32_t*)&b[i + 5];
         size_t at = i + 9 + (size_t)mods * 8;
-        if (mods > 20 || at + 4 + items + 5 > b.size() || *(const uint32_t*)&b[at] != items ||
+        if (mods > 20 || items > b.size() || at + 4 + items + 5 > b.size() || *(const uint32_t*)&b[at] != items ||
             memcmp(&b[at + 4 + items], "BLOCK", 5))
             continue;
-        for (uint32_t k = 0; k < items; ++k)
+        for (uint32_t k = 0; k < ShopItems(); ++k)
             if (b[at + 4 + k]) keys.push_back(ShopKey(k));
         return;
     }
@@ -879,7 +879,12 @@ void HandleLook(uint8_t from, Reader& r) {
 void HandleStats(uint8_t from, Reader& r) {
     std::vector<uint8_t> stats = r.Bytes(kStatsSize);
     if (!r.Ok() || stats.size() != kStatsSize || from == Net().MyId()) return;
-    if (RemotePlayer* rp = Players::Instance().Get(from)) rp->stats = std::move(stats);
+    RemotePlayer* rp = Players::Instance().Get(from);
+    if (!rp) return;
+    rp->stats = std::move(stats);
+    if (r.Remaining() < 2) return;  // 2.0.0 does not say its full bars
+    rp->maxHealth = std::max<uint8_t>(r.U8(), 1);
+    rp->maxArmour = std::max<uint8_t>(r.U8(), 1);
 }
 
 // The profile's stats go over the world's at once: the game takes the jump for a rise and shows its "Respect -
@@ -1142,9 +1147,13 @@ public:
             m_lastLookMs = now;
             StatTick(Net().IsHost() ? flow::InSharedWorld() && !Net().Peers().empty() : hostWorld && m_applied);
             std::vector<uint8_t> stats((uint8_t*)kStatsBlock, (uint8_t*)kStatsBlock + kStatsSize);
+            stats.push_back(PlayerInfos()[0].maxHealth);  // the full bars of our name tag (2.0.0 reads the stats and no more)
+            stats.push_back(PlayerInfos()[0].maxArmour);
             if ((stats != m_sentStats && now - m_statsSentMs > 3000) || now - m_statsSentMs > 10000) {
                 Writer w(proto::G_PLAYER_STATS);
-                w.Bytes(stats.data(), stats.size());
+                w.Bytes(stats.data(), stats.size() - 2);
+                w.U8(stats[stats.size() - 2]);
+                w.U8(stats[stats.size() - 1]);
                 Net().Send(proto::CH_RELIABLE, w);
                 m_sentStats = std::move(stats);
                 m_statsSentMs = now;

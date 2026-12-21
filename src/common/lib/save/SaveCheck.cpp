@@ -20,7 +20,7 @@ const char* const kBlocks[28] = {"simple variables", "scripts", "pools", "garage
 // arrays of the game that have no variable size
 constexpr int32_t kGarages = 50, kDeathPoints = 16, kNodeSwitches = 64, kRestarts = 10, kRadarTraces = 175;
 constexpr int32_t kNavZones = 380, kZoneInfos = 380, kMapZones = 39, kGangs = 10, kPlates = 15, kSetPieces = 210;
-constexpr int32_t kPriceModifiers = 20, kBuyableItems = 560, kEnexStack = 4, kPickups = 620;
+constexpr int32_t kPriceModifiers = 20, kEnexStack = 4, kPickups = 620;
 
 class Walk {
 public:
@@ -321,7 +321,7 @@ private:
 
     void Shopping() {
         Count<uint32_t>(kPriceModifiers, "price modifiers", 8);
-        Count<uint32_t>(kBuyableItems, "bought items", 1);
+        Count<uint32_t>(m_room.shopItems, "bought items", 1);
     }
 
     void GangWars() {
@@ -354,6 +354,27 @@ private:
 std::string Check(const std::vector<uint8_t>& save, const Room& room, std::vector<size_t>* blocks) {
     if (blocks) blocks->clear();
     return Walk(save, room, blocks).Run();
+}
+
+int ClearUnusedPickups(std::vector<uint8_t>& save, const Room& room) {
+    std::vector<size_t> blocks;
+    Check(save, room, &blocks);  // stops at the first of them, with their block's place known
+    if (blocks.size() <= 6 || blocks[6] + (size_t)kPickups * 0x20 + 4 > save.size()) return 0;
+    int cleared = 0;
+    for (int i = 0; i < kPickups; ++i) {
+        uint8_t* p = &save[blocks[6] + (size_t)i * 0x20];
+        uint32_t object;
+        memcpy(&object, p + 4, 4);
+        if (p[0x1C] != 0 || !object) continue;
+        memset(p + 4, 0, 4);
+        ++cleared;
+    }
+    if (cleared) {  // the last four bytes: the sum of all the others
+        uint32_t sum = 0;
+        for (size_t i = 0; i + 4 < save.size(); ++i) sum += save[i];
+        memcpy(&save[save.size() - 4], &sum, 4);
+    }
+    return cleared;
 }
 
 }  // namespace coop::save

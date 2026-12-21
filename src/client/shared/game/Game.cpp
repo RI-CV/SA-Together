@@ -202,6 +202,15 @@ uint32_t ScriptVariables() {  // cached once read: one main.scm a run
     return vars;
 }
 
+uint32_t ShopItems() {
+    static uint32_t most = 0;
+    uint32_t now = Ref<uint32_t>(ImmAfter(0x5D3E7C, {0x68}, 0xA9A310));     // CShopping::Load: push &ms_numBuyableItems
+    bool own = ImmAfter(0x5D3E8C, {0x68}, 0xA972A0) == 0xA972A0;            // and push ms_bHasBought
+    // past the bought items come the prices' figures (0xA974D0, 560 of 4 bytes) and the keys: a file goes no further
+    if (now <= (own ? 0xA97D90u - 0xA972A0u : 0x10000u)) most = std::max(most, now);
+    return most;
+}
+
 coop::save::Room SaveRoom() {
     coop::save::Room r;
     r.scriptSpaceAt = ImmAfter(0x5D5020, {0x8D, 0x8F}, addr::ScriptSpace);  // lea ecx, [edi + ScriptSpace] (CTheScripts::Load)
@@ -223,6 +232,7 @@ coop::save::Room SaveRoom() {
     r.iplSlots = ImmAfter(0x5D5514, {0x81, 0xFF}, 0x3400) / 0x34 - 1;            // CIplStore::Load: cmp edi, slots * 0x34
     r.carGenerators = ImmAfter(0x5D3A04, {0x66, 0x3D}, 500) & 0xFFFF;            // CTheCarGenerators::Load: cmp ax, count
     r.tags = (uint32_t)Ref<int32_t>(0xA9AD70);                                   // CTagManager::ms_numTags
+    r.shopItems = std::max(r.shopItems, ShopItems());
     r.model = SaveModel;
     r.weapon = SaveWeapon;
     return r;
