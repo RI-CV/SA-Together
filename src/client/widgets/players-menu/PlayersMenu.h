@@ -3,7 +3,7 @@
 
 namespace coop::ui {
 
-// The F9 window's first tab in a session (F2 opens it there): the players with their role, money and ping, what can be done
+// The F9 window's first tab in a session: the players with their role, money and ping, what can be done
 // for each (a weapon, money, /tp and /tphere, how loud we hear that voice), the session's figures, and for the host the
 // code for a friend.
 void RenderPlayersView(sa::Page& p);

@@ -513,7 +513,7 @@ private:
         if (Cfg().voiceAlwaysOn || m_testTone) return true;
         // only while our window is active and nobody types in the chat
         int key = Cfg().voiceKey;  // a side button of the mouse too, which the game may hold from Windows (Input)
-        bool down = game::IsForeground() && !ui::TheChat().IsOpen() &&
+        bool down = key && game::IsForeground() && !ui::TheChat().IsOpen() &&
                     ((GetAsyncKeyState(key) & 0x8000) || ui::In().SideButtonHeld(key));
         bool pressed = down && !m_keyWasDown;
         m_keyWasDown = down;

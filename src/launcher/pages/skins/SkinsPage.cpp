@@ -48,8 +48,8 @@ private:
         const float w = std::min(760.0f, stage.x - 40), row = ui.ItemHeight();
         if (!count)
             g.Wrapped(style::kBody, 90, 142, w - 120,
-                      TR(L"Своих скинов пока нет. Добавьте файлы .dff и .txd с одинаковым именем. В игре они появятся в окне F4.",
-                         L"No skins of yours yet. Add a .dff and a .txd of the same name. In the game they are in the F4 window."),
+                      TR(L"Своих скинов пока нет. Добавьте файлы .dff и .txd с одинаковым именем. В игре они появятся в F9, «Скины».",
+                         L"No skins of yours yet. Add a .dff and a .txd of the same name. In the game they are in F9, Skins."),
                       colour::kDim);
         if (int at = ui.Focus(); at < count) m_shown = at;
         if (m_shown < count) m_model.Show(skins::PathOf(m_items[m_shown], L".dff"), skins::PathOf(m_items[m_shown], L".txd"));

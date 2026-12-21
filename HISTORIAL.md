@@ -32,11 +32,12 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 
 ## Sin publicar
 
-Solo cambia el cliente (`coop.asi`). El protocolo sigue en 68, así que se conecta con la 2.0.0 y la 2.0.1.
+Cambian el cliente, el lanzador y los textos de `/help` del servidor. El protocolo sigue en 68, así que se conecta con la 2.0.0 y la 2.0.1.
 
 ### Novedades y cambios
 - F9 reúne las ventanas del mod. Con conexión se abre en **Jugadores**; sin conexión, en Unirse o Crear partida, como antes. Dentro del juego tiene también las pestañas Skins, Animaciones y Vehículos.
-- F2, F4, U y F5 siguen funcionando: abren F9 en su pestaña y, pulsadas otra vez, lo cierran. Se cambian en F9, Teclas.
+- Solo F9 abre el menú: F2, F4, U y F5 quedan sin definir, también en las instalaciones que ya las tenían (una sola vez; si habías elegido otra tecla, se respeta). Quien quiera atajos a las pestañas puede asignarlos en F9, Teclas; pulsados otra vez, cierran F9.
+- F9, Teclas: Supr deja cualquier acción sin tecla, y «Quitar estos atajos y dejar solo F9» borra los cuatro de las pestañas de una vez. El lanzador también admite Supr.
 - Jugadores incluye lo que mostraba «Partida»: el código para tu amigo, la invitación por Steam, la dirección local y la regla de los vehículos. Al ver las estadísticas, ocupan ese lugar.
 - Los botones de `/tp` y `/tphere` aparecen también con un solo compañero. Al pasar el ratón por un botón de la lista, abajo se lee qué hace.
 - Los avisos de otros jugadores (teletransporte, gestos, desafíos, solicitudes para entrar) se ven encima de F9 y se responden con Y y N, con la cruceta del mando o con el ratón. Si estás escribiendo en un cuadro de texto, Y y N son letras.

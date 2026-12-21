@@ -239,8 +239,8 @@ void TellPack() {
     Pack p = g_indexed && !g_toldPack ? PackOffer() : Pack{};
     if (!p.skins) return;
     g_toldPack = true;
-    ui::TheChat().AddSystem(Format(TR("У хоста есть скины, которых нет у вас: %d (%.1f МБ). Скачать их: окно скинов (F4), вкладка «Игроки».",
-                                      "The host has skins you lack: %d (%.1f MB). To download them: the skins window (F4), Players tab."),
+    ui::TheChat().AddSystem(Format(TR("У хоста есть скины, которых нет у вас: %d (%.1f МБ). Скачать их: F9, «Скины», вкладка «Игроки».",
+                                      "The host has skins you lack: %d (%.1f MB). To download them: F9, Skins, Players tab."),
                                    p.skins, (double)p.bytes / 1048576.0));
 }
 
@@ -390,8 +390,8 @@ void Finish() {
             g_cameBytes += Bytes(files);
             if (keep && !g_pack.empty()) ++g_packCame, g_packBytes += Bytes(files);
             if (!keep && !std::exchange(g_toldTemporary, true))
-                ui::TheChat().AddSystem(Format(TR("Скин %s загружен на эту игру. Сохранить его: окно скинов (F4), вкладка «Игроки».",
-                                                  "The skin of %s is here for this session. To keep it: the skins window (F4), Players tab."),
+                ui::TheChat().AddSystem(Format(TR("Скин %s загружен на эту игру. Сохранить его: F9, «Скины», вкладка «Игроки».",
+                                                  "The skin of %s is here for this session. To keep it: F9, Skins, Players tab."),
                                                Net().PeerName(g_dl.from).c_str()));
             g_dl = {};
         });

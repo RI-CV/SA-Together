@@ -138,14 +138,15 @@ void JoinTyped() {
 
 // the keys of the keys page, in its order
 int* const* BoundKeys() {
-    static int* const keys[] = {&Cfg().chatKey, &Cfg().voiceKey, &Cfg().playerListKey, &Cfg().passengerKey,
-                                &Cfg().skinsKey, &Cfg().animsKey, &Cfg().wheelKey, &Cfg().vehiclesKey};
+    static int* const keys[] = {&Cfg().chatKey, &Cfg().voiceKey, &Cfg().passengerKey, &Cfg().wheelKey,
+                                &Cfg().playerListKey, &Cfg().skinsKey, &Cfg().animsKey, &Cfg().vehiclesKey};
     return keys;
 }
-constexpr int kBoundKeys = 8, kWindowKeys = 4;  // from the second on: the windows' own
+constexpr int kBoundKeys = 8, kTabKeys = 4;  // from the second on: those that open this window on a tab
 
 // a letter or a digit as on the key cap whatever the layout ("Е" for T in a Russian one), the rest by Windows' names
 std::string KeyName(int vk) {
+    if (!vk) return TR("не назначена", "not set");
     if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) return std::string(1, (char)vk);
     if (vk == VK_XBUTTON1) return TR("Мышь: назад", "Mouse: back");  // the mouse's side buttons (Input::FeedSideButtons)
     if (vk == VK_XBUTTON2) return TR("Мышь: вперёд", "Mouse: forward");
@@ -198,9 +199,10 @@ void TakeKey(int vk) {
     if (vk == VK_ESCAPE) return void(g_capture = -1);
     // F9 opens this window, Alt and Windows' keys belong to Windows
     if (vk == VK_F9 || vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU || vk == VK_LWIN || vk == VK_RWIN) return;
+    if (vk == VK_DELETE) vk = 0;  // no key for it
     int* const* keys = BoundKeys();
     for (int i = 0; i < kBoundKeys; ++i)
-        if (i != g_capture && *keys[i] == vk) *keys[i] = *keys[g_capture];  // the action that had it takes the old one
+        if (vk && i != g_capture && *keys[i] == vk) *keys[i] = *keys[g_capture];  // the action that had it takes the old one
     *keys[g_capture] = vk;
     g_capture = -1;
     flow::SaveConnectSettings();
@@ -316,17 +318,25 @@ void OpenTab(int tab) {
 }
 
 void PageKeys(sa::Page& p) {
-    const char* names[kBoundKeys] = {TR("Чат", "Chat"), TR("Микрофон", "Microphone"), TR("Список игроков", "Player list"),
-                                     TR("Сесть пассажиром", "Enter as a passenger"), TR("Скины", "Skins"),
-                                     TR("Анимации", "Animations"), TR("Колесо эмоций", "Emote wheel"),
-                                     TR("Личный транспорт", "Personal vehicles")};
+    const char* names[kBoundKeys] = {TR("Чат", "Chat"), TR("Микрофон", "Microphone"), TR("Сесть пассажиром", "Enter as a passenger"),
+                                     TR("Колесо эмоций", "Emote wheel"), TR("Игроки", "Players"), TR("Скины", "Skins"),
+                                     TR("Анимации", "Animations"), TR("Транспорт", "Vehicles")};
+    bool any = false;
     for (int i = 0; i < kBoundKeys; ++i) {
         if (i == 0) p.Section(TR("Во время игры", "While playing"));
-        if (i == kWindowKeys) p.Section(TR("Окна мода", "The mod's windows"));
+        if (i == kTabKeys) p.Section(TR("Быстрый доступ к вкладкам F9", "Shortcuts to the tabs of F9"));
         bool waiting = g_capture == i;
         if (p.Key(names[i], waiting ? TR("нажмите клавишу", "press a key") : KeyName(*BoundKeys()[i]), waiting)) g_capture = waiting ? -1 : i;
-        p.Hint(TR("Щёлкните по действию и нажмите новую клавишу. Esc оставит прежнюю.",
-                  "Click an action and press its new key. Esc keeps the old one."));
+        p.Hint(TR("Щёлкните и нажмите новую клавишу. Delete уберёт её, Esc оставит прежнюю.",
+                  "Click and press the new key. Delete leaves it without one, Esc keeps the old one."));
+        any |= i >= kTabKeys && *BoundKeys()[i];
+    }
+    if (!any) return;
+    p.Gap(10);
+    if (p.Action(TR("Убрать эти клавиши, оставить только F9", "Clear these shortcuts, leave only F9"))) {
+        for (int i = kTabKeys; i < kBoundKeys; ++i) *BoundKeys()[i] = 0;
+        g_capture = -1;
+        flow::SaveConnectSettings();
     }
 }
 
