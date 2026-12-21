@@ -1,4 +1,4 @@
-# SA:Together v2.0.0
+# SA:Together v2.0.1
 
 <p align="center">
   <a href="https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/latest/download/sa_together.exe"><b>⬇ Descargar SA:Together (sa_together.exe)</b></a>
@@ -588,9 +588,6 @@ sección `[debug]` quita todo lo que dibuja el mod: el chat, los nombres sobre l
   mod agrega con un ID nuevo solo lo ve el jugador que tiene ese mod.
 - CLEO, SilentPatch, el limit adjuster de fastman92 y el mod de primera persona (First Person Mod 3.0 de BoPoH) con
   skins propias funcionan. Cuando SA-MP inicia el juego, el mod se desactiva y no estorba.
-- Las partidas con más de 560 artículos de tienda (pasa con algunos mods) no se cargan en cooperativo.
-- Con GInput y `ControlsSet=2`, los demás jugadores no ven ni oyen tus disparos a pie.
-- La barra de vida de un compañero se ve llena a partir de 100, aunque su vida máxima sea mayor.
 
 ## Errores e ideas
 

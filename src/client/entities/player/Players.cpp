@@ -161,6 +161,7 @@ void ApplyRemote(RemotePlayer& rp) {
     CPad* p1 = GetPad(1);
     p0->NewState = p1->NewState = rp.padNew;
     p0->OldState = p1->OldState = rp.padOld;
+    p0->Mode = p1->Mode = 0;  // its buttons came as the game's own set has them (ClassicButtons), whatever our gamepad's is
     // its owner's activity holds it (a fall, a parachute, a script's animation): there its pad moves nothing either. Nor in
     // a script person's place: the owner's buttons play the second player's pool there, not this ped
     if (rp.animHeld || rp.avatar >= 0) p0->NewState = p1->NewState = p0->OldState = p1->OldState = CControllerState{};
@@ -275,7 +276,9 @@ void DriveBy(CPlayerPed* ped) {
 // it: the task clears it at its start (0x621AEF), and only its abort sets it again (0x62D336), not the let go below. Left
 // at 0 it kept the SMG out of the player's hands at the next car entry (CPed::RemoveWeaponWhenEnteringVehicle, #42).
 std::map<CPed*, uint8_t> g_ourDriveBy;
-bool AimFromSeat(const CPad* pad) { return pad->NewState.RightShoulder1 || pad->NewState.m_bVehicleMouseLook; }
+bool AimFromSeat(const CPad* pad) {
+    return AimButton(pad) || pad->NewState.m_bVehicleMouseLook;
+}
 
 // our player leans out of a passenger's window (the right mouse button or R1 held)
 // The mod shop's camera is its driver's (CARMOD1-3 run in the driver's game only, HookScriptProcess): a passenger of the
@@ -1052,7 +1055,7 @@ void FillCommon(OnFootState& st, CPlayerPed* me) {
     st.ammo = (uint16_t)std::clamp(w.ammoTotal, 0, 65535);
     st.area = PlayerArea(me);
     CPad* pad = GetPad(0);
-    if (pad->DisablePlayerControls == 0 && !game::MenuActive()) st.pad = PadState::From(pad->NewState);
+    if (pad->DisablePlayerControls == 0 && !game::MenuActive()) st.pad = PadState::From(pad, me);
     // a passenger aims out of the window with the mouse's look button, which the pad state has not: R1 (PassengerDriveBy)
     if (me->InVehicle() && me->Vehicle() && me->Vehicle()->Driver() != me && pad->NewState.m_bVehicleMouseLook)
         st.pad.buttons |= PadState::B_RS1;
@@ -2498,7 +2501,7 @@ bool Players::TryEnterAsPassenger() {
     if (!core::IsPlayerReady()) return true;
     CPlayerPed* me = FindPlayerPed(0);
     // aiming at someone, G is the gang's key (recruiting a Grove member): CJ went for the parked car beside him instead
-    if (me->InVehicle() || EnteringCar(me) || GetPad(0)->NewState.RightShoulder1 || me->TargetedObject()) return true;
+    if (me->InVehicle() || EnteringCar(me) || AimButton(GetPad(0)) || me->TargetedObject()) return true;
     if (onStandingOn && onStandingOn()) return true;
     CPoolHeader* pool = VehiclePool();
     if (!pool) return true;
@@ -2879,7 +2882,7 @@ void Players::SendLocalState() {
     st.moveState = (uint8_t)me->MoveState();
     st.wanted = WantedLevel(me);
     CPad* pad = GetPad(0);
-    if (pad->DisablePlayerControls == 0 && !game::MenuActive()) st.pad = PadState::From(pad->NewState);
+    if (pad->DisablePlayerControls == 0 && !game::MenuActive()) st.pad = PadState::From(pad, me);
     CameraState& c = st.cam;
     c.mode = cam::Mode();
     c.weaponMode = cam::WeaponMode();
@@ -3134,12 +3137,12 @@ void Players::DrawNameTag(RemotePlayer& rp) {
     g.Text(ui::FONT_SMALL, sx, sy - lh - 8 * s, name, ui::WithAlpha(nameColor, alpha), ui::TEXT_CENTER | ui::TEXT_OUTLINE);
     float bw = 64 * s, bh = 6 * s;
     float bx = sx - bw / 2, by = sy - 6 * s;
-    float hp = std::clamp(rp.ped->Health() / 100.0f, 0.0f, 1.0f);
+    float hp = std::clamp(rp.HealthShare(rp.ped->Health()), 0.0f, 1.0f);
     g.Rect(bx - 1, by - 1, bw + 2, bh + 2, ui::WithAlpha(0xFF000000, alpha));
     g.Rect(bx, by, bw, bh, ui::WithAlpha(0xFF501414, alpha));
     g.Rect(bx, by, bw * hp, bh, ui::WithAlpha(0xFFDC3232, alpha));
     if (rp.ped->Armour() > 0) {
-        float ar = std::clamp(rp.ped->Armour() / 100.0f, 0.0f, 1.0f);
+        float ar = std::clamp(rp.ArmourShare(rp.ped->Armour()), 0.0f, 1.0f);
         by -= bh + 3 * s;
         g.Rect(bx - 1, by - 1, bw + 2, bh + 2, ui::WithAlpha(0xFF000000, alpha));
         g.Rect(bx, by, bw, bh, ui::WithAlpha(0xFF3C3C3C, alpha));

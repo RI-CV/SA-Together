@@ -10,7 +10,9 @@
 // The view: TheCamera's LOD distance multiplier (what the menu's "Draw distance" makes each frame), raised after
 // CGame::Process, before the frame is drawn. Up to Project2DFX's own limit without Open Limit Adjuster (x1.5 the
 // objects' distance): further, the renderer's lists of visible entities (1000 each, unchecked: 0x5534F2, 0x553526) and
-// its LOD list on the stack would be written past their end. The setting's 1 to 4 spans that room. The weather's far
+// the one of the LODs to draw (0xC8E0E0, 1021) would be written past their end. The first two are moved to our own of
+// 4000 (MoveLists): the LODs' lies right before the entities' and ran over it, near objects flickering under another
+// mod's bigger LOD scale. The third stays, and the brake goes by it. The setting's 1 to 4 spans that room. The weather's far
 // clip and fog stay the game's: Project2DFX's +500 m of view made the far LODs flicker from the air, already at +80 m
 // (the depth buffer's precision; a nearer plane moved out to keep it cut what was by the camera and crashed, 13.12).
 //
@@ -25,6 +27,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -75,11 +78,15 @@ constexpr uintptr_t kStreamingBudget = 0x8A5A80;  // CStreaming::ms_memoryAvaila
 constexpr uintptr_t kVisibleEntities = 0xB76844;  // CRenderer::ms_nNoOfVisibleEntities (list of 1000)
 constexpr uintptr_t kVisibleLods = 0xB76840;      // CRenderer::ms_nNoOfVisibleLods (list of 1000)
 constexpr uintptr_t kInvisibleEntities = 0xB7683C;  // CRenderer::ms_nNoOfInVisibleEntities
+constexpr uintptr_t kLodsToDraw = 0xC8E0E0, kLodsToDrawEnd = 0xB745D0;  // the list of 8 bytes each, the pointer past its last
+constexpr uintptr_t kLodDistScale = 0x8CD800;       // CRenderer::ms_lodDistScale: the menu's draw distance, up to 1.8
 // The lists of 1000 are not checked by the game, and a view over Los Santos to the south-west filled 974 of them at x4
 // (12.12): past 900 in the last frame, the extra view shrinks quickly; under 800 in both, it comes back over seconds
 // (between them it stays: no back and forth). Never under the game's own view, never over F9's value.
 constexpr int kBrakeOver = 900, kBrakeUnder = 800;
 constexpr float kBrakeDown = 0.05f, kBrakeUp = 0.005f;
+constexpr int kListSize = 4000, kEntitiesOver = 3600, kEntitiesUnder = 3200;  // the moved list of entities
+constexpr float kMenuMostScale = 1.8f;
 // The longer view asks for more models at once than the game's 50 MB hold: it let go of ones still seen and asked for
 // them again, the map flickering between them and their LODs (seen at x3.5 over Los Santos, 12.12). 256 MB, what
 // SilentPatch and Open Limit Adjuster give the 1.0 exe; never lowered (another mod's bigger value stays).
@@ -93,6 +100,12 @@ uint64_t g_nextScan = 0, g_nextStats = 0;
 uint32_t g_peakUsed = 0;
 int g_peakVisible = 0, g_peakLods = 0, g_peakInvisible = 0;
 float g_brake = 1.0f, g_lowestBrake = 1.0f;  // the share of F9's extra view in use
+// with none of our extra left and a list still full (another mod's LOD scale), the whole scale comes down by this,
+// never under what the menu's own longest view gives
+float g_cut = 1.0f, g_lowestCut = 1.0f;
+bool g_moved = false;
+void* g_entities[kListSize];
+void* g_lods[kListSize];
 
 using VoidFn = void(__cdecl*)();
 VoidFn g_origCoronasRender = nullptr;
@@ -110,6 +123,23 @@ const char* ExternalPlugin() {
     for (const char* name : {"SALodLights.asi", "SA.Project2DFX.asi", "Project2DFX.asi", "2dfx.asi"})
         if (GetModuleHandleA(name)) return name;
     return nullptr;
+}
+
+// The instructions with the two lists' addresses (an imm32 at +3 of each). All as the game has them, or none is touched:
+// a limit adjuster moved them already, to a size of its own.
+void MoveLists() {
+    constexpr uintptr_t kEntities = 0xB75898, kLods = 0xB748F8;  // CRenderer::ms_aVisibleEntityPtrs, ms_aVisibleLodPtrs
+    constexpr uintptr_t kEntitiesAt[] = {0x553526, 0x553941, 0x553A50, 0x553B00}, kLodsAt[] = {0x5534F2, 0x553920, 0x553CB0};
+    bool own = true;
+    for (uintptr_t at : kEntitiesAt) own = own && mem::Get<uint32_t>(at + 3) == kEntities;
+    for (uintptr_t at : kLodsAt) own = own && mem::Get<uint32_t>(at + 3) == kLods;
+    if (!own) return LOGW("Project2DFX: another mod moved the lists of visible entities: left to it");
+    memcpy(g_entities, (void*)kEntities, 1000 * sizeof(void*));  // the last frame's, till the next are listed
+    memcpy(g_lods, (void*)kLods, 1000 * sizeof(void*));
+    for (uintptr_t at : kEntitiesAt) mem::Put(at + 3, (uint32_t)(uintptr_t)g_entities);
+    for (uintptr_t at : kLodsAt) mem::Put(at + 3, (uint32_t)(uintptr_t)g_lods);
+    g_moved = true;
+    LOGI("Project2DFX: the lists of visible entities and LODs moved, 1000 -> %d each", kListSize);
 }
 
 void LoadDefinitions() {
@@ -283,6 +313,8 @@ public:
             }
         }
         if (!Active()) return;
+        static bool asked = false;  // now, with every plugin loaded, and once: they stay moved with F9's switch off
+        if (!asked) asked = true, MoveLists();
         if (NowMs() >= g_nextScan) {
             Scan();
             g_nextScan = NowMs() + kScanMs;
@@ -294,31 +326,40 @@ public:
         // the peaks since the last line (the last frame's lists: drawn after this), to tell memory from the lists
         g_peakUsed = std::max(g_peakUsed, Ref<uint32_t>(kStreamingUsed));
         g_peakVisible = std::max(g_peakVisible, Ref<int32_t>(kVisibleEntities));
-        g_peakLods = std::max(g_peakLods, Ref<int32_t>(kVisibleLods));
+        int lods = std::max(Ref<int32_t>(kVisibleLods), (int)(Ref<uint32_t>(kLodsToDrawEnd) - kLodsToDraw) / 8);
+        g_peakLods = std::max(g_peakLods, lods);
         g_peakInvisible = std::max(g_peakInvisible, Ref<int32_t>(kInvisibleEntities));
-        int fullest = std::max(Ref<int32_t>(kVisibleEntities), Ref<int32_t>(kVisibleLods));
-        if (fullest > kBrakeOver) g_brake = std::max(0.0f, g_brake - kBrakeDown);
-        else if (fullest < kBrakeUnder) g_brake = std::min(1.0f, g_brake + kBrakeUp);
+        int entities = Ref<int32_t>(kVisibleEntities);
+        float leastCut = std::min(1.0f, kMenuMostScale / std::max(Ref<float>(kLodDistScale), 0.1f));
+        if (entities > (g_moved ? kEntitiesOver : kBrakeOver) || lods > kBrakeOver) {
+            if (g_brake > 0.0f) g_brake = std::max(0.0f, g_brake - kBrakeDown);
+            else g_cut -= kBrakeDown;
+        } else if (entities < (g_moved ? kEntitiesUnder : kBrakeUnder) && lods < kBrakeUnder) {
+            if (g_cut < 1.0f) g_cut += kBrakeUp;
+            else g_brake = std::min(1.0f, g_brake + kBrakeUp);
+        }
+        g_cut = std::clamp(g_cut, leastCut, 1.0f);
         g_lowestBrake = std::min(g_lowestBrake, g_brake);
+        g_lowestCut = std::min(g_lowestCut, g_cut);
         if (NowMs() >= g_nextStats) {
             if (g_nextStats)
-                LOGD("Project2DFX: peaks in 30 s: streaming %u of %u MB, visible %d entities and %d LODs of 1000 each, "
-                     "%d invisible; extra view down to %d%%",
-                     g_peakUsed >> 20, Ref<uint32_t>(kStreamingBudget) >> 20, g_peakVisible, g_peakLods, g_peakInvisible,
-                     (int)(g_lowestBrake * 100.0f + 0.5f));
+                LOGD("Project2DFX: peaks in 30 s: streaming %u of %u MB, visible %d entities of %d and %d LODs of 1000, "
+                     "%d invisible; extra view down to %d%%, the whole to %d%%",
+                     g_peakUsed >> 20, Ref<uint32_t>(kStreamingBudget) >> 20, g_peakVisible, g_moved ? kListSize : 1000, g_peakLods,
+                     g_peakInvisible, (int)(g_lowestBrake * 100.0f + 0.5f), (int)(g_lowestCut * 100.0f + 0.5f));
             g_peakUsed = 0;
             g_peakVisible = g_peakLods = g_peakInvisible = 0;
-            g_lowestBrake = g_brake;
+            g_lowestBrake = g_brake, g_lowestCut = g_cut;
             g_nextStats = NowMs() + kStatsMs;
         }
         // the view, after the camera made this frame's value
         float t = (std::clamp(Cfg().project2dfxDrawDistance, 1.0f, 4.0f) - 1.0f) / 3.0f * g_brake;
-        Ref<float>(TheCamera + 0xF0) *= 1.0f + (kMaxLodScale - 1.0f) * t;  // CCamera::m_fLODDistMultiplier
+        Ref<float>(TheCamera + 0xF0) *= (1.0f + (kMaxLodScale - 1.0f) * t) * g_cut;  // CCamera::m_fLODDistMultiplier
     }
     void OnGameShutdown() override {
         g_lights.clear();
         g_nextScan = g_nextStats = 0;
-        g_brake = g_lowestBrake = 1.0f;
+        g_brake = g_lowestBrake = g_cut = g_lowestCut = 1.0f;
     }
     static Project2dfx& Instance() {
         static Project2dfx m;

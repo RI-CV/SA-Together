@@ -5822,7 +5822,8 @@ void CourierUpdate() {
     CPlayerPed* me = FindPlayerPed(0);
     CVehicle* v = me->InVehicle() ? me->Vehicle() : nullptr;
     CPad* pad = GetPad(0);
-    bool left = pad->NewState.LeftShoulder2 != 0, right = pad->NewState.RightShoulder2 != 0;
+    const CControllerState keys = ClassicButtons(pad, me);
+    bool left = keys.LeftShoulder2 != 0, right = keys.RightShoulder2 != 0;
     if (!IsModelLoaded(model)) RequestModel(model);
     if (!v || !(left || right) || !pad->NewState.ButtonCircle || pad->OldState.ButtonCircle || pad->DisablePlayerControls ||
         now - g_throwMs < 300 || g_thrown.size() >= 8 || !IsModelLoaded(model) || !HasRoom(ObjectPool(), kKeepObjects, "object"))
