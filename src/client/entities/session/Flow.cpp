@@ -1040,8 +1040,10 @@ const char* WorldUnfit() {
               "The host's world cannot load: it does not fit your game. You both need the same game version and the same "
               "mods that change its limits.");
 }
-bool WorldFits(const std::vector<uint8_t>& data) {
+// data may change: see save::ClearUnusedPickups (a host's save with one of an old pickup was refused as a whole)
+bool WorldFits(std::vector<uint8_t>& data) {
     save::Room room = game::SaveRoom();
+    if (int old = save::ClearUnusedPickups(data, room)) LOGI("The host's world: %d unused pickups emptied", old);
     std::string why = save::Check(data, room);
     if (!why.empty())
         LOGW("The host's world is refused: %s (here: tags %u, pools %u/%u/%u/%u, doors %u, resources %u)", why.c_str(), room.tags,
@@ -1051,7 +1053,8 @@ bool WorldFits(const std::vector<uint8_t>& data) {
 // the game has its own world data: models, pools and tags come with CGame::Initialise, after the main menu's first game
 bool GameHasWorld() { return game::PedPool() && game::ModelInfoOf(0); }
 
-void LoadHostWorld(const std::vector<uint8_t>& data) {
+void LoadHostWorld(const std::vector<uint8_t>& received) {
+    std::vector<uint8_t> data = received;
     bool checked = GameHasWorld();
     if (checked && !WorldFits(data)) return Fail(WorldUnfit());
     if (!SameMainScm(data)) {
@@ -1100,11 +1103,15 @@ void LoadHostWorld(const std::vector<uint8_t>& data) {
 }  // namespace
 
 bool LoadMayStart() {
+    game::ShopItems();  // before a save puts its own number over it
     if (g_uncheckedWorld.empty()) return true;
     std::wstring path = std::move(g_uncheckedWorld);
     g_uncheckedWorld.clear();
     std::vector<uint8_t> data;
-    if (ReadFileBytes(path, data) && WorldFits(data)) return true;
+    if (ReadFileBytes(path, data)) {
+        std::vector<uint8_t> before = data;
+        if (WorldFits(data) && (data == before || WriteFileBytes(path, data.data(), data.size()))) return true;
+    }
     g_failAfterLoad = WorldUnfit();  // the game says the load failed and starts over; the session ends next frame
     return false;
 }

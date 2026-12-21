@@ -31,6 +31,9 @@ struct Room {
     // CTagManager::ms_numTags: the game reads that many bytes of the tags' block, whatever the save says it holds. The
     // save's own count must be the same, else the game would read the next blocks elsewhere than this check does.
     uint32_t tags = 100;
+    // The shop items of this game's shopping.dat: a mod's may have more than the game's own arrays hold, and its saves
+    // carry a byte for each. The game that loads them has the same file, and the same number already.
+    uint32_t shopItems = 560;
     // A model of this game: 'p' a person, 'v' a vehicle, 'o' an object (known, neither), '*' any known one.
     // Null: anything from 0 to 19999.
     bool (*model)(int32_t id, char kind) = nullptr;
@@ -41,5 +44,9 @@ struct Room {
 // its arrays, pools and script space; else what is wrong and where (for the log).
 // blocks, when given, gets where each block's data starts (for the tests).
 std::string Check(const std::vector<uint8_t>& save, const Room& room, std::vector<size_t>* blocks = nullptr);
+
+// An unused pickup keeps the pointer of its object in the save, and the loader leaves it as it is: an address of the
+// other game. They are emptied here, as a new game has them, and the save's sum is made anew. How many there were.
+int ClearUnusedPickups(std::vector<uint8_t>& save, const Room& room);
 
 }  // namespace coop::save

@@ -182,9 +182,14 @@ std::wstring UserFiles(const std::wstring& dir) {
     Ini ini;
     ini.Load(CoopDir(dir) + L"coop.ini");
     std::wstring custom = Utf8ToWide(ini.Get("game", "user_dir"));
-    if (!custom.empty()) {  // the mod's own rule (app/patches): a relative folder is under coop\ of the game
-        if (custom.size() > 1 && custom[1] != L':' && custom[0] != L'\\') custom = CoopDir(dir) + custom;
-        return WithSlash(custom);
+    if (!custom.empty()) {
+        // the mod's own rule (app/patches, SetUserDir): the folder stands for Documents, the game's own is inside it. A
+        // relative one is under coop\ of the game; an absolute one missing on this PC is ignored.
+        bool absolute = custom.size() > 1 && (custom[1] == L':' || custom[0] == L'\\');
+        if (!absolute) custom = CoopDir(dir) + custom;
+        DWORD attr = GetFileAttributesW(custom.c_str());
+        if (!absolute || (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY)))
+            return WithSlash(custom) + L"GTA San Andreas User Files\\";
     }
     return paths::Documents() + L"GTA San Andreas User Files\\";
 }

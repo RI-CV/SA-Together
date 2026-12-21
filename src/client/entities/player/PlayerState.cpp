@@ -9,7 +9,37 @@ namespace coop {
 static int8_t Stick(int16_t v) { return (int8_t)std::clamp<int>(v, -128, 127); }
 static int16_t Btn(bool b) { return b ? 255 : 0; }
 
-PadState PadState::From(const game::CControllerState& s) {
+// What each set reads is in GInput's replacements of the CPad calls: 0x540180 GetWeapon, 0x540670 GetTarget, 0x5403F0
+// GetAccelerate, 0x540080 GetBrake, 0x540040 GetHandBrake, 0x53FDD0 and 0x53FE10 GetLookLeft/Right, 0x5411D0 and on.
+static bool IvSet(const game::CPad* pad) { return pad->Mode == 1 && game::Ref<uint8_t>(0x540670) == 0xE9; }  // its jump there
+
+bool AimButton(const game::CPad* pad) { return (IvSet(pad) ? pad->NewState.LeftShoulder2 : pad->NewState.RightShoulder1) != 0; }
+
+game::CControllerState ClassicButtons(game::CPad* pad, game::CPed* ped) {
+    game::CControllerState iv = pad->NewState;
+    if (!IvSet(pad) || !ped) return iv;
+    game::CControllerState s = iv;
+    s.LeftShoulder1 = 0;
+    s.DPadRight = iv.DPadUp, s.DPadLeft = iv.DPadDown, s.DPadUp = iv.DPadRight, s.DPadDown = iv.DPadLeft;
+    if (ped->InVehicle() && ped->Vehicle() && ped->Vehicle()->Driver() == ped) {
+        s.ButtonCross = iv.RightShoulder2, s.ButtonSquare = iv.LeftShoulder2, s.RightShoulder1 = iv.ButtonCross;
+        s.LeftShoulder2 = iv.LeftShoulder1, s.RightShoulder2 = iv.RightShoulder1;  // the looks aside
+        return s;
+    }
+    // On foot L1 and R1 are the lock-on's: the classic buttons of that change the weapon too, which goes by its own way
+    s.LeftShoulder2 = s.RightShoulder2 = 0;
+    s.RightShoulder1 = iv.LeftShoulder2;
+    int type = ped->ActiveWeapon().type;
+    void* info = type > 0 ? game::Call<0x743C60, void*>(type, (uint8_t)1) : nullptr;  // CWeaponInfo::GetWeaponInfo
+    if (info && game::Field<int32_t>(info, 0) != 0)  // a fist or a melee weapon hits by the same button in both sets
+        s.ButtonCircle = game::CallMethod<0x540180, int16_t>(pad, ped);  // CPad::GetWeapon: R2, or that button for a thing used
+    if (ped->Intelligence() && game::CallMethod<0x601110, void*>(ped->Intelligence()))  // GetTaskJetPack: up and down
+        s.ButtonCross = iv.RightShoulder2, s.ButtonSquare = iv.LeftShoulder2;
+    return s;
+}
+
+PadState PadState::From(game::CPad* pad, game::CPed* ped) {
+    const game::CControllerState s = ClassicButtons(pad, ped);
     PadState p;
     p.lx = Stick(s.LeftStickX);
     p.ly = Stick(s.LeftStickY);

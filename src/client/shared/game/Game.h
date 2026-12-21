@@ -174,7 +174,9 @@ static_assert(sizeof(CControllerState) == 0x30);
 struct CPad {
     CControllerState NewState;  // 0x00
     CControllerState OldState;  // 0x30
-    uint8_t _pad60[0x10E - 0x60];
+    uint8_t _pad60[0x10A - 0x60];
+    uint16_t Mode;           // 0x10A the set of controls: 0 the PC game's only one; GInput's GTA IV set is 1
+    uint16_t _pad10C;
     uint16_t DisablePlayerControls;  // 0x10E
     uint8_t _pad110[0x118 - 0x110];
     uint8_t bApplyBrakes;               // 0x118
@@ -536,6 +538,8 @@ bool WeaponInTable(int type);
 // What this game's save loader can hold: its pools and the loops of its block loaders where its code has them (a limit
 // adjuster corrects them in place), for save::Check of a world from another game
 coop::save::Room SaveRoom();
+// The shop items this game read from its shopping.dat, the most seen: a loaded save puts its own number over it.
+uint32_t ShopItems();
 // Bytes of the loaded main.scm's global variables (its first GOTO's target), 0 before one is loaded. Past them is its
 // code: an offset from the network or a world goes no further.
 uint32_t ScriptVariables();

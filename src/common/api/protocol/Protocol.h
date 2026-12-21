@@ -83,7 +83,7 @@ enum MsgId : uint8_t {
     G_PLAYER_LOOK = 70,       // reliable: clothes, fat, muscle, u16 model, the special character's name (290-299) or the
                               // own skin's (coop\skins, up to 64 bytes: the model is its number in the sender's game),
                               // u8 fighting style, u8 its moves
-    G_PLAYER_STATS = 71,      // reliable: stats affecting the remote ped (skills, stamina, fight style)
+    G_PLAYER_STATS = 71,      // reliable: stats affecting the remote ped (skills, stamina, fight style), u8 full health, u8 full armour (since 2.0.1)
     G_PLAYER_WEAPONS = 72,    // reliable: weapon inventory
     G_BULLET = 73,            // unreliable: the bullets the sender's player fired from a vehicle this frame, drawn on its copy
                               // unless the copy fired itself (a drive-by mod, #76, Shots.cpp): u8 n, n x (vec3 from, vec3 to,

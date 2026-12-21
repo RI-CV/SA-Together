@@ -30,6 +30,25 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 6. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 
+## 2.0.1 — 2026-12-21 (PATCH; etiqueta `v2.0.1`)
+
+Se conecta con la 2.0.0, pero conviene que todos actualicen: varios arreglos solo se notan del todo cuando ambos jugadores los tienen.
+
+### Novedades y cambios
+- Project2DFX: las listas de objetos visibles del juego pasan de 1000 a 4000, para que los objetos cercanos no parpadeen con distancias de visión largas. Si otro mod ya las movió, se dejan como están y se anota en `coop.log`.
+- Project2DFX: si las vistas siguen demasiado cargadas (por ejemplo, con otro mod que alarga la distancia), el freno baja también la distancia total, nunca por debajo del máximo del menú del juego.
+
+### Problemas conocidos resueltos
+- Las partidas con más de 560 artículos de tienda, algo que pasa con algunos mods, vuelven a cargarse en cooperativo.
+- El mundo del host ya no se rechaza por el resto de un objeto recogible antiguo en su partida guardada.
+- Con GInput y `ControlsSet=2`, los demás ya ven y oyen los disparos a pie. También se ven bien los disparos de los otros cuando eres tú quien juega con el mando, y apuntar desde el asiento del pasajero usa el gatillo correcto.
+- La barra de vida de un compañero usa su vida máxima real (hasta 176), sobre su cabeza y en el panel de grupo. Lo mismo con el chaleco.
+- Lanzador: con una carpeta propia en `[game] user_dir` de `coop.ini`, se vuelven a ver las partidas guardadas, y las copias de seguridad las incluyen. Antes salían vacías.
+- El repositorio pasó a `RI-CV/SA-Together`, y el lanzador, los enlaces y las guías usan ya esa dirección. Los lanzadores anteriores ven las versiones nuevas, pero no pueden descargarlas: para pasar a esta hay que bajar `sa_together.exe` o el `.zip` de la página de GitHub.
+
+### Problemas conocidos
+- Project2DFX: con la distancia de visión alta, el mapa puede parpadear un momento al bajar muy rápido del cielo al suelo, y a veces algunos árboles y otros objetos.
+
 ## 2.0.0 — 2026-12-20 (MAJOR; etiqueta `v2.0.0`)
 
 La base pasa de SA:COOP 0.3.5 a la 0.3.6, con todo lo propio de SA:Together encima. El protocolo sube de 67 a 68: **las versiones 1.x no se conectan con la 2.0.0**, así que todos los jugadores deben actualizar.
