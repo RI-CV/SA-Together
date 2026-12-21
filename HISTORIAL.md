@@ -45,6 +45,9 @@ Se conecta con la 2.0.0, pero conviene que todos actualicen: varios arreglos sol
 - La barra de vida de un compañero usa su vida máxima real (hasta 176), sobre su cabeza y en el panel de grupo. Lo mismo con el chaleco.
 - Lanzador: con una carpeta propia en `[game] user_dir` de `coop.ini`, se vuelven a ver las partidas guardadas, y las copias de seguridad las incluyen. Antes salían vacías.
 
+### Problemas conocidos
+- Project2DFX: con la distancia de visión alta, el mapa puede parpadear un momento al bajar muy rápido del cielo al suelo, y a veces algunos árboles y otros objetos.
+
 ## 2.0.0 — 2026-12-20 (MAJOR; etiqueta `v2.0.0`)
 
 La base pasa de SA:COOP 0.3.5 a la 0.3.6, con todo lo propio de SA:Together encima. El protocolo sube de 67 a 68: **las versiones 1.x no se conectan con la 2.0.0**, así que todos los jugadores deben actualizar.
