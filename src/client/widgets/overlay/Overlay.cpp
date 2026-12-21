@@ -15,10 +15,36 @@
 #include "shared/config/Config.h"
 #include "shared/game/Game.h"
 #include "shared/lib/core/Core.h"
+#include "shared/ui/input/Input.h"
 #include "shared/ui/renderer/Renderer.h"
 #include "shared/ui/widgets/Widgets.h"
 
 namespace coop::ui {
+
+// the first question or state of the game's, in the order Y and N answer them (AnswerCall)
+static std::string Question(std::string& hint, bool& request) {
+    std::string st;
+    if ((st = CutsceneSkipText(hint)).empty() && (st = contest::Text(hint)).empty() && (st = teleport::Text(hint)).empty() &&
+        (st = anims::Text(hint)).empty() && (st = SideCallText(hint)).empty() && (st = MissionWaitText(hint)).empty())
+        request = !(st = lobbyhost::Text(hint)).empty();
+    return st;
+}
+
+Call PendingCall() {
+    Call c;
+    if (game::GameState() != game::GAME_STATE_IDLE) return c;
+    bool request = false;
+    TakeAnswers();
+    c.text = Question(c.hint, request);
+    c.answers = TakeAnswers();
+    if (c.text.empty() || c.hint.empty()) c.answers = 0;
+    if (request) lobbyhost::Shown();
+    return c;
+}
+
+bool AnswerCall(bool yes) {
+    return contest::Key(yes ? 'Y' : 'N') || teleport::Key(yes) || anims::Key(yes) || SideCallKey(yes) || lobbyhost::Key(yes);
+}
 
 void RenderOverlay() {
     auto& g = Gfx();
@@ -108,10 +134,8 @@ void RenderOverlay() {
         st = flow::StatusText();
     else if (phase == flow::Phase::Reconnecting)
         st = flow::StatusText(), hint = TR("F9: отмена", "F9: cancel");
-    else if (!frontend && (st = CutsceneSkipText(hint)).empty() && (st = contest::Text(hint)).empty() &&
-             (st = teleport::Text(hint)).empty() && (st = anims::Text(hint)).empty() && (st = SideCallText(hint)).empty() &&
-             (st = MissionWaitText(hint)).empty())
-        request = !(st = lobbyhost::Text(hint)).empty();
+    else if (!frontend)
+        st = Question(hint, request);
     if (!core::ConnectMenuVisible() && !st.empty()) {
         if (request) lobbyhost::Shown();
         float w = std::max(g.TextWidth(FONT_MENU, st), hint.empty() ? 0.0f : g.TextWidth(FONT_SMALL, hint)) + 48 * s;

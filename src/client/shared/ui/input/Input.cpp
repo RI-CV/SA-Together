@@ -21,7 +21,11 @@ Input& In() {
     return i;
 }
 
+static int g_answers = 0;
+int TakeAnswers() { return std::exchange(g_answers, 0); }
+
 std::string AnswerHint(const char* yes, const char* no) {
+    g_answers = no ? 2 : 1;
     if (game::PadControls())
         return no ? Format(TR("Вправо на крестовине - %s, влево - %s", "D-pad right: %s, left: %s"), yes, no)
                   : Format(TR("Вправо на крестовине - %s", "D-pad right: %s"), yes);

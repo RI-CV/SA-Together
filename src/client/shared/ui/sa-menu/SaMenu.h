@@ -1,21 +1,22 @@
 #pragma once
 // The F9 window's look: San Andreas' own menu pages. A dark sheet without frames, the items one under another at the
 // left with the cross beside the open one, and at the right rows of a name and its value that light up as a whole under
-// the mouse. The colours are the game's, as the launcher has them (src/launcher/shared/gfx/Painter.h); the other windows
-// keep the mod's amber (shared/ui/widgets).
+// the mouse. The colours are the game's, as the launcher has them (src/launcher/shared/gfx/Painter.h), the greys lighter
+// for small text on black. The emote wheel and the messages over the game keep the mod's amber (shared/ui/widgets).
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "shared/ui/renderer/Renderer.h"
 
 namespace coop::ui::sa {
 
 constexpr uint32_t kLit = 0xFFACCBF1;    // the open item, what the mouse is on, the titles
-constexpr uint32_t kItem = 0xFF6B7F95;   // the other items: the game's 4A5A6B a shade lighter, for small text on black
+constexpr uint32_t kItem = 0xFF8295AA;   // the other items: the game's 4A5A6B, lighter
 constexpr uint32_t kText = 0xFFE1E1E1;   // values, what is typed
-constexpr uint32_t kName = 0xFFA0B0C2;   // the rows' names, notes
-constexpr uint32_t kQuiet = 0xFF56677A;  // the column's caption, the version
-constexpr uint32_t kOff = 0xFF3E4A57;    // what cannot be used
+constexpr uint32_t kName = 0xFFB6C4D4;   // the rows' names, notes
+constexpr uint32_t kQuiet = 0xFF7F91A5;  // the column's caption, the version
+constexpr uint32_t kOff = 0xFF556270;    // what cannot be used
 constexpr uint32_t kGold = 0xFFE2C063;   // the mission titles' cream: the invite code
 constexpr uint32_t kError = 0xFFE05252;  // the game's C83232, lifted for text on black
 constexpr uint32_t kGood = 0xFF6FAE5E;   // the money's green, lifted too
@@ -39,6 +40,8 @@ bool Small(float x, float y, const std::string& label, bool active = false, bool
 struct Page {
     float x, y, w, bottom;
     float start;  // y of its first row
+    std::string hint;   // what the row under the mouse does: the window's bottom line
+    bool lit = false;   // the last row drawn is under the mouse
 
     float RowHeight() const;
     void Gap(float units);  // of a 1080p screen
@@ -49,6 +52,12 @@ struct Page {
 
     // A row's name and the light over it; true under the mouse. The caller draws the rest and moves y
     bool Row(const std::string& name, bool enabled = true);
+    void Hint(const std::string& text) { if (lit) hint = text; }  // of the last row drawn
+    // small items in a line, in two when they do not fit; the one clicked, -1: none
+    int Tabs(const std::vector<std::string>& names, int active);
+    // an action of the page's last line at y, right: where it ends, moved to the end of the next one leftwards
+    bool Act(float& right, const std::string& label, bool enabled = true);
+    bool Fold(const std::string& name, const std::string& value, bool& open);  // a row that opens those under it
     // -1 or 1: a click on "<", or on ">" and the rest of the row
     int Choice(const std::string& name, const std::string& value, bool dim = false);
     bool Switch(const std::string& name, bool& value, const char* on, const char* off);

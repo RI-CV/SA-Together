@@ -197,11 +197,13 @@ VoidFn g_origUpdatePads = nullptr;
 void __cdecl HookUpdatePads() {
     g_origUpdatePads();
     HoldPlayerUnderMenu();
+    bool other = Cfg().multiInstance && GetForegroundWindow() != (HWND)game::GameWindow();
     if (ui::In().KeyboardCaptured()) {
+        if (core::ConnectMenuVisible() && !other) core::PadAnswers();  // the F9 window shows the call too
         game::GetPad(0)->NewState = game::CControllerState{};
         return;
     }
-    if (Cfg().multiInstance && GetForegroundWindow() != (HWND)game::GameWindow()) {
+    if (other) {
         for (int i = 0; i < 2; ++i) game::GetPad(i)->NewState = game::CControllerState{};
         return;
     }

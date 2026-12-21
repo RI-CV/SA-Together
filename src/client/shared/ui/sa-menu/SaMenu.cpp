@@ -1,4 +1,4 @@
-#include "pages/connect-menu/SaMenu.h"
+#include "shared/ui/sa-menu/SaMenu.h"
 
 #include <algorithm>
 
@@ -92,10 +92,48 @@ void Page::Error(const std::string& text, bool centre) {
 bool Page::Row(const std::string& name, bool enabled) {
     auto& g = Gfx();
     float pad = 12 * g.Scale(), h = RowHeight();
-    bool hover = enabled && Inside(x - pad, y, w + 2 * pad, h);
+    bool hover = lit = enabled && Inside(x - pad, y, w + 2 * pad, h);
     if (hover) g.Rect(x - pad, y, w + 2 * pad, h, kGlow);
     g.Text(FONT_NORMAL, x, Middle(FONT_NORMAL, y, h), name, !enabled ? kOff : hover ? kLit : kName, TEXT_SHADOW);
     return hover;
+}
+
+int Page::Tabs(const std::vector<std::string>& names, int active) {
+    auto& g = Gfx();
+    float s = g.Scale(), line = g.LineHeight(FONT_MENU_SMALL) + 14 * s, sum = 0.0f, tx = x;
+    for (const std::string& n : names) sum += g.TextWidth(FONT_MENU_SMALL, n);
+    float gap = names.size() < 2 ? 0.0f : std::min((w - sum) / (float)(names.size() - 1), 34 * s);
+    if (gap < 14 * s) gap = 26 * s;  // in two lines then
+    int clicked = -1;
+    for (int i = 0; i < (int)names.size(); ++i) {
+        float tw = g.TextWidth(FONT_MENU_SMALL, names[i]);
+        if (tx > x && tx + tw > x + w + 1.0f) tx = x, y += line;
+        if (Small(tx, y, names[i], i == active) && i != active) clicked = i;
+        if (i == active) g.Rect(tx, y + line - 11 * s, tw, std::max(1.0f, 2 * s), kLit);
+        tx += tw + gap;
+    }
+    y += line + 6 * s;
+    return clicked;
+}
+
+bool Page::Act(float& right, const std::string& label, bool enabled) {
+    auto& g = Gfx();
+    float tw = g.TextWidth(FONT_MENU, label);
+    bool clicked = Item(right - tw, y, tw, RowHeight(), label, false, enabled);
+    right -= tw + 56 * g.Scale();
+    return clicked;
+}
+
+bool Page::Fold(const std::string& name, const std::string& value, bool& open) {
+    auto& g = Gfx();
+    float h = RowHeight();
+    bool hover = Row(name);
+    g.Text(FONT_NORMAL, x + w - 58 * g.Scale(), Middle(FONT_NORMAL, y, h), value, kItem, TEXT_RIGHT | TEXT_SHADOW);
+    g.Text(FONT_MENU, x + w, Middle(FONT_MENU, y, h), open ? "-" : "+", hover ? kLit : kItem, TEXT_RIGHT);
+    y += h;
+    if (!hover || !Pressed()) return false;
+    open = !open;
+    return true;
 }
 
 int Page::Choice(const std::string& name, const std::string& value, bool dim) {

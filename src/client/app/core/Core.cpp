@@ -23,12 +23,7 @@
 #include "features/story/missions/Missions.h"
 #include "features/lobby/Lobby.h"
 #include "features/teleport/Teleport.h"
-#include "pages/anims-menu/AnimsMenu.h"
-#include "pages/anims-menu/EmoteWheel.h"
 #include "pages/connect-menu/ConnectMenu.h"
-#include "pages/players-menu/PlayersMenu.h"
-#include "pages/skins-menu/SkinsMenu.h"
-#include "pages/vehicles-menu/VehiclesMenu.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/config/Config.h"
 #include "shared/game/Anim.h"
@@ -37,8 +32,10 @@
 #include "shared/ui/chat/Chat.h"
 #include "shared/ui/input/Input.h"
 #include "shared/ui/renderer/Renderer.h"
+#include "widgets/anims-menu/EmoteWheel.h"
 #include "widgets/overlay/Overlay.h"
 #include "widgets/party/Party.h"
+#include "widgets/vehicles-menu/VehiclesMenu.h"
 
 namespace coop::core {
 
@@ -204,11 +201,8 @@ void RenderOverlay() {
     ui::RenderParty();
     ui::RenderOverlay();  // after the chat: the contest's board on top hides the ends of its longest lines
     g.SetHidden(clean);   // the windows a key opens are drawn under F7 too
-    ui::RenderPlayersMenu();
-    ui::RenderAnimsMenu();
-    ui::RenderSkinsMenu();
     ui::RenderEmoteWheel();
-    ui::RenderVehiclesMenu();
+    ui::RenderVehicleQuestion();
     ui::RenderConnectMenu();
     g.End();
     ui::In().EndFrame();
@@ -390,11 +384,8 @@ void HandleChatSubmit(const std::string& text) {
             Cfg().debugOverlay = !Cfg().debugOverlay;
             return;
         }
-        if (cmd == "anims") {  // the U window, or the animation of that number
-            if (args.empty()) {
-                if (!ui::IsAnimsMenuVisible()) ui::ToggleAnimsMenu();
-                return;
-            }
+        if (cmd == "anims") {  // the animations' tab, or the animation of that number
+            if (args.empty()) return ui::ToggleConnectMenuTab(ui::MenuTab::Anims);
             const anims::Emote* e = anims::Find((uint16_t)std::clamp(atoi(args[0].c_str()), 0, 65535));
             std::string why;
             if (!e) ui::TheChat().AddError(Format(TR("Анимации с номером %s нет.", "There is no animation number %s."), args[0].c_str()));
@@ -556,39 +547,29 @@ bool StartsCodeWithU(int vk) {
     return false;
 }
 
-// Y or N to the call in the middle of the screen, in the order the overlay shows them (Overlay.cpp)
-bool AnswerCall(bool yes) {
-    return contest::Key(yes ? 'Y' : 'N') || teleport::Key(yes) || anims::Key(yes) || SideCallKey(yes) || lobbyhost::Key(yes);
-}
-
-bool OnInviteLink(const std::string& text) {
-    if (ui::Gfx().Failed()) return false;
-    // these take the mouse and the keys too, and give them back as they close
-    ui::SetPlayersMenuVisible(false);
-    ui::SetAnimsMenuVisible(false);
-    ui::SetSkinsMenuVisible(false);
-    return ui::OpenInviteLink(text);
-}
+bool OnInviteLink(const std::string& text) { return !ui::Gfx().Failed() && ui::OpenInviteLink(text); }
 
 // Right and left on a pad's D-pad answer it too (10.11: a partner who played on a pad had the keyboard across the room).
 // They are the game's own yes and no to people in the street (CONVERSATION_YES and NO), which Y and N set as well: a Y
 // held past its answer in the window procedure (its repeats reach the game) is no second answer here. The button that
 // answered is kept from the game until let go, as that Y is: no trip skip's yes with it.
 int g_padAnswered = 0;  // 1 right, 2 left
+bool g_padRight = false, g_padLeft = false;  // held at the last look: under the F9 window the pad's own OldState is empty
 void PadAnswers() {
     game::CPad* pad = game::GetPad(0);
     int16_t& right = pad->NewState.DPadRight;
     int16_t& left = pad->NewState.DPadLeft;
+    bool yes = right && !g_padRight, no = left && !g_padLeft;
+    g_padRight = right != 0, g_padLeft = left != 0;
     int16_t& held = g_padAnswered == 1 ? right : left;
     if (g_padAnswered && held) {
         held = 0;
         return;
     }
     g_padAnswered = 0;
-    bool yes = right && !pad->OldState.DPadRight, no = left && !pad->OldState.DPadLeft;
-    // the pause menu's own (no_pause_menu runs the game under it), the box hidden under F9, or typing
-    if (yes == no || !IsPlayerReady() || game::MenuActive() || ui::IsConnectMenuVisible() || ui::TheChat().IsOpen() ||
-        GetAsyncKeyState('Y') < 0 || GetAsyncKeyState('N') < 0 || !AnswerCall(yes))
+    // the pause menu's own (no_pause_menu runs the game under it), or typing
+    if (yes == no || !IsPlayerReady() || game::MenuActive() || ui::TheChat().IsOpen() || GetAsyncKeyState('Y') < 0 ||
+        GetAsyncKeyState('N') < 0 || !ui::AnswerCall(yes))
         return;
     (yes ? right : left) = 0;
     g_padAnswered = yes ? 1 : 2;
@@ -601,47 +582,27 @@ bool OnKeyDown(int vk, bool repeat) {
     bool typingCheat = vk == 'U' ? typingU : !repeat && TypingCheat(vk, kCheatsWithT);
     if (!repeat && vk >= 'A' && vk <= 'Z') g_lastLetterMs = NowMs();
     if (ui::IsConnectMenuVisible()) {
-        if (!repeat && ui::ConnectMenuKey(vk)) return true;  // its keys page waits for a key
-        if (vk == VK_ESCAPE || vk == VK_F9) {
-            if (!repeat) ui::SetConnectMenuVisible(false);
-            return true;
-        }
-        return true;  // the menu owns the keyboard while open
-    }
-    if (ui::IsPlayersMenuVisible()) {
-        if (vk == VK_ESCAPE && !repeat && ui::ClosePlayersMenuStrip()) return true;  // a player's voice strip first
-        if ((vk == VK_ESCAPE || vk == cfg.playerListKey) && !repeat) ui::SetPlayersMenuVisible(false);
-        return true;  // its amount box takes the keys while it is open
-    }
-    if (ui::IsAnimsMenuVisible()) {
         // a cheat code typed on after its U (UZUMYMW, or BAGUVIX's U in the same frame as its G): closed, the letter goes on
-        if (!repeat && vk >= 'A' && vk <= 'Z' && NowMs() - ui::AnimsMenuOpenedMs() < 600 &&
-            (StartsCodeWithU(vk) || typingU)) {
-            ui::SetAnimsMenuVisible(false);
+        if (!repeat && vk >= 'A' && vk <= 'Z' && NowMs() - ui::ConnectMenuAnimsMs() < 600 && (StartsCodeWithU(vk) || typingU)) {
+            ui::SetConnectMenuVisible(false);
             return false;
         }
-        if (!repeat && (vk == 'Y' || vk == 'N') && anims::Key(vk == 'Y')) return true;  // the other player's call
-        if ((vk == VK_ESCAPE || vk == cfg.animsKey) && !repeat) ui::SetAnimsMenuVisible(false);
-        return true;  // its list takes the keys while it is open
-    }
-    if (ui::IsSkinsMenuVisible()) {
-        if ((vk == VK_ESCAPE || vk == cfg.skinsKey) && !repeat) ui::SetSkinsMenuVisible(false);
-        return true;  // its list takes the keys while it is open
+        if (!repeat) ui::ConnectMenuKey(vk);
+        return true;  // the window owns the keyboard while open
     }
     if (ui::IsEmoteWheelVisible()) {
-        if (!repeat && (vk == 'Y' || vk == 'N') && AnswerCall(vk == 'Y')) return true;
+        if (!repeat && (vk == 'Y' || vk == 'N') && ui::AnswerCall(vk == 'Y')) return true;
         if ((vk == VK_ESCAPE || vk == cfg.wheelKey) && !repeat) ui::SetEmoteWheelVisible(false);
         return true;
     }
-    if (ui::IsVehiclesMenuVisible()) {
-        // at a garage Escape is a no; the window's key alone does not answer for the player
-        if ((vk == VK_ESCAPE || (vk == cfg.vehiclesKey && !ui::VehiclesMenuAsks())) && !repeat) ui::CloseVehiclesMenu();
-        return true;  // its plate and its search take the keys
+    if (ui::VehicleQuestionOpen()) {
+        if (vk == VK_ESCAPE && !repeat) ui::RefuseVehicle();
+        return true;  // its plate takes the keys
     }
     if (ui::TheChat().IsOpen()) return true;
     if (repeat) return false;
     if (vk == VK_ESCAPE && CutsceneSkipDecline()) return true;  // "watch on", not the pause menu
-    if ((vk == 'Y' || vk == 'N') && !game::MenuActive() && AnswerCall(vk == 'Y')) return true;  // a call, a request
+    if ((vk == 'Y' || vk == 'N') && !game::MenuActive() && ui::AnswerCall(vk == 'Y')) return true;  // a call, a request
     if (vk == 'U' && !game::MenuActive() && !typingCheat && contest::Key(vk)) return true;  // a contest's challenge
     if (vk == VK_F9) {
         // a window that cannot be drawn would only take the mouse and the keys (#26)
@@ -654,15 +615,15 @@ bool OnKeyDown(int vk, bool repeat) {
     }
     bool inMenu = game::MenuActive();
     if (vk == cfg.animsKey && !inMenu && IsPlayerReady() && !typingCheat) {  // U unless the F9 window's keys page moved it
-        ui::ToggleAnimsMenu();
+        ui::ToggleConnectMenuTab(ui::MenuTab::Anims);
         return false;  // U reaches the game too: a cheat code beginning with it goes on (the window gives way, above)
     }
     if (vk == cfg.skinsKey && !inMenu && IsPlayerReady()) {  // F4: no letter, a cheat code typed never opens it
-        ui::ToggleSkinsMenu();
+        ui::ToggleConnectMenuTab(ui::MenuTab::Skins);
         return true;
     }
     if (vk == cfg.vehiclesKey && !inMenu && IsPlayerReady()) {
-        ui::ToggleVehiclesMenu();
+        ui::ToggleConnectMenuTab(ui::MenuTab::Vehicles);
         return true;
     }
     if (vk == cfg.wheelKey && !inMenu && IsPlayerReady()) {
@@ -676,7 +637,7 @@ bool OnKeyDown(int vk, bool repeat) {
         return true;
     }
     if (vk == cfg.playerListKey && Net().Online()) {
-        ui::TogglePlayersMenu();
+        ui::ToggleConnectMenuTab(ui::MenuTab::Home);
         return true;
     }
     if (vk == cfg.passengerKey && !inMenu && IsPlayerReady()) {
