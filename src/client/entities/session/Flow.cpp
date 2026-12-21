@@ -415,6 +415,7 @@ void SaveConnectSettings() {
     ini.SetInt("connect", "reconnect", cfg.reconnect);
     ini.Set("skins", "share", cfg.skinShare ? "worn" : "off");
     ini.SetInt("keys", "chat", cfg.chatKey);  // the keys page
+    ini.SetInt("keys", "only_f9", 1);         // coopini::DropOldTabKeys: these are the player's choice
     ini.SetInt("keys", "enter_as_passenger", cfg.passengerKey);
     ini.SetInt("keys", "player_list", cfg.playerListKey);
     ini.SetInt("keys", "skins", cfg.skinsKey);

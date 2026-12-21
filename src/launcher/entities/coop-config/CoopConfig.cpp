@@ -37,6 +37,7 @@ const Ini& Fresh() {
     g_path = path, g_time = t;
     g_ini = Ini();
     if (!path.empty()) g_ini.Load(path);
+    coopini::DropOldTabKeys(g_ini);  // as the mod will read it; written with the next change
     return g_ini;
 }
 
@@ -54,6 +55,7 @@ bool Set(const char* section, const char* key, const std::string& value) {
     if (!FileExists(path)) coopini::WriteDefault(path);  // the game has not run with the mod yet: its commented file
     Ini ini;
     ini.Load(path);  // the file as it is now: the mod may have written it since the copy was read
+    coopini::DropOldTabKeys(ini);
     if (ini.Get(section, key, "\x01") == value) return true;
     ini.Set(section, key, value);
     if (!ini.Save(path)) {

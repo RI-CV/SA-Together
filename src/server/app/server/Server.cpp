@@ -580,12 +580,12 @@ void Server::HandleCommand(Player* p, const std::string& text) {
             reply(kColorServer, "Для хоста: /kick <ник или номер> [причина], /say <текст>",
                   "For the host: /kick <nickname or number> [reason], /say <text>");
         if ((admin || m_cfg.partnerTeleport) && m_cfg.maxPlayers > 2)
-            reply(kColorServer, "В игре: /tp <номер> (переместиться к игроку), /tphere <номер> (позвать игрока к себе). Номера видны в окне F2. Игрок отвечает Y или N",
-                  "In the game: /tp <number> (go to a player), /tphere <number> (bring a player to you). The F2 window shows the numbers. The player answers Y or N");
+            reply(kColorServer, "В игре: /tp <номер> (переместиться к игроку), /tphere <номер> (позвать игрока к себе). Номера видны в F9, «Игроки». Игрок отвечает Y или N",
+                  "In the game: /tp <number> (go to a player), /tphere <number> (bring a player to you). F9, Players shows the numbers. The player answers Y or N");
         else if (admin || m_cfg.partnerTeleport)
             reply(kColorServer, "В игре: /tp (переместиться к напарнику), /tphere (позвать напарника к себе). Напарник отвечает Y или N",
                   "In the game: /tp (go to your partner), /tphere (bring your partner to you). Your partner answers Y or N");
-        reply(kColorServer, "F2: игроки, у кого сколько денег, перевод денег", "F2: the players, their money, giving money");
+        reply(kColorServer, "F9: игроки, скины, анимации и транспорт", "F9: players, skins, animations and vehicles");
         if (admin || m_cfg.partnerTeleport)
             reply(kColorServer, "/goto x y z: переместиться в эту точку карты. Просто /goto: где вы сейчас",
                   "/goto x y z: go to that place on the map. Just /goto: where you are now");
@@ -593,7 +593,7 @@ void Server::HandleCommand(Player* p, const std::string& text) {
             reply(kColorServer,
                   "/tpm: к метке на карте. /tpq <номер или слово>: быстрое перемещение (grove, ls, sf, lv, vm, tfls, loco, tfsf, waa, tflv). Просто /tpq: список",
                   "/tpm: to the mark on the map. /tpq <number or word>: quick travel (grove, ls, sf, lv, vm, tfls, loco, tfsf, waa, tflv). Just /tpq: the list");
-        reply(kColorServer, "U: анимации. F4: скины. F10: колесо эмоций", "U: animations. F4: skins. F10: the emote wheel");
+        reply(kColorServer, "F10: колесо эмоций", "F10: the emote wheel");
     } else if (cmd == "players" || cmd == "status") {
         for (auto& o : m_players) {
             if (!o.joined) continue;

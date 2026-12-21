@@ -10,14 +10,14 @@
 #include "common/config/version/Version.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
+#include "entities/personal-car/PersonalCars.h"
 #include "entities/player/Players.h"
 #include "entities/session/Flow.h"
 #include "features/lobby/Lobby.h"
 #include "features/lobby/OpenGames.h"
-#include "features/steam-join/SteamJoin.h"
-#include "features/skin-share/SkinShare.h"
+#include "features/anims/Emotes.h"
+#include "features/skins/Skins.h"
 #include "features/voice/Voice.h"
-#include "pages/connect-menu/SaMenu.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/config/Config.h"
 #include "shared/game/Game.h"
@@ -26,16 +26,27 @@
 #include "shared/ui/chat/Chat.h"
 #include "shared/ui/input/Input.h"
 #include "shared/ui/renderer/Renderer.h"
+#include "shared/ui/sa-menu/SaMenu.h"
 #include "shared/ui/widgets/Widgets.h"
+#include "widgets/anims-menu/AnimsMenu.h"
+#include "widgets/overlay/Overlay.h"
+#include "widgets/players-menu/PlayersMenu.h"
+#include "widgets/skins-menu/SkinsMenu.h"
+#include "widgets/vehicles-menu/VehiclesMenu.h"
 
 namespace coop::ui {
 
 namespace {
 bool g_visible = false;
+bool g_captured = false;  // the keys and the mouse are taken: from the first frame drawn (SetConnectMenuVisible)
 bool g_autoShown = false;
 enum { TAB_JOIN, TAB_HOST, TAB_GAMES, TAB_COUNT };  // the last: the list of open games, or a link's request (features/lobby)
 int g_tab = TAB_JOIN;
 int g_settings = -1;  // the settings' page open instead: 0 the keys, 1 the voice, 2 the game, 3 the graphics; -1 none
+MenuTab g_view = MenuTab::Home;  // the tab of the game open instead; Home: the players, or joining and hosting
+std::string g_viewWhy;           // why that one cannot be used now
+uint64_t g_animsMs = 0;          // when its key opened the window on the animations
+bool g_hostMore = false;         // hosting: the advanced options are unfolded
 int g_capture = -1;   // the key of that action is being chosen (the next key pressed)
 uint64_t g_gamesRefreshed = 0;
 int g_gamesTop = 0;        // the first row shown (the wheel scrolls)
@@ -46,23 +57,7 @@ std::string g_formError;
 int g_slotIndex = 0;  // index into the slot list
 std::vector<flow::SaveSlotInfo> g_slots;
 uint64_t g_slotsTime = 0;
-uint64_t g_copiedMs = 0;
 constexpr size_t kAddrLen = 256;  // an invite link is 138 characters
-
-bool CopyToClipboard(const std::string& utf8) {
-    std::wstring text = Utf8ToWide(utf8);
-    if (!OpenClipboard(nullptr)) return false;
-    EmptyClipboard();
-    bool done = false;
-    if (HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, (text.size() + 1) * sizeof(wchar_t))) {
-        memcpy(GlobalLock(mem), text.c_str(), (text.size() + 1) * sizeof(wchar_t));
-        GlobalUnlock(mem);
-        done = SetClipboardData(CF_UNICODETEXT, mem) != nullptr;
-        if (!done) GlobalFree(mem);
-    }
-    CloseClipboard();
-    return done;
-}
 
 // the save slots and, after them, a new game (the host plays its prologue alone, partners join at the bike)
 void RefreshSlots() {
@@ -72,6 +67,12 @@ void RefreshSlots() {
     fresh.exists = true;
     fresh.title = TR("Новая игра", "New game");
     g_slots.push_back(fresh);
+    if (g_slotsTime) {
+        g_slotIndex = std::min(g_slotIndex, (int)g_slots.size() - 1);
+    } else {  // the window is just open: the first save chosen; without any, the new game
+        g_slotIndex = 0;
+        while (!g_slots[g_slotIndex].exists) ++g_slotIndex;
+    }
     g_slotsTime = NowMs();
 }
 
@@ -83,14 +84,7 @@ void LoadFields() {
     g_password = Widen(cfg.password);
     g_tab = cfg.wantsHost ? TAB_HOST : TAB_JOIN;
     g_formError.clear();
-    RefreshSlots();
-    // preselect the first save; without any, the new game
-    g_slotIndex = 0;
-    for (size_t i = 0; i < g_slots.size(); ++i)
-        if (g_slots[i].exists) {
-            g_slotIndex = (int)i;
-            break;
-        }
+    g_slotsTime = 0;  // read by the page that shows them
 }
 
 bool ApplyNick() {
@@ -144,14 +138,15 @@ void JoinTyped() {
 
 // the keys of the keys page, in its order
 int* const* BoundKeys() {
-    static int* const keys[] = {&Cfg().chatKey, &Cfg().voiceKey, &Cfg().playerListKey, &Cfg().passengerKey,
-                                &Cfg().skinsKey, &Cfg().animsKey, &Cfg().wheelKey, &Cfg().vehiclesKey};
+    static int* const keys[] = {&Cfg().chatKey, &Cfg().voiceKey, &Cfg().passengerKey, &Cfg().wheelKey,
+                                &Cfg().playerListKey, &Cfg().skinsKey, &Cfg().animsKey, &Cfg().vehiclesKey};
     return keys;
 }
-constexpr int kBoundKeys = 8, kWindowKeys = 4;  // from the second on: the windows' own
+constexpr int kBoundKeys = 8, kTabKeys = 4;  // from the second on: those that open this window on a tab
 
 // a letter or a digit as on the key cap whatever the layout ("Е" for T in a Russian one), the rest by Windows' names
 std::string KeyName(int vk) {
+    if (!vk) return TR("не назначена", "not set");
     if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) return std::string(1, (char)vk);
     if (vk == VK_XBUTTON1) return TR("Мышь: назад", "Mouse: back");  // the mouse's side buttons (Input::FeedSideButtons)
     if (vk == VK_XBUTTON2) return TR("Мышь: вперёд", "Mouse: forward");
@@ -164,36 +159,110 @@ std::string KeyName(int vk) {
     if (sc && GetKeyNameTextW((LONG)(sc << 16), name, 64) > 0) return Narrow(name);
     return Format("#%d", vk);
 }
-}  // namespace
 
-bool ConnectMenuKey(int vk) {
-    if (!g_visible || g_capture < 0) return false;
-    if (vk == VK_ESCAPE) return g_capture = -1, true;
+bool InPlay() { return core::IsPlayerReady(); }
+// the tabs of the game can be used: played, not in its pause menu or a cutscene
+bool GameTabs() { return InPlay() && !game::MenuActive() && !game::Ref<uint8_t>(0xB5F851); }
+
+std::string WhyNot(MenuTab tab) {
+    return tab == MenuTab::Skins ? skins::WhyNot() : tab == MenuTab::Anims ? anims::WhyNot() : std::string();
+}
+
+// the only place that opens and leaves the game's tabs; ours: the vehicles on the personal ones
+void ShowView(MenuTab tab, bool ours = false) {
+    if (g_view == MenuTab::Home) ResetPlayersView();
+    else if (g_view == MenuTab::Skins) ShowSkinsView(false);
+    else if (g_view == MenuTab::Anims) ShowAnimsView(false);
+    else ShowVehiclesView(false);
+    g_view = tab;
+    g_viewWhy = WhyNot(tab);
+    w::SetFocus("");
+    if (tab == MenuTab::Home) return;
+    g_settings = g_capture = -1;
+    if (g_tab == TAB_GAMES) g_tab = TAB_JOIN, g_gamesError.clear(), opengames::Forget();  // a request goes with its page
+    if (tab == MenuTab::Vehicles) ShowVehiclesView(true, ours);
+    else if (tab == MenuTab::Skins && g_viewWhy.empty()) ShowSkinsView(true);
+    else if (tab == MenuTab::Anims && g_viewWhy.empty()) ShowAnimsView(true);
+}
+
+// a letter pressed now is text, not a key of ours
+bool Typing() { return w::AnyTextFocused() || (g_view == MenuTab::Skins && SkinsViewSearching()); }
+
+// the letter of a key taken here, queued already by TranslateMessage, would go into the skins' search
+void DropLetter() {
+    MSG m;
+    PeekMessageW(&m, nullptr, WM_CHAR, WM_CHAR, PM_REMOVE);
+}
+
+// the key an action of the keys page waits for
+void TakeKey(int vk) {
+    if (vk == VK_ESCAPE) return void(g_capture = -1);
     // F9 opens this window, Alt and Windows' keys belong to Windows
-    if (vk == VK_F9 || vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU || vk == VK_LWIN || vk == VK_RWIN) return true;
+    if (vk == VK_F9 || vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU || vk == VK_LWIN || vk == VK_RWIN) return;
+    if (vk == VK_DELETE) vk = 0;  // no key for it
     int* const* keys = BoundKeys();
     for (int i = 0; i < kBoundKeys; ++i)
-        if (i != g_capture && *keys[i] == vk) *keys[i] = *keys[g_capture];  // the action that had it takes the old one
+        if (vk && i != g_capture && *keys[i] == vk) *keys[i] = *keys[g_capture];  // the action that had it takes the old one
     *keys[g_capture] = vk;
     g_capture = -1;
     flow::SaveConnectSettings();
-    return true;
 }
+}  // namespace
+
+void ConnectMenuKey(int vk) {
+    if (!g_visible) return;
+    if (g_capture >= 0) return TakeKey(vk);
+    if (vk == VK_F9) return SetConnectMenuVisible(false);
+    if (vk == VK_ESCAPE) {
+        bool strip = g_view == MenuTab::Home && g_settings < 0 && Net().Online() && ClosePlayersStrip();
+        if (!strip) SetConnectMenuVisible(false);
+        return;
+    }
+    // another player's call, shown over the window (Banner)
+    if ((vk == 'Y' || vk == 'N') && !Typing() && PendingCall().answers && AnswerCall(vk == 'Y')) return DropLetter();
+    // the tabs' own keys: from one to another, or away from the one open. A letter among them types where a text is
+    // taken; the skins' tab takes any letter, but its own key's closes it
+    const auto& cfg = Cfg();
+    const std::pair<int, MenuTab> keys[] = {{cfg.playerListKey, MenuTab::Home}, {cfg.skinsKey, MenuTab::Skins},
+                                            {cfg.animsKey, MenuTab::Anims}, {cfg.vehiclesKey, MenuTab::Vehicles}};
+    bool letter = MapVirtualKeyW((UINT)vk, MAPVK_VK_TO_CHAR) != 0;
+    for (auto [key, tab] : keys)
+        if (vk == key && !(letter && (Typing() || (g_view == MenuTab::Skins && tab != MenuTab::Skins)))) {
+            if (letter) DropLetter();
+            return ToggleConnectMenuTab(tab);
+        }
+}
+
+void ToggleConnectMenuTab(MenuTab tab) {
+    if (tab == MenuTab::Home && !Net().Online()) return;
+    if (g_visible && g_settings < 0 && g_view == tab) return SetConnectMenuVisible(false);
+    if (Gfx().Failed() || !(tab == MenuTab::Home ? InPlay() && !game::MenuActive() : GameTabs())) return;
+    if (std::string why = WhyNot(tab); !g_visible && !why.empty()) return TheChat().AddError(why);
+    bool closed = !g_visible;
+    SetConnectMenuVisible(true);
+    g_settings = g_capture = -1;
+    ShowView(tab);
+    if (closed && tab == MenuTab::Anims) g_animsMs = NowMs();
+}
+
+uint64_t ConnectMenuAnimsMs() { return g_visible ? g_animsMs : 0; }
 
 void SetConnectMenuVisible(bool visible) {
     if (visible == g_visible) return;
+    if (!visible) ShowView(MenuTab::Home);
     g_visible = visible;
     g_settings = g_capture = -1;
+    g_animsMs = 0;
+    w::SetFocus("");
     opengames::Forget();  // a request goes with the window, as with the launcher's page
     if (visible) {
         LoadFields();
         if (TheChat().IsOpen()) TheChat().Close();
-        In().SetKeyboardCapture(true);
-        In().SetMouseCapture(true);
-    } else {
-        In().SetKeyboardCapture(false);
-        In().SetMouseCapture(false);
+        return;  // the keys are taken from the first frame on: the U that opens it still reaches the game (a cheat code)
     }
+    if (!std::exchange(g_captured, false)) return;
+    In().SetKeyboardCapture(false);
+    In().SetMouseCapture(false);
 }
 
 bool IsConnectMenuVisible() { return g_visible; }
@@ -229,18 +298,17 @@ void ProcessConnectMenu() {
         g_autoShown = true;
         SetConnectMenuVisible(true);
     }
-    if (g_visible && NowMs() - g_slotsTime > 3000) RefreshSlots();
 }
 
 namespace {
 // ---- the pages at the right. Each fills its Page from the top; the column at the left (RenderConnectMenu) opens them
 
-bool InPlay() { return core::IsPlayerReady(); }
 int Percent(float v) { return (int)std::lround(v * 100.0f); }
 
 // what the column's first items open. A request to a host goes with its page
 void OpenTab(int tab) {
     if (g_tab == TAB_GAMES) g_gamesError.clear(), opengames::Forget();
+    if (g_view != MenuTab::Home) ShowView(MenuTab::Home);
     g_tab = tab, g_settings = -1, g_capture = -1;
     g_formError.clear();
     if (tab == TAB_GAMES) {
@@ -250,19 +318,26 @@ void OpenTab(int tab) {
 }
 
 void PageKeys(sa::Page& p) {
-    const char* names[kBoundKeys] = {TR("Чат", "Chat"), TR("Микрофон", "Microphone"), TR("Список игроков", "Player list"),
-                                     TR("Сесть пассажиром", "Enter as a passenger"), TR("Скины", "Skins"),
-                                     TR("Анимации", "Animations"), TR("Колесо эмоций", "Emote wheel"),
-                                     TR("Личный транспорт", "Personal vehicles")};
+    const char* names[kBoundKeys] = {TR("Чат", "Chat"), TR("Микрофон", "Microphone"), TR("Сесть пассажиром", "Enter as a passenger"),
+                                     TR("Колесо эмоций", "Emote wheel"), TR("Игроки", "Players"), TR("Скины", "Skins"),
+                                     TR("Анимации", "Animations"), TR("Транспорт", "Vehicles")};
+    bool any = false;
     for (int i = 0; i < kBoundKeys; ++i) {
         if (i == 0) p.Section(TR("Во время игры", "While playing"));
-        if (i == kWindowKeys) p.Section(TR("Окна мода", "The mod's windows"));
+        if (i == kTabKeys) p.Section(TR("Быстрый доступ к вкладкам F9", "Shortcuts to the tabs of F9"));
         bool waiting = g_capture == i;
         if (p.Key(names[i], waiting ? TR("нажмите клавишу", "press a key") : KeyName(*BoundKeys()[i]), waiting)) g_capture = waiting ? -1 : i;
+        p.Hint(TR("Щёлкните и нажмите новую клавишу. Delete уберёт её, Esc оставит прежнюю.",
+                  "Click and press the new key. Delete leaves it without one, Esc keeps the old one."));
+        any |= i >= kTabKeys && *BoundKeys()[i];
     }
-    p.Gap(18);
-    p.Note(TR("Щёлкните по действию и нажмите новую клавишу. Esc оставит прежнюю.",
-              "Click an action and press its new key. Esc keeps the old one."));
+    if (!any) return;
+    p.Gap(10);
+    if (p.Action(TR("Убрать эти клавиши, оставить только F9", "Clear these shortcuts, leave only F9"))) {
+        for (int i = kTabKeys; i < kBoundKeys; ++i) *BoundKeys()[i] = 0;
+        g_capture = -1;
+        flow::SaveConnectSettings();
+    }
 }
 
 void PageVoice(sa::Page& p) {
@@ -304,6 +379,7 @@ void PageVoice(sa::Page& p) {
     }
     if (p.Bar("volume", TR("Громкость голосов", "Voices' volume"), Format("%d%%", Percent(cfg.voiceVolume)), cfg.voiceVolume, 0.0f, 2.0f))
         flow::SaveConnectSettings();
+    p.Hint(TR("Громкость каждого игрока меняется в списке игроков.", "Each player's own volume is in the player list."));
 
     p.Section(TR("Ваш микрофон", "Your microphone"));
     device(TR("Микрофон", "Microphone"), known.microphones, cfg.micName);
@@ -320,8 +396,6 @@ void PageVoice(sa::Page& p) {
                sa::kItem, TEXT_RIGHT | TEXT_SHADOW);
     }
     p.y += h;
-    p.Gap(18);
-    p.Note(TR("Громкость каждого игрока меняется в списке игроков.", "Each player's own volume is in the player list."));
 }
 
 void PageGame(sa::Page& p) {
@@ -380,98 +454,6 @@ void PageGraphics(sa::Page& p) {
     if (changed) flow::SaveConnectSettings();
 }
 
-// in a session: who we are, the code for the friend, the players
-void PageSession(sa::Page& p) {
-    auto& g = Gfx();
-    auto& net = Net();
-    float s = g.Scale(), lh = g.LineHeight(FONT_NORMAL), sh = g.LineHeight(FONT_SMALL), ch = g.LineHeight(FONT_MENU_SMALL), h = p.RowHeight();
-    bool host = net.IsHost();
-    p.Title(host ? TR("Сервер запущен", "Server running") : TR("Вы в игре", "Connected"));
-    if (!host) p.Note(Format(TR("Сервер «%s»", "Server \"%s\""), net.ServerName().c_str()), sa::kName, FONT_NORMAL);
-    if (host) {
-        p.Section(TR("Код для друга", "Code for your friend"));
-        p.Gap(6);
-        // our wide capitals, not the game's pricedown: translations swap letters in that font
-        // (a Russian build drew 2QMY as "2qmy")
-        const std::string& code = net.InviteCode();
-        if (code.empty()) {
-            p.Note(TR("Узнаём внешний адрес...", "Finding out the external address..."), sa::kName, FONT_NORMAL);
-        } else {
-            // the code's 20 characters may be wider than the page in the big capitals: the menu's then
-            FontId codeFont = g.TextWidth(FONT_BIG, code) <= p.w ? FONT_BIG : FONT_MENU;
-            g.Text(codeFont, p.x, p.y, code, sa::kGold, TEXT_OUTLINE);
-            p.y += g.LineHeight(codeFont) + 8 * s;
-            // its actions in one line, the second in its place while the first says "Copied"
-            bool copied = NowMs() - g_copiedMs < 1500;
-            const char *copy = TR("Скопировать", "Copy"), *done = TR("Скопировано", "Copied");
-            float ih = g.LineHeight(FONT_MENU) + 12 * s, cw = std::max(g.TextWidth(FONT_MENU, copy), g.TextWidth(FONT_MENU, done));
-            if (sa::Item(p.x, p.y, cw, ih, copied ? done : copy, false, true, copied) && CopyToClipboard(code)) g_copiedMs = NowMs();
-            if (steamjoin::CanInvite()) {  // the game's Steam lobby: a friend joins by Steam's invite
-                const char* steam = TR("Пригласить через Steam", "Invite through Steam");
-                float sw = g.TextWidth(FONT_MENU, steam), sx = p.x + cw + 60 * s;
-                if (sx + sw > p.x + p.w) sx = p.x, p.y += ih;  // a long translation: under it
-                if (sa::Item(sx, p.y, sw, ih, steam, false)) steamjoin::Invite();
-            }
-            p.y += ih + 4 * s;
-        }
-        // for a friend in the same network (a phone on the same Wi-Fi): the address to type in place of the code,
-        // which leads through the router's outer address and back (30.11.2026: such a join fell again and again)
-        static std::string lan;
-        static uint64_t lanMs = 0;
-        if (!lanMs || NowMs() - lanMs > 3000) {
-            lanMs = NowMs();
-            uint32_t ip = nat::LocalIp();
-            lan = ip && nat::IsPrivateIp(ip) ? Format("%s:%d", nat::IpToString(ip).c_str(), Cfg().port) : std::string();
-        }
-        if (!lan.empty()) p.Note(Format(TR("В той же сети: %s", "In the same network: %s"), lan.c_str()));
-    }
-
-    p.Section(host ? Format(TR("Игроки: %d из %d", "Players: %d of %d"), 1 + (int)net.Peers().size(), Cfg().maxPlayers)
-                   : Format(TR("Игроки: %d", "Players: %d"), 1 + (int)net.Peers().size()));
-    auto row = [&](const std::string& name, bool isHost, uint32_t ping, bool me) {
-        g.Text(FONT_NORMAL, p.x, p.y + (h - lh) * 0.5f, me ? name + TR(" (вы)", " (you)") : name, me ? 0xFFFFFFFF : sa::kText, TEXT_SHADOW);
-        g.Text(FONT_MENU_SMALL, p.x + p.w * 0.55f, p.y + (h - ch) * 0.5f, isHost ? TR("хост", "host") : TR("напарник", "partner"),
-               isHost ? sa::kLit : sa::kItem);
-        g.Text(FONT_SMALL, p.x + p.w, p.y + (h - sh) * 0.5f, Format(TR("%u мс", "%u ms"), ping), sa::kName, TEXT_RIGHT);
-        p.y += h;
-    };
-    row(Cfg().nickname, host, net.Rtt(), true);
-    for (auto& [id, peer] : net.Peers()) row(peer.name, peer.isHost, peer.ping, false);
-    std::string ignored, asks = host ? lobbyhost::Text(ignored) : std::string();
-    if (!asks.empty()) {
-        // A request to join, in the place of the player it would be: its question in the middle of the screen, with Y
-        // and N, is not drawn under this window, and the host who copied the link here waits with it open.
-        lobbyhost::Shown();
-        g.Rect(p.x - 12 * s, p.y, p.w + 24 * s, h, sa::kGlow);
-        float right = p.x + p.w;
-        const char* answers[] = {TR("Отказать", "Refuse"), TR("Принять", "Let in")};
-        for (int yes = 0; yes < 2; ++yes) {
-            if (sa::Small(right, p.y + (h - ch) * 0.5f, answers[yes], yes != 0, true)) lobbyhost::Key(yes != 0);
-            right -= g.TextWidth(FONT_MENU_SMALL, answers[yes]) + 24 * s;
-        }
-        FontId f = g.TextWidth(FONT_NORMAL, asks) <= right - p.x ? FONT_NORMAL : FONT_SMALL;  // a long nickname
-        g.Clip(p.x, p.y, right - p.x, h);
-        g.Text(f, p.x, p.y + (h - g.LineHeight(f)) * 0.5f, asks, sa::kLit, TEXT_SHADOW);
-        g.ClipEnd();
-        p.y += h;
-    } else if (host && net.Peers().empty()) {
-        p.Note(TR("Ждём друга...", "Waiting for your friend..."));
-    }
-    if (std::string coming = skinshare::Status(); !coming.empty()) p.Gap(6), p.Note(coming, sa::kLit);
-
-    // the host changes it in the game: the row shows the session's own, the server's answer to everyone; kept in coop.ini
-    // for the next game hosted, as the row of the "Host a game" page keeps it
-    if (host) {
-        p.Section(TR("Правила", "Rules"));
-        bool spawner = net.VehicleSpawner();
-        if (p.Switch(TR("Можно вызвать любой транспорт", "Any vehicle can be called"), spawner, TR("да", "yes"), TR("нет", "no"))) {
-            net.SetVehicleSpawner(spawner);
-            Cfg().vehicleSpawner = spawner;
-            flow::SaveConnectSettings();
-        }
-    }
-}
-
 // an invite link: only how its request goes
 void PageLink(sa::Page& p) {
     p.Title(TR("Вход по ссылке", "Join by a link"));
@@ -502,9 +484,6 @@ void PageGames(sa::Page& p) {
     float s = g.Scale(), lh = g.LineHeight(FONT_NORMAL), sh = g.LineHeight(FONT_SMALL), ch = g.LineHeight(FONT_MENU_SMALL), h = p.RowHeight();
     if (NowMs() - g_gamesRefreshed > 20000 && opengames::Asked() != opengames::Answer::Waiting)
         opengames::Refresh(), g_gamesRefreshed = NowMs();
-    p.Gap(6);
-    if (sa::Small(p.x + p.w, p.y, TR("Обновить", "Refresh"), false, true)) opengames::Refresh(), g_gamesRefreshed = NowMs();
-    p.Note(TR("Выберите игру, и её хост получит вашу заявку.", "Pick a game, and its host gets your request."));
     // the launcher's columns: the host, its mission (the rest), the players, the language. The last two as wide as their
     // heads at least: the window's small capitals ran «ИГРОКИ» into «ЯЗЫК» in 110 px (11.12)
     const char* heads[] = {TR("Хост", "Host"), TR("Миссия", "Mission"), TR("Игроки", "Players"), TR("Язык", "Language")};
@@ -512,7 +491,9 @@ void PageGames(sa::Page& p) {
           colLang = std::max(50 * s, g.TextWidth(FONT_MENU_SMALL, heads[3])), colHost = 238 * s,
           colMission = p.w - colHost - colPlayers - colLang;
     float colX[] = {p.x, p.x + colHost, p.x + colHost + colMission, p.x + colHost + colMission + colPlayers};
-    p.Gap(18);
+    p.Gap(6);
+    if (sa::Small(p.x + p.w, p.y, TR("Обновить", "Refresh"), false, true)) opengames::Refresh(), g_gamesRefreshed = NowMs();
+    p.y += ch + 14 * s;
     for (int i = 0; i < 4; ++i) g.Text(FONT_MENU_SMALL, colX[i], p.y, heads[i], sa::kItem);
     p.y += ch + 6 * s;
     g.Rect(p.x, p.y, p.w, std::max(1.0f, s), sa::kLine);
@@ -535,6 +516,7 @@ void PageGames(sa::Page& p) {
             const opengames::Game& game = list[i];
             bool can = game.Compatible();
             bool hover = p.Row("", can);
+            p.Hint(TR("Выберите игру, и её хост получит вашу заявку.", "Pick a game, and its host gets your request."));
             uint32_t c = !can ? sa::kOff : hover ? sa::kLit : sa::kText;
             std::string what = can ? (game.mission.empty() ? "-" : game.mission)
                                    : TR("Другая версия мода: ", "Mod version ") + game.modVersion;  // the English one fits its narrower column
@@ -675,6 +657,7 @@ void PageHost(sa::Page& p) {
     if (inGame) {
         p.Fixed(TR("Сохранение", "Save"), TR("Текущая игра", "Current game"));
     } else {
+        if (!g_slotsTime || NowMs() - g_slotsTime > 3000) RefreshSlots();
         if (int d = p.Choice(TR("Сохранение", "Save"), g_slots[g_slotIndex].title, !g_slots[g_slotIndex].exists))
             g_slotIndex = (g_slotIndex + d + (int)g_slots.size()) % (int)g_slots.size();
         if (g_slots[g_slotIndex].exists) hostSlot = g_slots[g_slotIndex].slot;
@@ -682,21 +665,29 @@ void PageHost(sa::Page& p) {
     if (int d = p.Choice(TR("Игроков", "Players"), std::to_string(cfg.maxPlayers)))
         cfg.maxPlayers = 2 + (cfg.maxPlayers - 2 + d + proto::kMaxPlayers - 1) % (proto::kMaxPlayers - 1);
 
-    // the host decides for the whole game; saved with the other settings when the server starts
     const char *yes = TR("да", "yes"), *no = TR("нет", "no"), *allowed = TR("разрешены", "allowed"), *banned = TR("запрещены", "not allowed");
-    p.Section(TR("Правила", "Rules"));
-    p.Switch(TR("Урон по напарнику", "Friendly fire"), cfg.friendlyFire, yes, no);
-    p.Switch(TR("Общая жизнь", "Shared life"), cfg.sharedLife, yes, no);
-    p.Switch(TR("Можно вызвать любой транспорт", "Any vehicle can be called"), cfg.vehicleSpawner, yes, no);
-    p.Switch(TR("/tp, /tphere и /goto напарников", "Partners' /tp, /tphere and /goto"), cfg.partnerTeleport, allowed, banned);
-    p.Switch(TR("Чит-коды", "Cheat codes"), cfg.partnerCheats, allowed, banned);
-
-    p.Section(TR("Кто может войти", "Who can join"));
     // the list of open games (features/lobby): strangers ask, the host lets them in with Y
     p.Switch(TR("В списке игр", "In the games list"), cfg.lobbyPublic, yes, no);
-    bool sameMods = cfg.modCheck == 2;
-    if (p.Switch(TR("Только с моими модами", "My mods are required"), sameMods, yes, no)) cfg.modCheck = sameMods ? 2 : 1;
-    enter |= PasswordAndPort(p);
+    p.Hint(TR("Игру увидят все. Войдёт только тот, кого вы примете.", "Everybody sees the game. Only those you let in join."));
+
+    // the rest, folded; a password set there is told on its row
+    p.Gap(6);
+    p.Fold(TR("Дополнительно", "Advanced options"), g_password.empty() || g_hostMore ? "" : TR("пароль задан", "password set"), g_hostMore);
+    if (g_hostMore) {
+        enter |= PasswordAndPort(p);
+        p.Hint(TR("Без пароля войдёт любой, у кого есть код.", "Without a password anyone with the code gets in."));
+        bool sameMods = cfg.modCheck == 2;
+        if (p.Switch(TR("Только с моими модами", "My mods are required"), sameMods, yes, no)) cfg.modCheck = sameMods ? 2 : 1;
+        // the host decides for the whole game; saved with the other settings when the server starts
+        p.Section(TR("Правила", "Rules"));
+        p.Switch(TR("Урон по напарнику", "Friendly fire"), cfg.friendlyFire, yes, no);
+        p.Switch(TR("Общая жизнь", "Shared life"), cfg.sharedLife, yes, no);
+        p.Hint(TR("Если напарник погибнет, сюжетная миссия хоста провалится.", "If a partner dies, the host's story mission fails."));
+        p.Switch(TR("Можно вызвать любой транспорт", "Any vehicle can be called"), cfg.vehicleSpawner, yes, no);
+        p.Switch(TR("/tp, /tphere и /goto напарников", "Partners' /tp, /tphere and /goto"), cfg.partnerTeleport, allowed, banned);
+        p.Switch(TR("Чит-коды", "Cheat codes"), cfg.partnerCheats, allowed, banned);
+        p.Hint(TR("Запрет действует и на вас.", "The ban holds for you too."));
+    }
 
     p.Gap(20);
     bool can = inGame || hostSlot != 0;
@@ -708,13 +699,45 @@ void PageHost(sa::Page& p) {
                                    "You play the prologue alone, and your friend appears next to you when CJ gets on the bike.")
                               : nullptr);
 }
+
+// another player's call, whose place in the middle of the screen this window takes: over it, with its answers
+void Banner(float x, float bottom, float width) {
+    Call call = PendingCall();
+    if (!call.answers) return;
+    auto& g = Gfx();
+    float s = g.Scale(), pad = 28 * s, mh = g.LineHeight(FONT_MENU), h = mh + g.LineHeight(FONT_SMALL) + 26 * s, y = bottom - h;
+    g.Rect(x, y, width, h, w::Background(sa::kSheet));
+    g.Rect(x, bottom - 2 * s, width, 2 * s, sa::kLit);
+    float right = x + width - pad;
+    for (int no = call.answers - 1; no >= 0; --no) {  // from the right
+        const char* label = no ? TR("нет", "no") : TR("да", "yes");
+        float tw = g.TextWidth(FONT_MENU, label);
+        if (sa::Item(right - tw, y, tw, h, label, false)) AnswerCall(!no);
+        right -= tw + 56 * s;
+    }
+    FontId font = FONT_MENU;
+    std::string text = sa::Fit(call.text, right - x - pad, font);
+    g.Text(font, x + pad, y + 10 * s, text, sa::kLit, TEXT_SHADOW);
+    g.Text(FONT_SMALL, x + pad, y + 14 * s + mh, call.hint, sa::kName, TEXT_SHADOW);
+}
 }  // namespace
 
 void RenderConnectMenu() {
+    // our aircraft landed where they are kept: the window by itself, its buttons put it away or open the workshop
+    if (cars::OpenWindow() && !g_visible && GameTabs() && !In().KeyboardCaptured() && !game::cam::WideScreenOn())
+        SetConnectMenuVisible(true), ShowView(MenuTab::Vehicles, true);
     if (!g_visible) return;
+    if (g_view != MenuTab::Home && !GameTabs()) return SetConnectMenuVisible(false);
+    if (!g_captured) {
+        In().SetKeyboardCapture(true);
+        In().SetMouseCapture(true);
+        g_captured = true;
+        In().State().keyDowns.clear();  // older than the window: the key that opened it, the Enter of the chat's /anims
+        In().State().chars.clear();
+    }
     auto& g = Gfx();
     float s = g.Scale();
-    bool online = Net().Online();
+    bool online = Net().Online(), play = GameTabs();
     auto phase = flow::GetPhase();
     bool busy = phase == flow::Phase::StartingServer || phase == flow::Phase::Connecting ||
                 phase == flow::Phase::WaitingWorld || phase == flow::Phase::LoadingWorld || phase == flow::Phase::Reconnecting;
@@ -722,18 +745,25 @@ void RenderConnectMenu() {
 
     // the column at the left, as wide as the widest it can hold: the page keeps its place while the items change
     const char* tabs[TAB_COUNT] = {TR("Подключиться", "Join a game"), TR("Создать игру", "Host a game"), TR("Открытые игры", "Open games")};
+    const std::pair<const char*, MenuTab> views[] = {{TR("Скины", "Skins"), MenuTab::Skins}, {TR("Анимации", "Animations"), MenuTab::Anims},
+                                                     {TR("Транспорт", "Vehicles"), MenuTab::Vehicles}};
     const char* parts[] = {TR("Клавиши", "Keys"), TR("Голос", "Voice"), TR("Игра", "Game"), TR("Графика", "Graphics")};
-    const char *session = TR("Сеанс", "Session"), *leave = TR("Отключиться", "Disconnect"), *alone = TR("Одиночная игра", "Single player");
+    const char *session = TR("Сеанс", "Session"), *players = TR("Игроки", "Players"), *leave = TR("Отключиться", "Disconnect"),
+               *alone = TR("Одиночная игра", "Single player");
     float column = 0;
-    for (const char* t : {tabs[0], tabs[1], tabs[2], parts[0], parts[1], parts[2], parts[3], session, leave, alone})
+    for (const char* t : {tabs[0], tabs[1], tabs[2], views[0].first, views[1].first, views[2].first, parts[0], parts[1], parts[2], parts[3],
+                          session, players, leave, alone})
         column = std::max(column, g.TextWidth(FONT_MENU, t));
 
-    float edge = 64 * s, gap = 56 * s, W = std::min(edge + column + gap + 720 * s + edge, g.Width() - 24 * s), H = 820 * s;
+    // the players and the game's tabs need more room than the forms of the main menu
+    float edge = 64 * s, gap = 56 * s, wide = online || InPlay() ? 1080 * s : 720 * s;
+    float W = std::min(edge + column + gap + wide + edge, g.Width() - 24 * s), H = 820 * s;
     float x = (g.Width() - W) * 0.5f, y = (g.Height() - H) * 0.5f, right = x + W - edge;
     g.Rect(0, 0, g.Width(), g.Height(), w::Background(0x99000000));
     g.Rect(x, y, W, H, w::Background(sa::kSheet));
     sa::Look look;
     w::BeginFrame();
+    Banner(x, y - 12 * s, W);
 
     // ---- the title as "Main Menu" on the game's pages; at its right the language switch (saved at once) and the version
     g.GameText(GAME_FONT_GOTHIC, x + edge, y + 26 * s, COOP_NAME, 66 * s, sa::kLit);
@@ -745,26 +775,34 @@ void RenderConnectMenu() {
         if (sa::Small(lx, hy, label, Cfg().language == lang, true) && Cfg().language != lang) {
             Cfg().language = lang;
             flow::SaveConnectSettings();
-            RefreshSlots();
+            if (g_slotsTime) RefreshSlots();
         }
         lx -= g.TextWidth(FONT_MENU_SMALL, label) + 24 * s;
     }
 
-    // ---- the column: the game first, its settings under it, the way out at the bottom
+    // ---- the column: the session or the ways into one, the game's tabs, the settings under them, the way out at the bottom
     float ih = g.LineHeight(FONT_MENU) + 14 * s, cx = x + edge, top = y + 124 * s, cy = top, bottom = y + H - 40 * s;
+    bool home = g_settings < 0 && g_view == MenuTab::Home;
     if (online || busy) {
-        if (sa::Item(cx, cy, column, ih, session, g_settings < 0)) g_settings = g_capture = -1;
+        if (sa::Item(cx, cy, column, ih, online ? players : session, home) && !home) g_settings = g_capture = -1, ShowView(MenuTab::Home);
         cy += ih;
     } else {
         for (int t = 0; t < TAB_COUNT; ++t, cy += ih)
-            if (sa::Item(cx, cy, column, ih, tabs[t], g_settings < 0 && g_tab == t) && (g_settings >= 0 || g_tab != t || LinkAsked())) OpenTab(t);
+            if (sa::Item(cx, cy, column, ih, tabs[t], home && g_tab == t) && (!home || g_tab != t || LinkAsked())) OpenTab(t);
     }
-    cy += 30 * s;
+    if (InPlay())
+        for (auto [label, tab] : views) {
+            bool open = g_settings < 0 && g_view == tab;
+            if (sa::Item(cx, cy, column, ih, label, open, play) && !open) ShowView(tab);
+            cy += ih;
+        }
+    cy += 22 * s;
     g.Text(FONT_MENU_SMALL, cx, cy, TR("Настройки", "Settings"), sa::kQuiet);
-    cy += g.LineHeight(FONT_MENU_SMALL) + 6 * s;
+    cy += g.LineHeight(FONT_MENU_SMALL) + 4 * s;
     for (int i = 0; i < 4; ++i, cy += ih)
         if (sa::Item(cx, cy, column, ih, parts[i], g_settings == i) && g_settings != i) {
             if (g_tab == TAB_GAMES) OpenTab(TAB_JOIN);  // a request goes with its page
+            ShowView(MenuTab::Home);
             g_settings = i, g_capture = -1;
             VoiceAskDevices();
         }
@@ -774,17 +812,29 @@ void RenderConnectMenu() {
     // ---- the page, its first row level with the column's first item
     float px = cx + column + gap, py = top + (ih - g.LineHeight(FONT_NORMAL) - 10 * s) * 0.5f;
     sa::Page page{px, py, right - px, bottom, py};
+    if (!g_viewWhy.empty() && (g_viewWhy = WhyNot(g_view)).empty()) ShowView(g_view);  // it can be used again
+    bool form = g_settings >= 0 || (g_view == MenuTab::Home && !online && (busy || g_tab != TAB_GAMES || LinkAsked()));
+    if (form) page.w = std::min(page.w, 800 * s);  // a value too far from its name is hard to follow
     if (g_settings == 0) PageKeys(page);
     else if (g_settings == 1) PageVoice(page);
     else if (g_settings == 2) PageGame(page);
     else if (g_settings == 3) PageGraphics(page);
-    else if (online) PageSession(page);
+    else if (!g_viewWhy.empty()) page.Note(g_viewWhy, sa::kName, FONT_NORMAL);
+    else if (g_view == MenuTab::Skins) RenderSkinsView(page);
+    else if (g_view == MenuTab::Anims) RenderAnimsView(page);
+    else if (g_view == MenuTab::Vehicles) RenderVehiclesView(page);
+    else if (online) RenderPlayersView(page);
     else if (busy) PageBusy(page, phase);
     else if (g_tab == TAB_GAMES && LinkAsked()) PageLink(page);
     else if (g_tab == TAB_GAMES) PageGames(page);
     else if (g_tab == TAB_HOST) PageHost(page);
     else PageJoin(page);
 
+    if (!page.hint.empty()) {  // what the row under the mouse does, in one line at the bottom
+        FontId font = FONT_SMALL;
+        std::string hint = sa::Fit(page.hint, right - px, font);
+        g.Text(font, px, bottom + 8 * s, hint, sa::kName, TEXT_SHADOW);
+    }
     if (closed) SetConnectMenuVisible(false);
     w::EndFrame();
     w::DrawCursor();

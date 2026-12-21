@@ -1,4 +1,4 @@
-# SA:Together v2.0.1
+# SA:Together v2.0.2
 
 <p align="center">
   <a href="https://github.com/RI-CV/SA-Together/releases/latest/download/sa_together.exe"><b>⬇ Descargar SA:Together (sa_together.exe)</b></a>
@@ -30,12 +30,12 @@ las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
 
 - Modo cooperativo para hasta cuatro jugadores, con sincronización del mundo y las misiones, y nivel de búsqueda
   compartido (`SharedWanted`) entre compañeros cercanos.
-- Interfaz propia en español: la ventana F9 sigue el estilo de los menús del juego, y las demás usan una paleta ámbar; teletransportes `/tpm` y `/tpq`, autos personales y aeronaves con
+- Interfaz propia en español: F9 reúne en una sola ventana, con el estilo de los menús del juego, los jugadores, las skins, las animaciones y los vehículos; teletransportes `/tpm` y `/tpq`, autos personales y aeronaves con
   helipuertos y hangares (`PersonalCars`).
 - Desafíos multijugador de 2 a 4 jugadores (`Contest`), además de actividades, carreras, skins propias y rueda de gestos.
 - Sistema ambiental 100 % local `living-world`: peatones con accesorios y rutinas, fauna urbana y vida en los bares
   (`BarLife`), incluidos vehículos que los jugadores pueden robar.
-- Personalización: personajes de la historia en F4 (pestaña "Historia"), voz del personaje a elegir, vehículos en F5
+- Personalización: personajes de la historia en F9, Skins (pestaña "Historia"), voz del personaje a elegir, vehículos en F9
   con filtro por tipo y búsqueda por teclado, y botones laterales del mouse asignables a cualquier acción.
 - Lanzador e instalador `sa_together.exe` en español, inglés y ruso, con el estilo de los menús del juego: instala el
   mod desde cero, crea partidas o se une a ellas, muestra las skins en 3D, gestiona los mods y avisa de los que chocan,
@@ -152,19 +152,19 @@ sacarlo, y el mundo del host lo conserva.
   <img src="docs/images/drive-by.gif" width="49%" alt="CJ maneja con su compañero al lado, y disparan desde las ventanas en movimiento">
 </p>
 
-### Vehículos personales (F5)
+### Vehículos personales
 
 Cada jugador tiene hasta 4 vehículos personales. Al guardar un vehículo en el garaje de un escondite, una ventana
 pregunta si se quiere como personal, y se le puede poner una placa con el nombre del jugador o con el texto que
-escriba (8 caracteres). El tuneo, el color, los daños y el estado se guardan solos. Se pide desde la ventana F5 y sale
+escriba (8 caracteres). El tuneo, el color, los daños y el estado se guardan solos. Se pide desde F9, Vehículos, y sale
 en la calle más cercana, uno a la vez. Si se destruye, se recupera por $1000. En el mapa se ve con un icono según el
 tipo de vehículo, del color del jugador; los de los demás se pueden ocultar en F9, Ajustes, Juego.
 
-Guardar el vehículo desde F5 funciona aunque haya gente adentro: desaparece y cada ocupante queda donde estaba. Si un
+Guardar el vehículo desde F9 funciona aunque haya gente adentro: desaparece y cada ocupante queda donde estaba. Si un
 jugador sale de la partida, su vehículo queda en el mundo, abierto para todos y con un icono gris, y nadie puede
 guardarlo como propio. Si ese jugador vuelve, el vehículo se cierra, saca a quien esté adentro y desaparece a los
 30 segundos. Si el host marca "Permitir sacar cualquier vehículo" al crear la partida, o después en F9 durante la
-partida, la pestaña "Todos los vehículos" de F5 deja sacar cualquier vehículo del juego (spawner libre); entonces el vehículo de quien salió se queda
+partida, la pestaña "Todos los vehículos" de F9, Vehículos, deja sacar cualquier vehículo del juego (spawner libre); entonces el vehículo de quien salió se queda
 como uno más. Esa pestaña filtra por tipo (Todos, Autos, Motos, Aéreos y Barcos) junto con el buscador: las flechas y
 RePág/AvPág eligen un vehículo, también mientras se escribe, y Enter lo saca. Todos ven al instante si el host lo
 permite.
@@ -181,7 +181,7 @@ permite.
 Además de los autos, cada jugador tiene 2 espacios para aviones y helicópteros. Se guardan en los hangares del
 aeropuerto de Las Venturas y de Verdant Meadows, en las zonas marcadas frente a los hangares de Los Santos y San
 Fierro, y los helicópteros también en cualquier H del mapa, aterrizando en su centro. Al aterrizar en esos lugares
-con una aeronave que no es personal, pregunta si se la quiere quedar; con la propia, se abre F5 para guardarla. Al
+con una aeronave que no es personal, pregunta si se la quiere quedar; con la propia, se abre F9 en Vehículos para guardarla. Al
 guardarla, el personaje siempre queda de pie en el suelo.
 
 Los aviones salen en la pista del aeropuerto desbloqueado más cercano y los helicópteros en el centro de la H más
@@ -238,11 +238,11 @@ La ventana de SA:Together, el chat, los avisos, las animaciones, las armas y los
 inglés y ruso. El idioma se elige arriba a la derecha de la ventana F9 (ES, EN, RU), y cada jugador elige el suyo: el
 host puede jugar en español y el compañero en inglés.
 
-<p align="center"><img src="docs/images/fork/f2-espanol.jpg" alt="La ventana de jugadores (F2) en español" width="600"></p>
+<p align="center"><img src="docs/images/fork/f2-espanol.jpg" alt="La lista de jugadores en español" width="600"></p>
 
 ### Animaciones
 
-La tecla U abre la ventana de animaciones. Tiene 234 animaciones: emociones, poses, acciones y bailes del juego,
+En F9, Animaciones, hay 234 animaciones: emociones, poses, acciones y bailes del juego,
 16 animaciones para dos (saludos de mano, saludos de pandilla, una mano en el hombro, un trato, un regalo, una
 discusión, un beso) y 72 animaciones de paquetes de otros autores, entre ellas bailes, breakdance y parkour. Las
 pestañas tienen las animaciones principales de los servidores de rol de SA-MP: sentarse, acostarse, fumar, comer, el
@@ -254,7 +254,7 @@ animación corta se detiene con cualquier movimiento. Tus propias animaciones en
 `coop/anims`: otro jugador las ve si tiene el mismo archivo. Las animaciones de los paquetes vienen con el mod, se
 cargan solas y no reemplazan nada del juego. Cuando escribes en el chat, CJ gesticula un momento como si hablara.
 
-La rueda de gestos (F10) tiene 8 huecos. En la ventana de animaciones, las teclas 1 a 8 ponen la animación elegida en
+La rueda de gestos (F10) tiene 8 huecos. En F9, Animaciones, las teclas 1 a 8 ponen la animación elegida en
 un hueco.
 
 <p align="center">
@@ -264,7 +264,7 @@ un hueco.
 
 ### Skins
 
-La tecla F4 abre la ventana de skins. Tiene las personas comunes del juego en pestañas (hombres, mujeres, pandillas,
+En F9, Skins, están las personas comunes del juego en pestañas (hombres, mujeres, pandillas,
 servicios), paquetes de skins de otros autores que vienen con el mod (nuevos miembros de Families, Ballas, Vagos y
 Aztecas, pandillas de San Fierro y Las Venturas, motociclistas, peatones beta y peatones quitados del juego) y tus
 propias skins, hasta 512. Tiene buscador (basta con escribir, sin importar las tildes), favoritos (estrella o Tab) y
@@ -292,13 +292,13 @@ diálogos de las misiones no cambian.
 Las skins propias también se añaden, activan, desactivan o borran desde la pestaña Skins del lanzador.
 
 La skin propia que lleva cada jugador se descarga sola en los juegos de los demás, sin reiniciar, y es temporal: se
-borra al salir de la partida. En la pestaña "Jugadores" de F4 se puede guardar para siempre ("Guardar", o "Guardar
+borra al salir de la partida. En la pestaña "Jugadores" de F9, Skins, se puede guardar para siempre ("Guardar", o "Guardar
 todo" para todas), y el botón del pack del host descarga todas las skins del host que falten. Esto se apaga en F9,
 Ajustes, Juego, "Skins de otros".
 
 <p align="center">
-  <img src="docs/images/fork/skins-propias.jpg" width="49%" alt="La pestaña de skins propias de F4 con su retrato">
-  <img src="docs/images/fork/skins-jugadores.jpg" width="49%" alt="La pestaña Jugadores de F4 con la skin de otro jugador y el pack del host">
+  <img src="docs/images/fork/skins-propias.jpg" width="49%" alt="La pestaña de skins propias con su retrato">
+  <img src="docs/images/fork/skins-jugadores.jpg" width="49%" alt="La pestaña Jugadores de las skins con la skin de otro jugador y el pack del host">
   <img src="docs/images/skins.gif" width="49%" alt="La ventana de skins: vistas previas de los paquetes y la skin de Families elegida en CJ">
   <img src="docs/images/skin-cutscene.gif" width="49%" alt="Una cinemática con Big Smoke: el host interpreta a CJ con una skin de mujer, los compañeros con las suyas">
 </p>
@@ -393,7 +393,7 @@ nombre en el perfil. Se apaga en F9, Ajustes, Juego, o en las opciones del lanza
 
 Hay chat de texto y chat de voz, y cuanto más lejos está el compañero, más bajo suena (con `proximity = 2` en la
 sección `[voice]` de `coop.ini`, un compañero a más de 60 m o en otro interior no se oye). El volumen y el silencio de
-cada jugador se ajustan en F2 (botón del altavoz; también con la rueda del ratón o las flechas) y se recuerdan por su nombre; en F9, Ajustes, Voz, están el modo, la
+cada jugador se ajustan en F9, Jugadores (botón del altavoz; también con la rueda del ratón o las flechas) y se recuerdan por su nombre; en F9, Ajustes, Voz, están el modo, la
 distancia, el volumen general, los altavoces, el micrófono y su ganancia. Un punto de ruta que un jugador marca en el
 mapa aparece en el radar de los demás (con más de un compañero, el de cada uno en el color de su flecha), y una casa
 que compra un jugador aparece comprada para todos. Cada uno elige el color de su flecha en la ventana F9 o con
@@ -411,11 +411,11 @@ Los compañeros cercanos comparten el nivel de búsqueda: sube al nivel más alt
 individual. Algunos desafíos (baloncesto, casino, baile, lowriders, estadios, carreras y triatlones) admiten hasta
 cuatro jugadores; el billar conserva el formato original de dos.
 
-En F2, el botón "Estadísticas" muestra las de cada jugador en esta sesión: tiempo conectado, muertes, asesinatos,
+En F9, Jugadores, el botón "Estadísticas" muestra las de cada jugador en esta sesión: tiempo conectado, muertes, asesinatos,
 vehículos destruidos, kilómetros a pie, al volante y en el aire, y dinero ganado.
 
 <p align="center">
-  <img src="docs/images/fork/estadisticas.jpg" width="49%" alt="Las estadísticas de la sesión de los dos jugadores en F2">
+  <img src="docs/images/fork/estadisticas.jpg" width="49%" alt="Las estadísticas de la sesión de los dos jugadores">
   <img src="docs/images/chat.jpg" width="49%" alt="El chat de los jugadores y el nombre sobre otro jugador con su vida y arma">
 </p>
 
@@ -485,7 +485,8 @@ cambió el protocolo de red y **no se conecta con las versiones 1.x** ni con otr
 
 El host presiona F9, abre "Crear partida", elige una partida guardada y hace clic en "Iniciar servidor". Si
 el host ya está en el juego, el servidor se crea a partir de la partida actual. Debajo de ella, el host elige
-cuántos van a jugar: 2, 3 o 4. En "Reglas", "Fuego amigo" permite que los jugadores se hieran entre sí, y
+cuántos van a jugar: 2, 3 o 4. En "Opciones avanzadas" están la contraseña, el puerto, los mods y las
+reglas: "Fuego amigo" permite que los jugadores se hieran entre sí, y
 "Permitir sacar cualquier vehículo" activa el spawner libre; durante la partida se cambia con la misma opción de F9,
 bajo la lista de jugadores, y todos lo ven en el chat. Un par de segundos después la ventana muestra un código
 como `XXXXX-XXXXX-XXXXX-XXXXX`, que el host envía a sus amigos. El código contiene la dirección IP externa del host,
@@ -516,7 +517,7 @@ amigo ve que el servidor no responde, incluso en una red doméstica. Si un antiv
 
 | Tecla | Qué hace |
 |---|---|
-| F9 | la ventana de SA:Together |
+| F9 | la ventana de SA:Together: partida, jugadores (dinero, regalar dinero y armas, volumen de voz, estadísticas, /tp y /tphere con un clic), skins, animaciones, vehículos y ajustes |
 | T | chat: Enter envía un mensaje, Esc cierra el chat |
 | B | chat de voz mientras se mantiene la tecla (el modo se elige en la ventana F9) |
 | G | subir como pasajero al auto más cercano, por la puerta más cercana |
@@ -524,26 +525,26 @@ amigo ve que el servidor no responde, incluso en una red doméstica. Si un antiv
 | Y / N | sí o no a una pregunta en el centro de la pantalla (/tp, una invitación, un desafío). En el marcador de una misión el host la empieza de inmediato con Y, y en el objetivo de una misión Y deja de esperar a los compañeros |
 | Cruceta derecha / izquierda | con mando: lo mismo que Y y N |
 | Botón derecho del mouse | en un vehículo con arma: asomarse y apuntar, disparar con el botón izquierdo |
-| F2 | los jugadores: dinero, regalar dinero y armas, volumen de voz, estadísticas de la sesión y, con más de dos jugadores, sus números y /tp y /tphere con un clic |
-| U | animaciones: emociones, poses, acciones, bailes, animaciones para dos y las propias |
 | Botones laterales del mouse | sin acción de fábrica: se asignan a cualquier acción de F9, Ajustes, Teclas, también al micrófono |
 | F10 | la rueda de gestos |
-| F4 | skins: las personas comunes del juego, los personajes de la historia, los paquetes, las propias y las de los demás jugadores |
-| F5 | vehículos personales: hasta 4 autos y 2 aeronaves, el taller de aeronaves y, si el host lo permite, cualquier vehículo con filtro por tipo |
 | F7 | ocultar la interfaz y volver a mostrarla |
 | Enter / Esc | en una cinemática: proponer saltarla, aceptar / rechazar |
+
+Las pestañas Jugadores, Skins, Animaciones y Vehículos de F9 no tienen tecla propia. Quien quiera un atajo a una de ellas
+lo asigna en F9, Ajustes, Teclas; "Quitar estos atajos y dejar solo F9" los borra todos. En las versiones anteriores eran
+F2, F4, U y F5: al actualizar se quitan una vez.
 
 El chat admite los comandos `/help`, `/players`, `/goto x y [z]` (ir a un lugar del mapa: sin z busca el suelo o el
 agua, y sin números muestra la posición actual), `/tp` (ir con tu compañero: con tu auto en la calle, a pie dentro de un edificio, y a la superficie si está nadando) y
 `/tphere` (traer a tu compañero). Con más de dos jugadores el comando lleva el número del jugador: `/tp 2`,
-`/tphere 3`. La ventana F2 muestra los números. `/tpm` lleva a la marca del mapa y `/tpq <número o palabra>` a un
+`/tphere 3`. F9, Jugadores, muestra los números. `/tpm` lleva a la marca del mapa y `/tpq <número o palabra>` a un
 lugar conocido (grove, ls, sf, lv, vm, tfls, loco, tfsf, waa, tflv); `/tpq` solo muestra la lista. Tu compañero responde a `/tp` y `/tphere` con Y o N. El host puede
 expulsar a un jugador con `/kick <apodo> [motivo]` y, al crear la partida, desactivar `/tp`, `/tphere` y `/goto`
-para los compañeros. El comando `/anims` abre la ventana de animaciones, y `/anims` con un número reproduce esa
+para los compañeros. El comando `/anims` abre F9 en Animaciones, y `/anims` con un número reproduce esa
 animación de inmediato.
 
-Las teclas de chat, pasajero, lista de jugadores, voz y animaciones se cambian en la ventana F9, página "Teclas",
-donde también se asignan los botones laterales del mouse. Allí también se
+Las teclas de chat, micrófono, pasajero, rueda de gestos y pestañas se cambian en F9, Ajustes, Teclas, donde también se
+asignan los botones laterales del mouse; Supr deja una acción sin tecla. Allí también se
 eligen el modo del micrófono (mientras se mantiene la tecla, una pulsación lo enciende y apaga, siempre encendido o
 apagado) y la opacidad del menú (25–100 %). La sección `[game]` de `coop\coop.ini` puede ocultar la marca del
 compañero en el radar (`partner_blip = 0`) y el nombre sobre su cabeza (`name_tags = 0`), para un tiroteo en el que hay
@@ -625,7 +626,7 @@ El código sigue Feature-Sliced Design. Cada uno de los cuatro programas es una 
 src/
 ├── client/        coop.asi, corre dentro del juego
 │   ├── app/       punto de entrada, bucle principal, parches del juego
-│   ├── pages/     las ventanas (F9, F2, F4, F5, animaciones)
+│   ├── pages/     la ventana F9; sus pestañas están en widgets/
 │   ├── widgets/   lo que se dibuja sobre el juego
 │   ├── features/  historia y cinemáticas, progreso, garajes, voz, clima, paracaídas, estadísticas y más
 │   ├── entities/  sesión, jugador, vehículo, vehículos personales, peatón, misión, perfil
@@ -667,7 +668,7 @@ protocolo se describen en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
   ([LibertyCity](https://libertycity.net/files/gta-san-andreas/26294-new-moves-breakdance-somersaults-and-more.html)), acrobacias de Spirit
   ([LibertyCity](https://libertycity.net/files/gta-san-andreas/34680-acrostreet-and-tricking-mod-v1.html)), parkour de Paul_Cortez
   ([MTA wiki](https://wiki.multitheftauto.com/wiki/EngineLoadIFP)).
-- Las skins de la pestaña Paquetes de F4 (`package/coop/skinpacks`) vienen de mods de otros autores con su permiso,
+- Las skins de la pestaña Paquetes (`package/coop/skinpacks`) vienen de mods de otros autores con su permiso,
   solo los modelos nuevos de cada uno: las pandillas Families, Ballas, Vagos y Aztecas de CemeteryBlunts con recursos de Endochronic,
   Cleon77, INNOCENT KILLAZ, Flaqko, Vados, Qube, Thiago555aug y Junior_Djjr ([1](https://libertycity.net/files/gta-san-andreas/207900-hq-families-pack-rosa-quality.html),
   [2](https://libertycity.net/files/gta-san-andreas/206135-hq-ballas-pack-rosa-quality.html), [3](https://libertycity.net/files/gta-san-andreas/203021-hq-vagos-pack-rosa-quality.html),

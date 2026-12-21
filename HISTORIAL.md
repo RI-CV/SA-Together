@@ -30,6 +30,30 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 6. **Release en GitHub:** la etiqueta la publica sola (`.github/workflows/build.yml`): "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se publica. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 
+## 2.0.2 — 2026-12-21 (PATCH; etiqueta `v2.0.2`)
+
+Cambian el cliente, el lanzador y los textos de `/help` del servidor. El protocolo sigue en 68, así que se conecta con la 2.0.0 y la 2.0.1.
+
+### Novedades y cambios
+- F9 reúne las ventanas del mod. Con conexión se abre en **Jugadores**; sin conexión, en Unirse o Crear partida, como antes. Dentro del juego tiene también las pestañas Skins, Animaciones y Vehículos.
+- Solo F9 abre el menú: F2, F4, U y F5 quedan sin definir, también en las instalaciones que ya las tenían (una sola vez; si habías elegido otra tecla, se respeta). Quien quiera atajos a las pestañas puede asignarlos en F9, Teclas; pulsados otra vez, cierran F9.
+- F9, Teclas: Supr deja cualquier acción sin tecla, y «Quitar estos atajos y dejar solo F9» borra los cuatro de las pestañas de una vez. El lanzador también admite Supr.
+- Jugadores incluye lo que mostraba «Partida»: el código para tu amigo, la invitación por Steam, la dirección local y la regla de los vehículos. Al ver las estadísticas, ocupan ese lugar.
+- Al pasar el ratón por un botón de la lista de jugadores, abajo se lee qué hace.
+- Los avisos de otros jugadores (teletransporte, gestos, desafíos, solicitudes para entrar) se ven encima de F9 y se responden con Y y N, con la cruceta del mando o con el ratón. Si estás escribiendo en un cuadro de texto, Y y N son letras.
+- Jugadores, Skins, Animaciones, Vehículos y la pregunta del garaje usan el mismo estilo que F9. Las letras grises son más claras y las notas de ayuda solo salen en la fila que señala el ratón.
+- Crear partida: a la vista quedan el nombre, la partida, el número de jugadores y si aparece en la lista. Contraseña, puerto, mods y reglas pasan a «Opciones avanzadas»; si hay contraseña, se indica en esa fila.
+- La pregunta al guardar un vehículo en un garaje sigue siendo una ventana aparte. Al aterrizar en un hangar, F9 se abre solo en Vehículos.
+
+### Problemas conocidos resueltos
+- Los botones de `/tp` y `/tphere` de la lista de jugadores ya aparecen también con un solo compañero.
+- Con F9 abierto ya se ven y se pueden responder las preguntas de los demás jugadores.
+- Las tablas de ayuda, los avisos y las guías ya no mencionan teclas que no abren nada.
+
+### Problemas conocidos
+- En la partida de un host con la 2.0.1 o la 2.0.0, tres líneas de `/help` salen en inglés para quien juega en español.
+- Project2DFX: con la distancia de visión alta, el mapa puede parpadear un momento al bajar muy rápido del cielo al suelo, y a veces algunos árboles y otros objetos.
+
 ## 2.0.1 — 2026-12-21 (PATCH; etiqueta `v2.0.1`)
 
 Se conecta con la 2.0.0, pero conviene que todos actualicen: varios arreglos solo se notan del todo cuando ambos jugadores los tienen.

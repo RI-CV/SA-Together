@@ -36,6 +36,7 @@ std::wstring OnOff(bool on) { return on ? TR(L"Вкл.", L"On") : TR(L"Выкл.
 std::wstring PressKey() { return TR(L"Нажмите клавишу", L"Press a key"); }
 
 std::wstring KeyName(int vk) {
+    if (!vk) return TR(L"Нет", L"None");
     if ((vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')) return std::wstring(1, (wchar_t)vk);
     if (vk >= VK_F1 && vk <= VK_F24) return L"F" + std::to_wstring(vk - VK_F1 + 1);
     if (vk == VK_MBUTTON) return TR(L"Колесо мыши", L"Mouse wheel");
@@ -76,8 +77,8 @@ struct KeyEntry {
     const char* key;
     int def;
 };
-const KeyEntry kKeys[] = {{"keys", "chat", 'T'}, {"keys", "enter_as_passenger", 'G'}, {"keys", "player_list", VK_F2},
-                          {"keys", "skins", VK_F4}, {"voice", "push_to_talk_key", 'B'}};
+const KeyEntry kKeys[] = {{"keys", "chat", 'T'}, {"keys", "enter_as_passenger", 'G'}, {"keys", "player_list", 0},
+                          {"keys", "skins", 0}, {"voice", "push_to_talk_key", 'B'}};
 
 class Settings : public ui::Page {
 public:
@@ -343,18 +344,19 @@ private:
         int row = m_capture;
         m_capture = -1;
         if (vk == VK_ESCAPE) return;
-        if (vk == VK_F9 || vk == 'U') {
-            m_keyError = TR(L"На F9 и U уже есть окна мода. Выберите другую клавишу.", L"F9 and U open the mod's windows already. Choose another key.");
+        if (vk == VK_F9) {
+            m_keyError = TR(L"F9 открывает окно мода. Выберите другую клавишу.", L"F9 opens the mod's window. Choose another key.");
             return;
         }
         const KeyEntry& k = m_section == Section::Voice ? kKeys[4] : kKeys[row - 1];
-        coopcfg::SetInt(k.section, k.key, vk);
+        coopcfg::SetInt(k.section, k.key, vk == VK_DELETE ? 0 : vk);
         ui::Play(ui::Sound::Select);
         ui.Again();
     }
 
     // one key for two actions of the mod
     bool Duplicate(int key) const {
+        if (!key) return false;
         int same = 0;
         for (const KeyEntry& k : kKeys) same += coopcfg::GetInt(k.section, k.key, k.def) == key;
         return same > 1;
@@ -368,7 +370,7 @@ private:
         else if (m_section == Section::Game && focus == 4) text = TR(L"«Как в игре»: разрешение берётся из настроек самой игры.", L"«The game's»: the resolution comes from the game's own settings.");
         else if (m_section == Section::Voice && focus == 4) text = TR(L"Чем дальше напарник, тем тише его голос. При «До 60 м» дальше 60 метров и в другом помещении его не слышно.", L"The farther a partner, the quieter the voice. With «Up to 60 m» nothing is heard farther away or in another interior.");
         else if (m_section == Section::Voice && focus == 2) text = TR(L"«Держать клавишу»: микрофон включён, пока клавиша нажата. «Нажать клавишу»: первое нажатие включает его, второе выключает.", L"«Hold the key»: the microphone is on while the key is down. «Press the key»: the first press turns it on, the next one off.");
-        else if (m_section == Section::Keys) text = TR(L"F9 открывает окно SA:Together, а U открывает анимации. Эти две клавиши не меняются.", L"F9 opens the SA:Together window and U the animations. These two keys stay as they are.");
+        else if (m_section == Section::Keys) text = TR(L"F9 открывает окно SA:Together, эта клавиша не меняется. Delete оставит действие без клавиши.", L"F9 opens the SA:Together window and stays as it is. Delete leaves an action without a key.");
         else if (m_section == Section::Launcher && focus == 4) text = TR(L"Друзья в Discord видят, что вы играете в SA:Together, миссию и ник хоста.", L"Friends in Discord see that you play SA:Together, the mission and the host's nickname.");
         else if (m_section == Section::Launcher && focus == 5) text = TR(L"Хост зовёт друга приглашением Steam, и его игра входит сама. Steam при этом показывает в профиле игру «Spacewar».", L"The host invites a friend from Steam, and the friend's game joins by itself. Steam shows the game «Spacewar» in the profile meanwhile.");
         else if (m_section == Section::Launcher && focus == 2) text = TR(L"«Сам»: новая версия ставится при запуске лаунчера, если игра закрыта. «Спрашивать»: только по кнопке «Обновить».", L"«By itself»: a new version goes in when the launcher starts and the game is closed. «Ask»: only by the «Update» button.");

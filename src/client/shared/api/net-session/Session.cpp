@@ -247,8 +247,8 @@ void Session::HandleService(uint8_t id, Reader& r) {
                 chat.AddSystem(IsHost() ? TR("Чит-коды запрещены всем, и вам тоже.", "Cheat codes are off for everyone, you too.")
                                         : TR("Хост запретил чит-коды.", "The host turned cheat codes off."));
             if (m_vehicleSpawner)
-                chat.AddSystem(TR("Здесь можно вызвать любой транспорт: окно F5, вкладка «Весь транспорт».",
-                                  "Any vehicle can be called here: the vehicles window, the \"Every vehicle\" tab."));
+                chat.AddSystem(TR("Здесь можно вызвать любой транспорт: F9, «Транспорт», вкладка «Весь транспорт».",
+                                  "Any vehicle can be called here: F9, Vehicles, the \"Every vehicle\" tab."));
             if (m_phoneHost) LOGI("The host plays on a phone");
             if (onOnline) onOnline();
             break;
@@ -388,8 +388,8 @@ void Session::HandleService(uint8_t id, Reader& r) {
             bool on = r.U8() != 0;
             if (!r.Ok() || on == m_vehicleSpawner) break;
             m_vehicleSpawner = on;  // the F5 window shows or hides "Every vehicle" by it on its next frame
-            chat.AddSystem(on ? TR("Хост разрешил вызывать любой транспорт: окно F5, вкладка «Весь транспорт».",
-                                   "The host let anyone call any vehicle: the vehicles window, the \"Every vehicle\" tab.")
+            chat.AddSystem(on ? TR("Хост разрешил вызывать любой транспорт: F9, «Транспорт», вкладка «Весь транспорт».",
+                                   "The host let anyone call any vehicle: F9, Vehicles, the \"Every vehicle\" tab.")
                               : TR("Хост запретил вызывать любой транспорт.", "The host turned off calling any vehicle."));
             break;
         }

@@ -1,5 +1,5 @@
 // The emote wheel (EmoteWheel.h). The emotes and what they do are the feature's (features/anims), as in the U window.
-#include "pages/anims-menu/EmoteWheel.h"
+#include "widgets/anims-menu/EmoteWheel.h"
 
 #include <windows.h>
 
@@ -111,8 +111,8 @@ void RenderEmoteWheel() {
     }
     g.Text(FONT_MENU, mx, my - mh, TR("Эмоции", "Emotes"), w::kSaBlue, TEXT_CENTER | TEXT_OUTLINE);
     g.Text(FONT_SMALL, mx, my + 4 * s, TR("Щелчок или 1-8", "Click or 1-8"), 0xFFE6E9EF, TEXT_CENTER | TEXT_OUTLINE);
-    g.Text(FONT_SMALL, mx, my + ry + bh * 0.5f + 16 * s, TR("Поменять эмоции: окно U, цифра 1-8 на выбранной анимации",
-                                                           "To change them: the U window, 1-8 on the chosen animation"),
+    g.Text(FONT_SMALL, mx, my + ry + bh * 0.5f + 16 * s, TR("Поменять эмоции: F9, «Анимации», цифра 1-8 на выбранной анимации",
+                                                           "To change them: F9, Animations, 1-8 on the chosen animation"),
            0xFFE6E9EF, TEXT_CENTER | TEXT_OUTLINE);
     w::DrawCursor();
     if (play < 0) return;

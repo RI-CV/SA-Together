@@ -94,9 +94,10 @@ src/
     │   ├── patches/           parches del motor para el modo cooperativo
     │   ├── crash-handler/     crash.log y detector de bloqueos
     │   └── diagnostics/       registro detallado del arranque (verbose_log)
-    ├── pages/                 ventanas: connect-menu (F9), players-menu (F2), skins-menu (F4),
-    │                          vehicles-menu (F5), anims-menu (U y rueda F10)
-    ├── widgets/               overlay (avisos y preguntas en pantalla), party (lista de jugadores)
+    ├── pages/                 connect-menu, la ventana F9
+    ├── widgets/               pestañas de F9: players-menu, skins-menu, vehicles-menu (con la
+    │                          pregunta del garaje), anims-menu (y la rueda F10); overlay (avisos y
+    │                          preguntas en pantalla), party (lista de jugadores)
     ├── features/              una carpeta por función; la más grande es story/ (misiones, cinemáticas,
     │                          carreras, billar, desafíos, trabajos secundarios...)
     ├── entities/              session (flujo de la partida), player, vehicle, ped, personal-car, skin,
@@ -492,9 +493,9 @@ del juego (`CFont`). No se usa ImGui.
 La interfaz se dibuja desde la última llamada 2D del juego (`CDebug::DebugDisplayTextBuffer`). Si otro plugin
 intercepta esa llamada sin encadenarla, se dibuja antes de terminar la actualización de la cámara.
 
-- `pages/`: las ventanas F9, F2, F4, F5 y la de animaciones.
-- `widgets/`: avisos y preguntas en el centro de la pantalla (Y/N) y la lista de jugadores.
-- `shared/ui/chat`, `input` (teclado, ratón y mando), `widgets` (controles comunes).
+- `pages/`: la ventana F9, la única que toma el teclado y el ratón para sus pestañas (`widgets/*-menu`).
+- `widgets/`: esas pestañas, avisos y preguntas en el centro de la pantalla (Y/N) y la lista de jugadores.
+- `shared/ui/chat`, `input` (teclado, ratón y mando), `sa-menu` (estilo y filas de F9), `widgets` (controles comunes).
 - F7 oculta el HUD del juego y la interfaz del mod; `clean_screen` la quita por completo.
 
 ---

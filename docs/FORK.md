@@ -10,11 +10,11 @@ voz, chat) y agrega lo siguiente. Las imágenes son capturas de las pruebas auto
 
 Toda la interfaz en español: ventanas, chat, avisos, animaciones, armas y mensajes del servidor. Se elige en F9 (RU, EN, ES).
 
-![Ventana de jugadores (F2) en español](images/fork/f2-espanol.jpg)
+![Lista de jugadores en español](images/fork/f2-espanol.jpg)
 
 ## Skins y animaciones
 
-- Skins propias con nombre y retrato, hasta 512, con buscador, favoritos y categorías en F4.
+- Skins propias con nombre y retrato, hasta 512, con buscador, favoritos y categorías en F9, Skins.
 - Rueda de gestos (F10) con 8 animaciones a elección.
 - La skin propia que lleva cada jugador se descarga sola en los demás juegos, sin reiniciar. Se puede guardar para siempre
   o bajar de una vez todo el paquete de skins del host.
@@ -22,7 +22,7 @@ Toda la interfaz en español: ventanas, chat, avisos, animaciones, armas y mensa
 
 | | |
 |---|---|
-| ![Skins propias en F4](images/fork/skins-propias.jpg) | ![Rueda de gestos](images/fork/rueda-gestos.jpg) |
+| ![Skins propias](images/fork/skins-propias.jpg) | ![Rueda de gestos](images/fork/rueda-gestos.jpg) |
 | ![Skins de otros jugadores](images/fork/skins-jugadores.jpg) | ![Mods que faltan para entrar](images/fork/mods-faltantes.jpg) |
 
 ## Conexión
@@ -36,7 +36,7 @@ Toda la interfaz en español: ventanas, chat, avisos, animaciones, armas y mensa
 |---|---|
 | ![Reconexión automática](images/fork/reconexion.jpg) | ![/tp dentro de Ammu-Nation](images/fork/tp-interior.jpg) |
 
-## Vehículos personales (F5)
+## Vehículos personales
 
 - Hasta 4 vehículos por jugador: al guardar uno en un garaje, pregunta si se quiere como personal.
 - Placa con el nombre del jugador o con el texto que escriba. Tuneo, color y daños se guardan solos.
@@ -70,6 +70,6 @@ Toda la interfaz en español: ventanas, chat, avisos, animaciones, armas y mensa
 ## Más
 
 - Locales con horario (bares, clubes, tiendas de noche) abiertos a cualquier hora mientras hay partida, para entrar con o sin el host.
-- Estadísticas de la sesión en F2: tiempo, muertes, asesinatos, vehículos destruidos, kilómetros y dinero ganado de cada jugador.
+- Estadísticas de la sesión en F9, Jugadores: tiempo, muertes, asesinatos, vehículos destruidos, kilómetros y dinero ganado de cada jugador.
 
-![Estadísticas de la sesión en F2](images/fork/estadisticas.jpg)
+![Estadísticas de la sesión](images/fork/estadisticas.jpg)

@@ -77,7 +77,7 @@ How to invite a friend:
   The code changes every time you create a game. The old one stops working. If you set a
   password, your friend types it along with the code. Steam needs no password.
 
-Checkboxes above the "Start the server" button:
+Options above the "Start the server" button. Most of them are in "Advanced options":
 
   Friendly fire           Players can hurt and kill each other.
   Shared life             If any player dies, the mission fails. Without it a dead player
@@ -87,7 +87,7 @@ Checkboxes above the "Start the server" button:
   for partners
   No cheat codes for      Cheats work for nobody, you included.
   anyone
-  Any vehicle can be      Everyone may call any vehicle in the F5 window.
+  Any vehicle can be      Everyone may call any vehicle: F9, Vehicles.
   called
   My mods are required    Without it a friend who lacks your modloader mods gets in with a
                           warning.
@@ -179,15 +179,12 @@ is off, forward port 7788 (UDP and TCP) to the host's computer in the router.
 
 5. KEYS AND COMMANDS
 --------------------
-  F9                  the SA:Together window
+  F9                  the SA:Together window: players (money, giving money or a weapon,
+                      voice volume), skins, animations, vehicles and settings
   T                   chat: Enter sends, Esc closes
   B                   talk into the microphone while the key is held
   G                   get in as a passenger. If you stand on a car, hold on to it
   Y and N             yes and no to a question in the middle of the screen
-  F2                  players: money, giving money or a weapon, voice volume
-  U                   animations
-  F4                  skins
-  F5                  personal vehicles
   F10                 the emote wheel
   F7                  hide the interface and bring it back
   Right mouse button  in a car with a gun: lean out and aim, fire with the left button
@@ -199,9 +196,10 @@ is off, forward port 7788 (UDP and TCP) to the host's computer in the router.
   On a gamepad: hold Triangle for half a second to get in as a passenger, D-pad right is yes,
   D-pad left is no.
 
-  The keys T, G, F2 and B are changed in the F9 window, button "Settings". There you also choose
-  how the microphone works: while the key is held, by a press, always or never. The farther
-  away your friend is, the quieter you hear them.
+  The keys are changed in the F9 window, "Keys". Delete leaves an action without a key. The
+  players, skins, animations and vehicles have no key of their own; give them one there if you
+  want. "Voice" sets how the microphone works: while the key is held, by a press, always or
+  never. The farther away your friend is, the quieter you hear them.
 
 Chat commands:
   /tp                 teleport to your friend. They answer Y or N
@@ -216,8 +214,8 @@ Chat commands:
   /tpq                quick places: the number or the word goes after it
   /goto x y z         go to a point of the map
 
-  With more than two players add the number of the player: /tp 2. The numbers are in the F2
-  window. Outdoors you go with your car. Into a building you go on foot, and to a swimmer you
+  With more than two players add the number of the player: /tp 2. The numbers are in F9,
+  Players. Outdoors you go with your car. Into a building you go on foot, and to a swimmer you
   come out at the surface of the water.
 
 
@@ -335,22 +333,22 @@ chooses the colour of their arrow, waypoint and nickname in the F9 window.
 
 10. PLAYERS, ANIMATIONS AND SKINS WINDOWS
 -----------------------------------------
-F2, players:
+F9, Players:
   * The $ button gives money. Type the amount and press "Give".
   * The pistol button gives a weapon. If your friend already has another weapon of that kind,
     yours comes back to you.
-  * With more than two players the arrow to the right asks to teleport to a player, the arrow
+  * The arrow to the right asks to teleport to a player, the arrow
     to the left brings the player to you.
   * The speaker button opens the volume of that player's voice: a slider from 0 to 200% (the
     mouse wheel and the arrows move it too) and "Mute". Each player has a volume of their own, and it is kept for next time.
 
-U, animations:
+F9, Animations:
   * Choose an animation and press "Play" or Enter. Space or F stops it.
   * Animations for two work when your friend stands next to you. They answer Y or N.
   * Put your own animations (.ifp files) into the coop\anims folder and restart the game. Your
     friend sees them if they have the same files.
 
-F4, skins:
+F9, Skins:
   * Choose a skin and press "Wear". "CJ again" takes it off.
   * Everyone sees the skin. It stays after loading and in cutscenes.
   * You can change only on foot and not during a cutscene.
