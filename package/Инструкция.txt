@@ -638,7 +638,7 @@ F9 не открывает окно SA:Together.
   или сохранение.
 
 Игра вылетела.
-  Напишите об этом на https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/issues и приложите логи. Их
+  Напишите об этом на https://github.com/RI-CV/SA-Together/issues и приложите логи. Их
   собирает лаунчер: "Помощь", потом "Собрать логи". Без лаунчера возьмите из папки coop
   файлы coop.log, coop.old.log и crash.log.
 

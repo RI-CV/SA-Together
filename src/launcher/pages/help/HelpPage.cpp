@@ -16,7 +16,7 @@ using namespace gfx;
 
 namespace {
 
-constexpr wchar_t kSite[] = L"https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op";
+constexpr wchar_t kSite[] = L"https://github.com/RI-CV/SA-Together";
 
 class Help : public ui::Page {
 public:
