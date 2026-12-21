@@ -31,7 +31,7 @@ BEGIN
             VALUE "OriginalFilename", COOP_ORIGINAL_NAME
             VALUE "ProductName", COOP_NAME
             VALUE "ProductVersion", COOP_VERSION_STR
-            VALUE "Comments", "https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op"
+            VALUE "Comments", "https://github.com/RI-CV/SA-Together"
         END
     END
     BLOCK "VarFileInfo"

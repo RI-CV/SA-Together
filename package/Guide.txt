@@ -419,7 +419,7 @@ Wanted stars do not go away.
   Pay 'n' Spray, a bribe or saving the game.
 
 The game crashed.
-  Write about it at https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/issues
+  Write about it at https://github.com/RI-CV/SA-Together/issues
   and attach the logs. The launcher collects them: "Help", then "Collect the logs". Without the launcher take
   coop.log, coop.old.log and crash.log from the coop folder.
 

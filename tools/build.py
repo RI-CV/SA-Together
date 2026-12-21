@@ -327,7 +327,7 @@ def assemble_dist(debug):
     zt = ROOT / "third_party" / "zerotier"
     (licenses / "ZeroTier.txt").write_text(
         "coop.asi, coop-server.exe and sa_together.exe carry the core of ZeroTier One 1.16.2 (c) ZeroTier, Inc., under the Mozilla Public "
-        "License 2.0. Its source: third_party/zerotier of https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op\n\n" +
+        "License 2.0. Its source: third_party/zerotier of https://github.com/RI-CV/SA-Together\n\n" +
         (zt / "LICENSE-MPL.txt").read_text(encoding="utf-8"), encoding="utf-8")
     shutil.copy2(zt / "ext" / "prometheus-cpp-lite-1.0" / "LICENSE", licenses / "prometheus-cpp-lite.txt")
     shutil.copy2(zt / "ext" / "nlohmann" / "LICENSE.MIT", licenses / "nlohmann-json.txt")

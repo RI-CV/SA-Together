@@ -5,9 +5,9 @@
 
 namespace coop::launcher::release {
 
-constexpr const char* kRepo = "rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op";
+constexpr const char* kRepo = "RI-CV/SA-Together";
 // the archive is taken from the repository's own releases only (09.12: a cached list could have named any address)
-constexpr const char* kAssets = "https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/download/";
+constexpr const char* kAssets = "https://github.com/RI-CV/SA-Together/releases/download/";
 
 // A list of a release's text, «Что нового» or «Исправления»: its items as they are written there, with ** and `
 struct Section {

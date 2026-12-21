@@ -1,11 +1,11 @@
 # SA:Together v2.0.1
 
 <p align="center">
-  <a href="https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/latest/download/sa_together.exe"><b>⬇ Descargar SA:Together (sa_together.exe)</b></a>
+  <a href="https://github.com/RI-CV/SA-Together/releases/latest/download/sa_together.exe"><b>⬇ Descargar SA:Together (sa_together.exe)</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/latest">Última versión</a>
+  <a href="https://github.com/RI-CV/SA-Together/releases/latest">Última versión</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases">Todas las versiones</a>
+  <a href="https://github.com/RI-CV/SA-Together/releases">Todas las versiones</a>
 </p>
 
 <p align="center">
@@ -426,7 +426,7 @@ primero bájalo a la 1.0 US, por ejemplo con GTA SA Downgrader.
 
 **Instalación en un clic (recomendada):**
 
-1. Descarga [`sa_together.exe`](https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/latest/download/sa_together.exe). El enlace siempre da el lanzador de la última
+1. Descarga [`sa_together.exe`](https://github.com/RI-CV/SA-Together/releases/latest/download/sa_together.exe). El enlace siempre da el lanzador de la última
    versión. Ábrelo desde cualquier carpeta (por ejemplo, Descargas) o ponlo antes en la carpeta de GTA San Andreas
    1.0 US.
 2. Si no está junto a `gta_sa.exe`, pulsa **Elegir carpeta** e indica la de GTA San Andreas. Después pulsa **Instalar**.
@@ -436,7 +436,7 @@ a la carpeta del juego. Si el juego no tiene cargador ASI, ofrece instalar el de
 original queda como `vorbisHooked.dll`). Ese cargador deja escribible el código del juego, como Ultimate ASI
 Loader, para que funcionen los plugins antiguos, y cada actualización lo renueva. Después pasa a la pantalla principal, lista para "Jugar".
 
-**A mano (alternativa):** descarga `SA-Together-vX.Y.Z.zip` desde [la última versión](https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases/latest).
+**A mano (alternativa):** descarga `SA-Together-vX.Y.Z.zip` desde [la última versión](https://github.com/RI-CV/SA-Together/releases/latest).
 
 1. Extrae el `.zip` en la carpeta raíz del juego, junto a `gta_sa.exe`; deben quedar allí `coop.asi`,
    `sa_together.exe`, `install.bat` y la carpeta `coop`.

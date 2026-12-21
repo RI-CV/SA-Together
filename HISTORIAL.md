@@ -44,6 +44,7 @@ Se conecta con la 2.0.0, pero conviene que todos actualicen: varios arreglos sol
 - Con GInput y `ControlsSet=2`, los demás ya ven y oyen los disparos a pie. También se ven bien los disparos de los otros cuando eres tú quien juega con el mando, y apuntar desde el asiento del pasajero usa el gatillo correcto.
 - La barra de vida de un compañero usa su vida máxima real (hasta 176), sobre su cabeza y en el panel de grupo. Lo mismo con el chaleco.
 - Lanzador: con una carpeta propia en `[game] user_dir` de `coop.ini`, se vuelven a ver las partidas guardadas, y las copias de seguridad las incluyen. Antes salían vacías.
+- El repositorio pasó a `RI-CV/SA-Together`, y el lanzador, los enlaces y las guías usan ya esa dirección. Los lanzadores anteriores ven las versiones nuevas, pero no pueden descargarlas: para pasar a esta hay que bajar `sa_together.exe` o el `.zip` de la página de GitHub.
 
 ### Problemas conocidos
 - Project2DFX: con la distancia de visión alta, el mapa puede parpadear un momento al bajar muy rápido del cielo al suelo, y a veces algunos árboles y otros objetos.
