@@ -86,6 +86,10 @@ private:
         update::Status up = update::Get();
         const game::Check& game = game::Current();
         std::wstring problem = Problem(game);
+        // the installed mod's version in the bottom right corner, over the character (none before it is installed)
+        if (!game.mod.empty() && game.mod != "?")
+            g.Text(style::kBody, W - 24, H - 36, L"v" + Utf8ToWide(game.mod), colour::kWhite, Edge::Bold,
+                   Align::Right);
 
         // the start, or what the player must do first
         bool working = up.phase == update::Phase::Working;
