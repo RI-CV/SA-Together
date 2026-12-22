@@ -15,3 +15,6 @@ __pycache__/
 
 # the built-in relay's login and password (src/server/features/internet/BuiltInRelay.h): written by the release build
 src/server/features/internet/TurnSpec.inc
+
+# Instrucciones locales del asistente: no van al repositorio
+CLAUDE.md
