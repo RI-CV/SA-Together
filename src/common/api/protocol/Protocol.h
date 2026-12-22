@@ -315,6 +315,12 @@ enum MsgId : uint8_t {
                               // str its player's nickname, str plate, u8 kind. Open to all and nobody's personal one; once
                               // that player is back it is locked, emptied and gone in 30 s (not with the free spawner)
     G_SESSION_STATS = 195,    // reliable: the sender's figures of this session (features/session-stats), every 5 s
+    G_PED_PROP = 196,         // reliable: what a person the sender owns and announced carries and does (features/living-world,
+                              // LivingSync.h): u16 its net id, u8 prop, u32 seed, u8 flags, u8 routine. A game without a
+                              // handler for it draws nothing on the copy: no new protocol version
+    G_BAR_SCENE = 197,        // reliable: who runs a bar's scene (features/living-world BarLife, LivingSync.h): u8 op, u16 bar,
+                              // u8 room, then the op's. A game without a handler builds its own scene as before (it never says
+                              // HELLO, and the others keep theirs local while it is in the session)
 
     G_VOICE = 200,            // unreliable: voice frame
     G_LAST = 255,

@@ -54,6 +54,16 @@ void LivingWorld::Update() {
     else if (core::IsOnMission()) why = Pause::MISSION;
     else if (me->AreaCode() != 0 && !InBarRoom(me)) why = Pause::INTERIOR;  // a bar's room is the one it goes on in
     else if (PeopleInPool() > kCrowd) why = Pause::CROWD;
+    // the other games' people with a prop: drawn here whatever ours does (the models read for them once)
+    if (me) {
+        if (!m_loaded && CopiesWantAssets() && !CutsceneOn()) {
+            m_loaded = true;
+            if (!LoadAssets())
+                LOGW("Living world: no prop in %s for the other players' people",
+                     WideToUtf8(Cfg().coopDir + L"assets\\living").c_str());
+        }
+        TickCopies(why == Pause::NONE && m_active);
+    }
     if (why != m_pause) {
         if (why != Pause::NONE && m_active) Shutdown();
         if (me) LOGI("Living world: %s", why == Pause::NONE ? "on" : Format("paused (%s)", PauseName((int)why)).c_str());
@@ -67,7 +77,7 @@ void LivingWorld::Update() {
             LOGW("Living world: no prop in %s, it stays off", WideToUtf8(Cfg().coopDir + L"assets\\living").c_str());
             return;
         }
-        m_active = true;
+        m_active = m_loaded = true;
     }
     CVector at = me->GetPosition();
     bool inBar = me->AreaCode() != 0;
@@ -117,6 +127,7 @@ void LivingWorld::Shutdown() {
 void LivingWorld::OnGameShutdown() {
     DropAllBars(false);
     DropAllPeds(false);
+    ForgetCopies();
     DropAllRats();
     DropAllBirds();
     m_active = false;
@@ -126,11 +137,16 @@ void LivingWorld::OnGameShutdown() {
 void LivingWorld::OnGameExit() {
     DropAllBars(false);
     DropAllPeds(false);
+    ForgetCopies();
     DropAllRats();
     DropAllBirds();
     FreeAssets();
-    m_active = false;
+    m_active = m_loaded = false;
 }
+
+void LivingWorld::OnSessionEnd() { ForgetCopies(); }
+void LivingWorld::OnPeerJoin(uint8_t) { RetellPeds(); }
+void LivingWorld::OnPeerResync(uint8_t) { RetellPeds(); }
 
 namespace {
 struct Reg {

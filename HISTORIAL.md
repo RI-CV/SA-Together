@@ -31,6 +31,15 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 6. **Release en GitHub:** la etiqueta crea la release sola (`.github/workflows/build.yml`) como **borrador**: "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se crea. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 7. **Firma (desde 2.0.3):** en el PC del mantenedor, `py -3 tools/sign_release.py vX.Y.Z` descarga el zip del borrador, firma la lista de sus archivos (Ed25519) con la clave privada de `%USERPROFILE%\SA-Together-firma\release-signing.key`, sube `SA-Together-vX.Y.Z.sig` y, si se confirma, publica la release. Sin `.sig` el lanzador no instala la versión. La clave privada nunca se sube a GitHub, ni a un secreto de la CI, ni se comparte; guardar una copia fuera del PC (memoria USB o gestor de contraseñas). Las releases anteriores a 2.0.3 se pueden firmar igual para que sigan instalándose desde el lanzador.
 
+## Sin publicar (será la 2.0.4, PATCH)
+
+Cambia solo el cliente (`coop.asi`). El protocolo sigue en 68: los dos mensajes nuevos son `G_` que el servidor reenvía sin conocerlos, y una 2.0.3 los ignora.
+
+### Novedades y cambios
+- **Mundo vivo, accesorios y rutinas sincronizados:** todos ven lo mismo en un peatón que se comparte. El juego dueño del peatón decide qué lleva en la mano (modelo exacto incluido) y qué rutina hace (mirar el reloj, fumar, beber), y lo avisa con el mensaje nuevo `G_PED_PROP` (196) en cuanto Peds lo anuncia, en cada cambio y cada 5 s. Las copias solo dibujan lo que reciben, aunque ese jugador tenga el mundo vivo apagado. Los peatones lejanos, que no se anuncian, siguen siendo de cada juego.
+- Si el peatón pasa a otro juego (su dueño lo entrega o se va), el nuevo dueño hereda el accesorio cuando su mundo vivo está activo; si no, lo retira. El accesorio que vino con una rutina se va con ella. Si el peatón desaparece, todos retiran el accesorio a la vez. Ratas y pájaros siguen siendo locales.
+- Pruebas: `py -3 tools/tests/run_living_sync_tests.py` comprueba el formato de los mensajes, que un juego sin el manejador los ignora y la migración sin accesorios duplicados ni colgados.
+
 ## 2.0.3 — 2026-12-22 (PATCH; etiqueta `v2.0.3`)
 
 Cambian el cliente y el lanzador. El protocolo sigue en 68 y el servidor solo se recompila con las banderas de seguridad, así que se conecta con las 2.0.x anteriores.
