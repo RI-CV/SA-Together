@@ -31,9 +31,9 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 6. **Release en GitHub:** la etiqueta crea la release sola (`.github/workflows/build.yml`) como **borrador**: "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se crea. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 7. **Firma (desde 2.0.3):** en el PC del mantenedor, `py -3 tools/sign_release.py vX.Y.Z` descarga el zip del borrador, firma la lista de sus archivos (Ed25519) con la clave privada de `%USERPROFILE%\SA-Together-firma\release-signing.key`, sube `SA-Together-vX.Y.Z.sig` y, si se confirma, publica la release. Sin `.sig` el lanzador no instala la versión. La clave privada nunca se sube a GitHub, ni a un secreto de la CI, ni se comparte; guardar una copia fuera del PC (memoria USB o gestor de contraseñas). Las releases anteriores a 2.0.3 se pueden firmar igual para que sigan instalándose desde el lanzador.
 
-## Sin publicar (será la 2.0.4, PATCH)
+## 2.0.4 — 2026-12-22 (PATCH; etiqueta `v2.0.4`)
 
-Cambia solo el cliente (`coop.asi`). El protocolo sigue en 68: los dos mensajes nuevos son `G_` que el servidor reenvía sin conocerlos, y una 2.0.3 los ignora.
+Cambia el cliente (`coop.asi`); el servidor y el lanzador solo cambian de número. El protocolo sigue en 68: los dos mensajes nuevos son `G_` que el servidor reenvía sin conocerlos, y una 2.0.3 los ignora, así que se juega con las 2.0.x anteriores.
 
 ### Novedades y cambios
 - **Mundo vivo, accesorios y rutinas sincronizados:** todos ven lo mismo en un peatón que se comparte. El juego dueño del peatón decide qué lleva en la mano (modelo exacto incluido) y qué rutina hace (mirar el reloj, fumar, beber), y lo avisa con el mensaje nuevo `G_PED_PROP` (196) en cuanto Peds lo anuncia, en cada cambio y cada 5 s. Las copias solo dibujan lo que reciben, aunque ese jugador tenga el mundo vivo apagado. Los peatones lejanos, que no se anuncian, siguen siendo de cada juego.
@@ -43,6 +43,11 @@ Cambia solo el cliente (`coop.asi`). El protocolo sigue en 68: los dos mensajes 
 - Traspaso y limpieza a 80 m: cuando el dueño se aleja más de 80 m (o sale del salón), la escena pasa al jugador más cercano que siga dentro de ese radio, que la vuelve a crear igual (misma hora y nivel) en cuanto desaparecen las copias del dueño anterior; si la gente ya había huido o atacado, no se repite. Si no queda nadie cerca, la escena se acaba para todos. Si el dueño se desconecta, se borra lo que quedó de sus copias y otro jugador cercano la reclama.
 - Compatibilidad: si en la sesión hay alguien con la 2.0.3 (no anuncia que comparte escenas), todos siguen creando sus escenas por separado, como antes.
 - Pruebas: `py -3 tools/tests/run_living_sync_tests.py` comprueba el formato de los dos mensajes, que un juego sin el manejador los ignora, la migración de accesorios sin duplicados ni colgados, la elección determinista del dueño, el traspaso y la limpieza a 80 m.
+- README: la vida ambiental explica qué se comparte desde esta versión.
+
+### Problemas conocidos resueltos
+- Un mismo peatón ya no lleva cosas distintas en cada pantalla: antes cada juego elegía por su cuenta sus accesorios y rutinas.
+- Con dos jugadores en un bar ya no hay dos escenas superpuestas ni gente que solo ve uno: antes cada juego creaba la suya, local, con sus propias reacciones.
 
 ### Problemas conocidos
 - Al traspasar una escena de bar, la gente del dueño anterior se cambia por la del nuevo en los mismos sitios unos 1,5 s después (en la prueba local, casi imperceptible).
