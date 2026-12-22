@@ -1,6 +1,6 @@
 # Historial de SA:Together
 
-Registro de versiones del mod y reglas para publicarlas. SA:Together es un fork de SA:COOP (0.3.6 desde la 2.0.0, 0.3.5 antes) para GTA San Andreas 1.0 US, con un máximo de 4 jugadores.
+Registro de versiones del mod y reglas para publicarlas. SA:Together es un fork de SA:COOP (0.3.6 desde la 2.0.0, 0.3.5 antes) para GTA San Andreas 1.0 US, con un máximo de 8 jugadores (4 hasta la 2.0.4).
 
 ## Reglamento de Versionado y Releases (Merge a main)
 
@@ -30,6 +30,33 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 5. **Etiqueta:** después del merge, en `main`: `git tag -a vX.Y.Z -m "SA:Together vX.Y.Z"` y `git push origin vX.Y.Z`. La versión 1.0.0 es la única con etiqueta corta (`v1.0`), de antes de esta norma.
 6. **Release en GitHub:** la etiqueta crea la release sola (`.github/workflows/build.yml`) como **borrador**: "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se crea. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 7. **Firma (desde 2.0.3):** en el PC del mantenedor, `py -3 tools/sign_release.py vX.Y.Z` descarga el zip del borrador, firma la lista de sus archivos (Ed25519) con la clave privada de `%USERPROFILE%\SA-Together-firma\release-signing.key`, sube `SA-Together-vX.Y.Z.sig` y, si se confirma, publica la release. Sin `.sig` el lanzador no instala la versión. La clave privada nunca se sube a GitHub, ni a un secreto de la CI, ni se comparte; guardar una copia fuera del PC (memoria USB o gestor de contraseñas). Las releases anteriores a 2.0.3 se pueden firmar igual para que sigan instalándose desde el lanzador.
+
+## Sin publicar (propuesta: 2.1.0, MINOR)
+
+Sube `MINOR`: cambia la jugabilidad (hasta 8 jugadores, modo Freeroam con Mod Menú) sin romper el protocolo, que **sigue en 68**. Lo nuevo viaja en campos finales que una 2.0.x no lee (`Hello::slots`) o en bytes que ya existían: el interruptor del host usa `C_FREEROAM`/`S_FREEROAM` (14/38, los del «cualquier vehículo» de la 2.0.4, con el mismo byte), el estado de los trucos globales va en `G_CHEAT` (108) con una forma que la 2.0.4 descarta, y rampas, curas y estrellas en el `G_` nuevo `G_FREEROAM` (198), que el servidor reenvía sin conocerlo. Los IDs 15 y 40 no existen en el protocolo y el 196 es `G_PED_PROP` del mundo vivo: no se reutiliza ninguno. Una 2.0.x juega con la 2.1.0 en partidas de hasta 4; en una de más, el servidor la rechaza con el motivo. Cambian `coop.asi`, `coop-server.exe` y `sa_together.exe`.
+
+### Novedades y cambios
+- **Hasta 8 jugadores:** el host elige de 2 a 8 en el lanzador (Crear partida) y en F9. El servidor numera a los jugadores por debajo del máximo del host y rechaza a un juego de 4 plazas (2.0.4 o anterior) cuando el máximo pasa de 4: «esta partida es para más de 4 jugadores: actualiza SA:Together a la 2.1.0 o posterior». Públicos y Favoritos muestran `X/8` (o `X/<máximo>`); un lanzador anterior no muestra partidas de más de 4, a las que no podría entrar. F9 › Jugadores entra con 8 filas (más compactas desde 5) y la lista de compañeros de la izquierda se compacta con más de 3.
+- **Modo Freeroam en lugar de «Se puede pedir cualquier vehículo»:** interruptor del host en el lanzador (Crear partida), en F9 y en `server.ini` (`freeroam`, con `vehicle_spawner` y `--vehicle-spawner` aún aceptados). En `coop.ini` la clave antigua `[connect] vehicle_spawner` pasa sola a `freeroam` y se borra (mod y lanzador).
+- **Mod Menú** (F6 por defecto), a la izquierda entre el chat y el radar, con flechas, Enter y Retroceso; funciona en juego libre y en misiones de la historia. Con Freeroam apagado no se abre y avisa de que el host debe activarlo. Dos teclas nuevas en F9 › Teclas y en el lanzador (Opciones › Teclas): el menú (`keys/mod_menu`) y la **rampa rápida** delante del vehículo (`keys/ramp`, J).
+  - **Vehículos:** pedir cualquier vehículo por categoría (coches, motos y bicis, aviones, helicópteros, barcos), sincronizado como el resto; hasta 3 a la vez por jugador y 4 s entre uno y otro: al pasar del límite se borra el más antiguo sin nadie dentro. Reparar y voltear.
+  - **Taller:** las 194 piezas del juego en cualquier coche, también las que no son de ese modelo (marcadas con `*`), colores 1 y 2 y vinilos; nitro e hidráulica incluidos. Las copias de los demás muestran las piezas.
+  - **Rampas:** delante del vehículo según posición, rumbo y velocidad, con su tecla o desde el menú; todos los juegos crean el objeto (con colisión). Hasta 5 por jugador, espera configurable (1-30 s, 3 por defecto) y duración configurable (10-300 s, 30). Se van al acabar su tiempo, al salir su dueño, al terminar la sesión o con «Quitar mis rampas».
+  - **Teletransporte:** 45 lugares en cuatro grupos (mapa, interiores, interiores de misiones y escenarios sin usar), con el interior comprobado, la colisión cargada y el rumbo de llegada; si no hay suelo seguro en 3 s, vuelve a la última posición segura. Ir hasta un jugador (`/tp`) y traerlo (`/tphere`, solo el host).
+  - **Cámara:** modo espectador con la cámara de otro jugador cercano (hasta 250 m, mismo interior) y salida limpia; cámara libre (WASD, Q/E, flechas, Shift) a menos de 200 m del jugador, con opción de ocultar el HUD como F7; ninguna de las dos pisa una escena.
+  - **Jugador:** curar y chaleco (el propio; el de otro, solo el host), nivel de búsqueda de 0 a 6 (el propio; el de otro, solo el host), estadísticas de CJ (cuerpo, conducción, armas, otras) y armas por tipo: dar con 100, 500 o 9999 balas, quitar, recargar y quitar todas.
+  - **Mundo y ambiente:** clima, hora exacta y reloj detenido, solo el host y para todos; los compañeros los ven sin poder cambiarlos. Tráfico y peatones de cada jugador en su propio juego (0-200 % de lo que pone el juego o su misión).
+  - **Trucos:** personales (cada uno para sí: salud infinita, munición infinita, megasalto, jetpack, etc.) y globales (tráfico agresivo, peatones armados, coches voladores, gravedad, etc.), que solo cambia el host y se replican a todos; el compañero los ve encendidos o apagados y, si intenta tocarlos, un aviso. Un compañero que escribe un truco global vuelve al estado del host.
+- Pruebas nuevas en `tools/tests/run_freeroam_tests.py`: reglas del Mod Menú y de Freeroam, `coop.ini` (teclas y migración), 8 jugadores (mensajes, lista pública, propiedad) y carga con 8 clientes simulados contra un `coop-server` local.
+
+### Problemas conocidos resueltos
+- Los arrays y listas pensados para 4 jugadores (puertas de garaje, posiciones de los compañeros al lado del jugador, lista de compañeros) ya cuentan hasta 8.
+
+### Problemas conocidos
+- Probado con 8 clientes simulados (protocolo real) y en las pruebas automáticas; falta una partida real con 5-8 `gta_sa.exe`.
+- Las piezas de otro modelo solo van en coches: motos, barcos, aeronaves, trenes y juguetes RC no tienen marcos de piezas. Si el modelo del coche no tiene el marco de una pieza, no se pone (aviso en el menú) para que el juego no se cierre.
+- Pedir vehículos sigue sin funcionar en misiones peligrosas, en interiores o con el jugador impedido (las mismas reglas que los vehículos personales). El teletransporte a lugares no se hace desde dentro de un vehículo.
+- Altura y orientación exactas de cada modelo de rampa sin comprobar en el juego.
 
 ## 2.0.4 — 2026-12-22 (PATCH; etiqueta `v2.0.4`)
 
