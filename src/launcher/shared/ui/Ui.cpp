@@ -156,7 +156,7 @@ bool Ui::Link(std::wstring_view text, float x, float y, Align align) {
     Rect r{left - 6, y - 4, w + 12, g.LineHeight(style::kSmall) + 8};
     int idx = Take(r);
     bool focused = idx == m_focus;
-    g.Text(style::kSmall, left, y, text, focused ? colour::kSelected : colour::kNormal, Edge::Bold);
+    g.Text(style::kSmall, left, y, text, focused ? colour::kSelected : colour::kSmallIdle, Edge::Bold);
     bool chosen = (m_in.click && Hover(r)) || (focused && m_in.key == VK_RETURN);
     if (chosen) Play(Sound::Select), m_again = true;
     return chosen;

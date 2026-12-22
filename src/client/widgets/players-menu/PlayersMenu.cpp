@@ -394,6 +394,8 @@ void Host(sa::Page& p) {
 }  // namespace
 
 uint64_t g_passCopiedMs = 0, g_regenArmedMs = 0, g_regenDoneMs = 0;
+std::string g_blockArmedId;  // "Block" clicked once on this server_id's line
+uint64_t g_blockArmedMs = 0;
 std::string g_joinedHostId, g_joinedHost;
 
 void SetJoinedHost(const std::string& serverId, const std::string& host) { g_joinedHostId = serverId, g_joinedHost = host; }
@@ -409,7 +411,7 @@ void HostIdRow(sa::Page& p) {
         g_idCopiedMs = now;
     p.Hint(TR("Щелчок копирует ID. Кто его сохранит, узнает ваши игры.", "Click to copy it. Friends who save it recognize your games."));
     if (p.y + p.RowHeight() > p.bottom) return;
-    if (p.Key(TR("Пропуск друга", "Friend's pass"), now - g_passCopiedMs < 1500 ? TR("Скопирован", "Copied") : TR("Скопировать", "Copy"), false) &&
+    if (p.Key(TR("Ваш пропуск друга", "Your friend's pass"), now - g_passCopiedMs < 1500 ? TR("Скопирован", "Copied") : TR("Скопировать", "Copy"), false) &&
         w::CopyText(identity::PassOf(key, Cfg().nickname))) {
         g_passCopiedMs = now;
         identity::MarkPassShared();  // from now on a private game is announced to its holders
@@ -432,7 +434,8 @@ void FriendRows(sa::Page& p) {
         if (p.y + h > p.bottom) return;
         const bool trusted = favorites::Trusted(id);
         float right = p.x + p.w;
-        bool block = p.Act(right, TR("Заблокировать", "Block"));
+        const bool armed = g_blockArmedId == id && NowMs() - g_blockArmedMs < 4000;  // a second click within 4 s blocks
+        bool block = p.Act(right, armed ? TR("Нажмите ещё раз", "Click again") : TR("Заблокировать", "Block"));
         bool trust = p.Act(right, trusted ? TR("Не доверять", "Remove trust") : TR("Доверять", "Trust"));
         auto& g = Gfx();
         FontId font = FONT_NORMAL;  // Fit may take the small letters
@@ -440,7 +443,8 @@ void FriendRows(sa::Page& p) {
         g.Text(font, p.x, p.y + (h - g.LineHeight(font)) * 0.5f, text, trusted ? sa::kLit : sa::kText, TEXT_SHADOW);
         p.y += h;
         if (trust) favorites::SetTrusted(id, nick, !trusted);
-        if (block) favorites::Block(id, nick);
+        if (block && !armed) g_blockArmedId = id, g_blockArmedMs = NowMs();
+        else if (block) g_blockArmedId.clear(), favorites::Block(id, nick);
     };
     if (Net().IsHost())
         for (const auto& [nick, id] : lobbyhost::VerifiedPlayers()) line(nick, id);

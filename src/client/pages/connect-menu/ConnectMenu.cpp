@@ -56,6 +56,8 @@ favorites::Filter g_gamesFilter;
 std::string g_gamesChosen;         // the line chosen (favorites::Row::key)
 std::string g_gamesError;  // why a game was not asked (a bad nickname), or the favourites not written
 std::string g_gamesInfo;   // what a button did (a friend's pass taken)
+std::string g_armedAct;    // "Remove" or "Block" of a line clicked once: a second click within 4 s does it
+uint64_t g_armedMs = 0;
 
 // A notice that takes the page until it is answered (2.0.3): the others' skins in public games, and the IP a direct
 // connection to a public game's host shows
@@ -573,7 +575,8 @@ bool GameLine(sa::Page& p, const favorites::Row& row, const float (&widths)[4], 
                                                                            : TR("В сети · Открытая", "Online · Public");
         if (!row.Listed()) state = row.presence == favorites::Presence::NotSeen ? TR("Не видно", "Not visible") : TR("Состояние неизвестно", "Unknown status");
         if (row.Listed()) state += row.possible ? TR(", возможное совпадение", ", possible match") : TR(", ID подтверждён", ", ID confirmed");
-        if (row.trusted) state = std::string(TR("Доверенный друг · ", "Trusted friend · ")) + state;
+        if (!row.who.serverId.empty() && row.who.serverId == identity::Own().serverId) state = std::string(TR("Вы (этот ПК) · ", "You (this PC) · ")) + state;
+        else if (row.trusted) state = std::string(TR("Доверенный друг · ", "Trusted friend · ")) + state;
         g.Text(FONT_SMALL, p.x, p.y + one - 4 * s, state, row.Listed() ? sa::kItem : sa::kOff, TEXT_SHADOW);
     }
     p.y += h;
@@ -609,7 +612,7 @@ void PageGames(sa::Page& p) {
         identity::Pass pass;
         g_gamesError.clear(), g_gamesInfo.clear();
         if (!identity::ParsePass(w::PasteText(), pass)) g_gamesError = TR("В буфере обмена нет пропуска друга.", "The clipboard holds no friend's pass.");
-        else if (!favorites::AddPass(pass)) g_gamesError = TR("Этот пропуск не сохранить (ваш собственный?).", "This pass could not be saved (your own?).");
+        else if (!favorites::AddPass(pass)) g_gamesError = TR("Не удалось записать избранное.", "Could not save the favorites.");
         else g_gamesInfo = Format(TR("%s теперь доверенный друг.", "%s is now a trusted friend."), (pass.host.empty() ? pass.serverId : pass.host).c_str()), opengames::Refresh();
     }
 
@@ -675,8 +678,24 @@ void PageGames(sa::Page& p) {
         };
         bool ok = true;
         const std::string id = row->possible ? "" : row->favorite ? row->who.serverId : row->game.ServerId();
+        // Removing and blocking drop the friend's pass too: the first click tells what happens, the second does it
+        const uint64_t now = NowMs();
+        auto twice = [&](const char* label, const char* act, const std::string& told) {
+            const std::string key = std::string(act) + "\n" + row->key;
+            const bool armed = g_armedAct == key && now - g_armedMs < 4000;
+            if (!small(armed ? TR("Нажмите ещё раз", "Click again") : label)) return false;
+            if (armed) return g_armedAct.clear(), true;
+            g_armedAct = key, g_armedMs = now, g_gamesInfo = told, g_gamesError.clear();
+            return false;
+        };
+        const std::string name = row->who.Name();
         if (row->favorite) {
-            if (small(TR("Убрать", "Remove"))) ok = favorites::Remove(row->who);
+            if (twice(TR("Убрать", "Remove"), "remove",
+                      Format(TR("Нажмите ещё раз, чтобы убрать %s из избранного вместе с пропуском друга.",
+                                "Click again to remove %s from your favorites, with the friend's pass."), name.c_str()))) {
+                ok = favorites::Remove(row->who);
+                g_gamesInfo.clear(), g_gamesChosen.clear();
+            }
             // kept by the nickname alone, and this host has an id: from now on it is known by that
             if (row->CanTakeId() && small(TR("Сохранить его ID", "Save its ID"))) ok = favorites::Add(row->who.host, row->game.ServerId());
             if (!id.empty() && small(row->trusted ? TR("Не доверять", "Remove trust") : TR("Доверять", "Trust")))
@@ -684,7 +703,10 @@ void PageGames(sa::Page& p) {
         } else if (favorites::CanKeep(row->who.host) && small(TR("В избранное", "Save to favorites"))) {
             ok = favorites::Add(row->who.host, row->who.serverId);
         }
-        if (!id.empty() && small(TR("Заблокировать", "Block"))) {
+        if (!id.empty() && id != identity::Own().serverId &&
+            twice(TR("Заблокировать", "Block"), "block",
+                  Format(TR("Нажмите ещё раз, чтобы заблокировать %s: его игры и заявки будут скрыты, а сам он уйдёт из избранного вместе с пропуском.",
+                            "Click again to block %s: their games and requests will be hidden, and they leave your favorites with the pass."), name.c_str()))) {
             ok = favorites::Block(id, row->who.host);
             if (ok) g_gamesInfo = Format(TR("%s заблокирован: его игры и заявки не видны.", "%s is blocked: its games and requests are hidden."), row->who.Name().c_str());
             g_gamesChosen.clear();

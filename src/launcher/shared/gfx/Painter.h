@@ -15,6 +15,7 @@ constexpr Colour kNormal = 0xFF4A5A6B;    // a menu item without the cursor
 constexpr Colour kSelected = 0xFFACCBF1;  // under the cursor, titles
 constexpr Colour kGray = 0xFFE1E1E1;      // text
 constexpr Colour kDim = 0x99FFFFFF;       // second-rank text
+constexpr Colour kSmallIdle = 0xFF7D90A6;  // a small link or a state line without the cursor: kNormal is too faint at that size
 constexpr Colour kContrast = 0xFFA0B0C2;  // hints in the game's question box
 constexpr Colour kWhite = 0xFFFFFFFF;
 constexpr Colour kGold = 0xFF906210;
