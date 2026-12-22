@@ -9,6 +9,7 @@
 #include "common/config/coop-ini/DefaultIni.h"
 #include "common/config/version/Version.h"
 #include "common/lib/ini/Ini.h"
+#include "common/lib/secret/Secret.h"
 #include "common/lib/util/Util.h"
 
 namespace coop {
@@ -50,7 +51,15 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     autoConnect = ini.GetBool("connect", "auto_connect", autoConnect);
     host = ini.Get("connect", "host", host);
     port = ini.GetInt("connect", "port", kDefaultPort);
-    password = ini.Get("connect", "password", "");
+    // sealed for this Windows user (2.0.3); a plain one of an older version is sealed at once, one of another PC is dropped
+    std::string stored = ini.Get("connect", "password", ""), storedLast = ini.Get("connect", "last_password", "");
+    bool reseal = false;
+    for (auto [from, to] : {std::pair{&stored, &password}, std::pair{&storedLast, &lastPassword}}) {
+        secret::Read r = secret::Reveal(*from, *to);
+        if (r == secret::Read::Plain && !to->empty()) ini.Set("connect", from == &stored ? "password" : "last_password", secret::Protect(*to)), reseal = true;
+        if (r == secret::Read::Failed) ini.Set("connect", from == &stored ? "password" : "last_password", ""), reseal = true;
+    }
+    if (reseal) ini.Save(iniPath);
     wantsHost = ToLower(ini.Get("connect", "mode", "join")) == "host";
     loadSlot = ini.GetInt("connect", "load_slot", 0);
     friendlyFire = ini.GetBool("connect", "friendly_fire", friendlyFire);
@@ -63,9 +72,11 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     maxPlayers = std::clamp(ini.GetInt("connect", "max_players", maxPlayers), 2, proto::kMaxPlayers);
     lastHost = ini.Get("connect", "last_host", "");
     lastJoin = ini.Get("connect", "last_join", "");
-    lastPassword = ini.Get("connect", "last_password", "");
     lastPort = ini.GetInt("connect", "last_port", kDefaultPort);
     lobbyPublic = ini.GetBool("lobby", "public", lobbyPublic);
+    directFriends = ini.GetBool("lobby", "direct_friends", directFriends);
+    publicSession = ini.GetBool("connect", "from_list", publicSession);
+    skinPublicConsent = ini.GetBool("skins", "public", skinPublicConsent);
 
     windowed = ini.GetBool("game", "windowed", windowed);
     windowedStrict = ini.GetBool("game", "windowed_strict", windowedStrict);

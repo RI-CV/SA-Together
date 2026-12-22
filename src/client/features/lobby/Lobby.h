@@ -3,6 +3,7 @@
 // the hosted game is announced on the list's topic at its start, on a change and every two and a half minutes; a player's
 // request shows in the middle of the screen, and Y sends that player the invite code and the password, sealed for its key
 // alone. The invite link (15.12.2026) brings the same requests to a game that is not in the list.
+#include <map>
 #include <string>
 
 namespace coop::lobbyhost {
@@ -18,5 +19,9 @@ void Leave();
 // F9's «Скопировать ссылку»: the invite link of this hosting, its requests taken until this server ends; empty without a
 // server with a code
 std::string ShareLink();
+
+// The players who came in by a request signed with their server_id (2.0.3), by nickname: F9's «Jugadores» offers trust
+// and the block for them. Only those still in the game
+std::map<std::string, std::string> VerifiedPlayers();
 
 }  // namespace coop::lobbyhost

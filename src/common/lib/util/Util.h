@@ -26,6 +26,8 @@ uint32_t Crc32(const void* data, size_t size, uint32_t crc = 0);
 
 std::string Trim(std::string_view s);
 std::string ToLower(std::string_view s);
+// small letters without their accents, to search in: "pinera" finds "Piñera"
+std::wstring SearchText(const std::wstring& text);
 std::vector<std::string> Split(std::string_view s, char sep);
 // printf-checked: both texts of TR(...) get checked against the arguments
 std::string Format(const char* fmt, ...) __attribute__((format(printf, 1, 2)));

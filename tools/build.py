@@ -39,6 +39,13 @@ STEAMWORKS_NOTE = ("coop\\steam_api.dll is the Steam Client API of Valve Corpora
                    "friends through Steam (as Valve's test application Spacewar, AppID 480).\n")
 WINDRES = TC / "i686-w64-mingw32-windres.exe"
 
+# Hardening (2.0.3), MSVC's /GS, /DYNAMICBASE, /NXCOMPAT and /guard:cf in clang's words: a canary on the stack of every
+# function with an array or an address taken (libssp, static), ASLR and DEP named for the linker (lld sets them anyway), and
+# Control Flow Guard for the launcher and the server alone: the game is no CFG process, so in coop.asi it would only cost.
+# The ASI loader (vorbisFile.dll) stays bare: it stands in for a DLL of the game's.
+HARDEN_CC = ["-fstack-protector-strong"]
+HARDEN_LD = ["-fstack-protector-strong", "-Wl,--dynamicbase", "-Wl,--nxcompat"]
+CFG = ["-mguard=cf"]
 COMMON_DEFS = ["-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-D_WIN32_WINNT=0x0601", "-D_CRT_SECURE_NO_WARNINGS"]
 WARN = ["-Wall", "-Wextra", "-Wno-unused-parameter", "-Wno-missing-field-initializers",
         "-Wno-invalid-offsetof", "-Wno-unused-function"]
@@ -87,19 +94,19 @@ def targets(extra=()):
         "includes": COMMON_INC + ["src/client", "third_party/minhook/include"],
         "defines": ["-DCOOP_CLIENT"], "cflags": [],
         "deps": [common, ENET, MINHOOK, ZEROTIER],
-        "libs": ["-lws2_32", "-lwinmm", "-lgdi32", "-luser32", "-lkernel32", "-lole32", "-loleaut32", "-lshell32", "-luuid",
-                 "-ldbghelp", "-lwinhttp", "-liphlpapi"],
+        "libs": ["-lcrypt32", "-lws2_32", "-lwinmm", "-lgdi32", "-luser32", "-lkernel32", "-lole32", "-loleaut32", "-lshell32", "-luuid",
+                 "-ldbghelp", "-lwinhttp", "-liphlpapi", "-lbcrypt"],
     }
     server = {
         "name": "server", "kind": "exe", "out": "coop-server.exe",
         "sources": glob("src/server", "**/*.cpp"),
         "rc": glob("src/server", "*.rc"),
         "includes": COMMON_INC + ["src/server"],
-        "defines": ["-DCOOP_SERVER"], "cflags": [],
+        "defines": ["-DCOOP_SERVER"], "cflags": CFG,
         "deps": [common, ENET, ZEROTIER],
         # oleaut32 and uuid: common/lib/firewall (every object of common is linked; the server never calls it)
-        "libs": ["-lws2_32", "-lwinmm", "-lwinhttp", "-lbcrypt", "-liphlpapi", "-lshell32", "-lole32", "-loleaut32", "-luuid"],
-        "ldflags": ["-municode", DLLS_FROM_SYSTEM32],
+        "libs": ["-lcrypt32", "-lws2_32", "-lwinmm", "-lwinhttp", "-lbcrypt", "-liphlpapi", "-lshell32", "-lole32", "-loleaut32", "-luuid"],
+        "ldflags": ["-municode", DLLS_FROM_SYSTEM32] + CFG,
     }
     # vorbisFile.dll: ASI loader for a game that has none (installed by "install.bat" of the package)
     loader = {
@@ -117,12 +124,12 @@ def targets(extra=()):
         "sources": glob("src/launcher", "**/*.cpp"),
         "rc": glob("src/launcher", "*.rc"),
         "includes": COMMON_INC + ["src/launcher", f"{ZT}/ext"],
-        "defines": ["-DCOOP_LAUNCHER"], "cflags": [],
+        "defines": ["-DCOOP_LAUNCHER"], "cflags": CFG,
         "deps": [common, ENET, ZEROTIER],
-        "libs": ["-lgdiplus", "-lgdi32", "-luser32", "-lkernel32", "-lole32", "-loleaut32", "-lshell32", "-luuid",
+        "libs": ["-lcrypt32", "-lgdiplus", "-lgdi32", "-luser32", "-lkernel32", "-lole32", "-loleaut32", "-lshell32", "-luuid",
                  "-lshlwapi", "-ldwmapi", "-lwinmm", "-lwinhttp", "-lws2_32", "-lbcrypt", "-liphlpapi", "-lversion",
                  "-lwevtapi"],
-        "ldflags": ["-municode", DLLS_FROM_SYSTEM32],
+        "ldflags": ["-municode", DLLS_FROM_SYSTEM32] + CFG,
     }
     return {"client": client, "server": server, "loader": loader, "launcher": launcher}
 
@@ -191,8 +198,9 @@ def compile_one(src, obj, flags, is_c):
 def build_flags(t, debug):
     opt = ["-O0", "-g"] if debug else ["-O2", "-g"]
     inc = [f"-I{ROOT / i}" for i in t["includes"]]
+    harden = [] if t["name"] == "loader" else HARDEN_CC
     return opt + ["-gcodeview", "-m32", "-march=i686", "-mfpmath=sse", "-msse2", "-fno-strict-aliasing",
-                  "-ffunction-sections", "-fdata-sections"] + COMMON_DEFS + t.get("defines", []) + inc + t.get("cflags", [])
+                  "-ffunction-sections", "-fdata-sections"] + harden + COMMON_DEFS + t.get("defines", []) + inc + t.get("cflags", [])
 
 
 def compile_target(t, debug, pool, compdb):
@@ -263,7 +271,7 @@ def link_target(t, debug, objs, dep_objs):
         return True
     pdb = out.with_suffix(".pdb")
     cmd = [str(CXX), "-m32", "-static", "-g", "-gcodeview", f"-Wl,--pdb={pdb}", "-Wl,--gc-sections",
-           "-o", str(out)] + t.get("ldflags", []) + [str(o) for o in all_objs] + t["libs"]
+           "-o", str(out)] + ([] if t["name"] == "loader" else HARDEN_LD) + t.get("ldflags", []) + [str(o) for o in all_objs] + t["libs"]
     if not debug:
         cmd.insert(1, "-Wl,--strip-debug")  # the DWARF sections (/4, /67...): the PDB holds what crash reports need
     if t["kind"] == "dll":

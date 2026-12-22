@@ -1,5 +1,6 @@
 #include "common/lib/ini/Ini.h"
 
+#include <algorithm>
 #include <cstdlib>
 
 #include "common/lib/util/Util.h"
@@ -102,5 +103,32 @@ void Ini::Set(const std::string& section, const std::string& key, const std::str
 }
 
 void Ini::SetInt(const std::string& section, const std::string& key, int value) { Set(section, key, std::to_string(value)); }
+
+std::vector<std::string> Ini::Sections() const {
+    std::vector<std::string> out;
+    for (const Line& l : m_lines)
+        if (!l.section.empty() && std::none_of(out.begin(), out.end(), [&](const std::string& s) { return ToLower(s) == ToLower(l.section); }))
+            out.push_back(l.section);
+    return out;
+}
+
+std::vector<std::string> Ini::Keys(const std::string& section) const {
+    std::vector<std::string> out;
+    for (const Line& l : m_lines)
+        if (!l.key.empty() && ToLower(l.section) == ToLower(section) && m_values.count(MakeKey(l.section, l.key))) out.push_back(l.key);
+    return out;
+}
+
+bool Ini::RemoveKey(const std::string& section, const std::string& key) {
+    const std::string k = MakeKey(section, key);
+    std::erase_if(m_lines, [&](const Line& l) { return !l.key.empty() && MakeKey(l.section, l.key) == k; });
+    return m_values.erase(k) > 0;
+}
+
+void Ini::RemoveSection(const std::string& section) {
+    std::erase_if(m_lines, [&](const Line& l) { return ToLower(l.section) == ToLower(section); });
+    std::string head = MakeKey(section, "");
+    std::erase_if(m_values, [&](const auto& v) { return v.first.compare(0, head.size(), head) == 0; });
+}
 
 }  // namespace coop

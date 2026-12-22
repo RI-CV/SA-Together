@@ -69,24 +69,14 @@ std::vector<const Skin*> Items(skins::Group g) {
     return v;
 }
 
-// small letters without their accents: "pinera" finds "Piñera"
-std::wstring Plain(const std::wstring& text) {
-    std::wstring out(text.size() * 4 + 4, L'\0');
-    int n = text.empty() ? 0 : FoldStringW(MAP_COMPOSITE, text.data(), (int)text.size(), out.data(), (int)out.size());
-    out.resize((size_t)std::max(n, 0));
-    std::erase_if(out, [](wchar_t c) { return c >= 0x300 && c < 0x370; });
-    CharLowerBuffW(out.data(), (DWORD)out.size());
-    return out;
-}
-
 // every word typed is in its name, its file's, its title or its number
 std::vector<const Skin*> Found() {
     std::vector<std::string> words;
-    for (const std::string& w : Split(Narrow(Plain(g_find)), ' '))
+    for (const std::string& w : Split(Narrow(SearchText(g_find)), ' '))
         if (!w.empty()) words.push_back(w);
     std::vector<const Skin*> v;
     for (const Skin& s : skins::List()) {
-        std::string in = Narrow(Plain(Widen(s.name + "\n" + s.file + "\n" + s.pack + (s.file.empty() ? "\n" + std::to_string(s.model) : ""))));
+        std::string in = Narrow(SearchText(Widen(s.name + "\n" + s.file + "\n" + s.pack + (s.file.empty() ? "\n" + std::to_string(s.model) : ""))));
         if (std::all_of(words.begin(), words.end(), [&](const std::string& w) { return in.find(w) != std::string::npos; })) v.push_back(&s);
     }
     return v;

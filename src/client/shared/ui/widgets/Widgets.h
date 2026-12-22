@@ -51,5 +51,7 @@ void SetFocus(const char* id);
 bool AnyTextFocused();
 void DrawCursor();
 std::wstring ClipboardText();
+bool CopyText(const std::string& utf8);  // to the clipboard
+std::string PasteText();                 // the clipboard's text (UTF-8), 4 KB at most; empty: none
 
 }  // namespace coop::ui::w

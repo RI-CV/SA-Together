@@ -6,6 +6,7 @@
 #include <cmath>
 #include <utility>
 
+#include "common/api/lobby/Favorites.h"
 #include "common/api/nat-traversal/NatTraversal.h"
 #include "common/config/version/Version.h"
 #include "common/lib/log/Log.h"
@@ -50,7 +51,19 @@ bool g_hostMore = false;         // hosting: the advanced options are unfolded
 int g_capture = -1;   // the key of that action is being chosen (the next key pressed)
 uint64_t g_gamesRefreshed = 0;
 int g_gamesTop = 0;        // the first row shown (the wheel scrolls)
-std::string g_gamesError;  // why a game was not asked (full, a bad nickname)
+bool g_gamesFavorites = false;     // the open games' second tab: the favourite hosts
+favorites::Filter g_gamesFilter;
+std::string g_gamesChosen;         // the line chosen (favorites::Row::key)
+std::string g_gamesError;  // why a game was not asked (a bad nickname), or the favourites not written
+std::string g_gamesInfo;   // what a button did (a friend's pass taken)
+std::string g_armedAct;    // "Remove" or "Block" of a line clicked once: a second click within 4 s does it
+uint64_t g_armedMs = 0;
+
+// A notice that takes the page until it is answered (2.0.3): the others' skins in public games, and the IP a direct
+// connection to a public game's host shows
+enum class Notice { None, Skins, Ip };
+Notice g_notice = Notice::None;
+favorites::Row g_noticeRow;  // the game the IP notice is about
 opengames::Game g_link;    // an invite link's game, asked for again by hand
 std::wstring g_nick, g_addr, g_port, g_password;
 std::string g_formError;
@@ -118,6 +131,8 @@ bool LinkAsked() { return opengames::Asked() != opengames::Answer::None && openg
 // the host said yes: its code starts the join at once
 void JoinAccepted() {
     std::string code = opengames::Code(), password = opengames::Password();
+    Cfg().publicSession = opengames::AskedPublic();  // its strangers' skins wait for the player's yes
+    SetJoinedHost(opengames::AskedServerId(), opengames::AskedHost());
     opengames::Forget();
     g_tab = TAB_JOIN;
     flow::Join(code, (uint16_t)Cfg().port, password);
@@ -125,6 +140,8 @@ void JoinAccepted() {
 
 // «Подключиться» with what the address field holds. It takes an invite link too, when the browser did not open it
 void JoinTyped() {
+    Cfg().publicSession = false;  // a code or a link from somebody the player knows
+    SetJoinedHost("", "");
     std::string addr = Trim(Narrow(g_addr));
     opengames::Game game;
     int link = lobby::ParseLink(addr, game);
@@ -312,7 +329,7 @@ void OpenTab(int tab) {
     g_tab = tab, g_settings = -1, g_capture = -1;
     g_formError.clear();
     if (tab == TAB_GAMES) {
-        g_gamesTop = 0, g_gamesRefreshed = NowMs();
+        g_gamesTop = 0, g_gamesRefreshed = NowMs(), g_gamesChosen.clear();
         opengames::Refresh();
     }
 }
@@ -404,6 +421,15 @@ void PageGame(sa::Page& p) {
     p.Section(TR("Напарники", "Partners"));
     changed |= p.Switch(TR("Чужие скины", "Others' skins"), cfg.skinShare, TR("загружать надетые", "download the worn ones"),
                         TR("не загружать и не отдавать", "neither download nor share"));
+    // in a public game they come only after the notice was accepted: turning it on shows the notice first
+    bool consent = cfg.skinPublicConsent;
+    if (p.Switch(TR("Чужие скины в открытых играх", "Others' skins in public games"), consent, TR("загружать", "download"),
+                 TR("не загружать", "do not download"))) {
+        if (consent) g_notice = Notice::Skins;
+        else cfg.skinPublicConsent = false, changed = true;
+    }
+    p.Hint(TR("Файлы приходят от незнакомых игроков. Перед включением будет предупреждение.",
+              "The files come from players you do not know. A notice comes before it is turned on."));
     changed |= p.Switch(TR("Панель группы", "Group panel"), cfg.partyHud, TR("показывать", "shown"), TR("скрыть", "hidden"));
     changed |= p.Switch(TR("Транспорт напарников", "Partners' vehicles"), cfg.partnerCars, TR("на карте", "on the map"), TR("скрыть", "hidden"));
     // the colour of our own mark on the other players' radar (also /blip in the chat), saved and sent at once
@@ -437,6 +463,9 @@ void PageGame(sa::Page& p) {
     changed |= p.Switch(TR("Обрыв связи", "Lost connection"), cfg.reconnect, TR("возвращаться самому", "get back in by itself"),
                         TR("не возвращаться", "stay out"));
     changed |= p.Switch("Steam", cfg.steamWay, TR("приглашения (с нового запуска)", "invites (from the next start)"), TR("выключено", "off"));
+    changed |= p.Switch(TR("Прямой вход доверенных друзей", "Direct entry for trusted friends"), cfg.directFriends, TR("да", "yes"), TR("нет", "no"));
+    p.Hint(TR("Хост пускает доверенных друзей без вопроса. Их ID подтверждается подписью.",
+              "As host, trusted friends get in without a question. Their ID is proven by a signature."));
     if (changed) flow::SaveConnectSettings();
 }
 
@@ -478,76 +507,223 @@ void PageLink(sa::Page& p) {
     if (p.Action(TR("Назад", "Back"))) OpenTab(TAB_JOIN);
 }
 
-// the open games (features/lobby): the hosts that let strangers in. A request, the host answers with Y.
+void AskFor(const favorites::Row& row) {
+    if (ApplyNick()) g_gamesError.clear(), opengames::Ask(row.game, Cfg().nickname, row.ProofId());
+    else g_gamesError = g_formError;
+}
+
+// The notice in place of the page: formal and calm, two answers
+void PageNotice(sa::Page& p) {
+    const bool skins = g_notice == Notice::Skins;
+    p.Title(skins ? TR("Скины других игроков", "Other players' skins") : TR("Прямое подключение", "Direct connection"));
+    p.Gap(14);
+    p.Note(skins ? TR("В открытых играх файлы скинов (.dff и .txd) приходят напрямую с компьютеров других пользователей. "
+                      "SA:Together проверяет их структуру перед использованием, но повреждённый или изменённый файл может вызвать "
+                      "закрытие игры или ошибки, когда движок игры его обрабатывает. Включая эту настройку, вы соглашаетесь "
+                      "загружать их и принимаете эти риски. Её можно выключить в любой момент.",
+                      "In public games, skin files (.dff and .txd) come directly from other users' computers. SA:Together checks "
+                      "their structure before using them, but a damaged or modified file can cause crashes or errors when the game "
+                      "engine processes it. By turning this option on, you agree to download them and accept those risks. You can "
+                      "turn it off at any time.")
+                 : TR("Чтобы играть в этой открытой игре, ваш компьютер подключится напрямую к хосту. Ваш IP-адрес увидит хост и, "
+                      "в некоторых случаях, другие игроки. По нему можно примерно определить ваше местоположение или направить "
+                      "вам нежелательный трафик. В SA:Together нет ретранслятора, который скрывает IP: если вы не хотите его "
+                      "показывать, играйте только с людьми, которым доверяете.",
+                      "To play this public game, your computer will connect directly to the host. Your IP address will be visible "
+                      "to the host and, in some cases, to other players. It could be used to estimate your approximate location or "
+                      "to send you unwanted traffic. SA:Together has no relay that hides the IP: if you prefer not to show it, play "
+                      "only with people you trust."),
+           sa::kText, FONT_NORMAL);
+    p.Gap(24);
+    if (p.Action(skins ? TR("Принять и продолжить", "Accept and continue") : TR("Продолжить с прямым подключением", "Continue with a direct connection"))) {
+        if (skins) Cfg().skinPublicConsent = true, flow::SaveConnectSettings();
+        else AskFor(g_noticeRow);
+        LOGI("Notice: %s accepted", skins ? "the public games' skins" : "the direct connection");
+        g_notice = Notice::None;
+    }
+    if (p.Action(skins ? TR("Отменить и оставить выключенным", "Cancel and keep it off") : TR("Отмена", "Cancel"))) g_notice = Notice::None;
+}
+
+// a line of the open games or of the favourite hosts. True: clicked
+bool GameLine(sa::Page& p, const favorites::Row& row, const float (&widths)[4], float h) {
+    auto& g = Gfx();
+    float s = g.Scale(), lh = g.LineHeight(FONT_NORMAL), sh = g.LineHeight(FONT_SMALL);
+    const opengames::Game& game = row.game;
+    const bool chosen = row.key == g_gamesChosen;
+    if (chosen) g.Rect(p.x - 12 * s, p.y, p.w + 24 * s, h, sa::kGlow);
+    const bool hover = p.Row("", true, h);
+    const uint32_t c = hover || chosen ? sa::kLit : row.Listed() && game.Compatible() ? sa::kText : sa::kOff;
+    std::string cells[] = {row.who.Name(), "-", "-", "-"};
+    if (row.Listed()) {
+        cells[1] = !game.Compatible() ? TR("Другая версия мода: ", "Mod version ") + game.modVersion  // the English one fits its narrower column
+                   : game.mission.empty() ? "-" : game.mission;
+        cells[2] = Format("%d/%d", game.players, game.max);
+        cells[3] = game.language == "en" ? "EN" : game.language == "es" ? "ES" : "RU";
+    }
+    const bool idOnly = row.who.host.empty();  // longer than its column, which the mission's empty one lends
+    if (idOnly) cells[1].clear();
+    const float one = p.RowHeight();
+    float x = p.x;
+    for (int k = 0; k < 4; x += widths[k++]) {  // a stranger's name or title as long as the list lets it: inside its column
+        FontId f = k == 1 ? FONT_SMALL : FONT_NORMAL;
+        std::string cell = sa::Fit(cells[k], widths[k] + (k == 0 && idOnly ? widths[1] : 0.0f) - (k < 3 ? 6 * s : 0.0f), f);
+        g.Text(f, x, p.y + (one - (f == FONT_SMALL ? sh : lh)) * 0.5f, cell, c, TEXT_SHADOW);
+    }
+    if (h > one) {  // a favourite: whether it plays, in a public or a private game (a friend's sealed announcement)
+        std::string state = !row.Listed()                                  ? ""
+                            : row.game.privateGame                         ? TR("В сети · Закрытая", "Online · Private")
+                                                                           : TR("В сети · Открытая", "Online · Public");
+        if (!row.Listed()) state = row.presence == favorites::Presence::NotSeen ? TR("Не видно", "Not visible") : TR("Состояние неизвестно", "Unknown status");
+        if (row.Listed()) state += row.possible ? TR(", возможное совпадение", ", possible match") : TR(", ID подтверждён", ", ID confirmed");
+        if (!row.who.serverId.empty() && row.who.serverId == identity::Own().serverId) state = std::string(TR("Вы (этот ПК) · ", "You (this PC) · ")) + state;
+        else if (row.trusted) state = std::string(TR("Доверенный друг · ", "Trusted friend · ")) + state;
+        g.Text(FONT_SMALL, p.x, p.y + one - 4 * s, state, row.Listed() ? sa::kItem : sa::kOff, TEXT_SHADOW);
+    }
+    p.y += h;
+    return hover && In().State().lmbPressed;
+}
+
+const char* NoGames(bool none) {
+    if (g_gamesFavorites)
+        return !favorites::List().empty() ? TR("В избранном никого не нашлось.", "No favorite matches the search.")
+                                          : TR("В избранном пока никого. Сохраните хоста из открытых игр.",
+                                               "No favorites yet. Save a host from the public games.");
+    if (!none) return TR("Под фильтры не подходит ни одна игра.", "No game matches the filters.");
+    opengames::State state = opengames::Status();
+    return state == opengames::State::Loading  ? TR("Загружаем список...", "Loading the list...")
+           : state == opengames::State::Failed ? TR("Список не загрузился. Нет связи с сервером списка.",
+                                                    "The list did not load. No connection to its server.")
+                                               : TR("Открытых игр пока нет.", "No open games yet.");
+}
+
+// the open games (features/lobby), the hosts that let strangers in, and the favourite hosts looked up among them. A click
+// chooses a line; its button asks the host, who answers with Y.
 void PageGames(sa::Page& p) {
     auto& g = Gfx();
-    float s = g.Scale(), lh = g.LineHeight(FONT_NORMAL), sh = g.LineHeight(FONT_SMALL), ch = g.LineHeight(FONT_MENU_SMALL), h = p.RowHeight();
-    if (NowMs() - g_gamesRefreshed > 20000 && opengames::Asked() != opengames::Answer::Waiting)
-        opengames::Refresh(), g_gamesRefreshed = NowMs();
+    float s = g.Scale(), lh = g.LineHeight(FONT_NORMAL), ch = g.LineHeight(FONT_MENU_SMALL), h = p.RowHeight();
+    const bool waiting = opengames::Asked() == opengames::Answer::Waiting;
+    if (NowMs() - g_gamesRefreshed > 20000 && !waiting) opengames::Refresh(), g_gamesRefreshed = NowMs();
+    p.Gap(6);
+    if (sa::Small(p.x + p.w, p.y, TR("Обновить", "Refresh"), false, true)) opengames::Refresh(), g_gamesRefreshed = NowMs();
+    if (p.Tabs({TR("Открытые", "Public"), TR("Избранные", "Favorite hosts")}, g_gamesFavorites) >= 0)
+        g_gamesFavorites = !g_gamesFavorites, g_gamesTop = 0, g_gamesChosen.clear(), g_gamesError.clear(), g_gamesInfo.clear();
+    // a friend's pass from the clipboard: kept as a trusted friend, its private games shown here
+    if (g_gamesFavorites && sa::Small(p.x + p.w * 0.38f + 34 * s, p.y, TR("Вставить пропуск друга", "Paste a friend's pass"))) {
+        identity::Pass pass;
+        g_gamesError.clear(), g_gamesInfo.clear();
+        if (!identity::ParsePass(w::PasteText(), pass)) g_gamesError = TR("В буфере обмена нет пропуска друга.", "The clipboard holds no friend's pass.");
+        else if (!favorites::AddPass(pass)) g_gamesError = TR("Не удалось записать избранное.", "Could not save the favorites.");
+        else g_gamesInfo = Format(TR("%s теперь доверенный друг.", "%s is now a trusted friend."), (pass.host.empty() ? pass.serverId : pass.host).c_str()), opengames::Refresh();
+    }
+
+    // what to look for, all of it here: the servers are not asked again
+    const float findY = p.y + (g_gamesFavorites ? 0.0f : ch + 7 * s - h * 0.5f);  // in the middle of the two at its right
+    w::TextBox("find", p.x, findY, p.w * 0.38f, h, g_gamesFilter.text, 32, false, false, TR("Хост или миссия", "Host or mission"));
+    if (!g_gamesFavorites) {
+        std::string only = std::string(TR("Только доступные", "Only available")) + ": " + (g_gamesFilter.onlyAvailable ? TR("да", "yes") : TR("нет", "no"));
+        std::string language = g_gamesFilter.language == "en" ? "EN" : g_gamesFilter.language == "es" ? "ES" : g_gamesFilter.language == "ru" ? "RU" : TR("Все", "All");
+        language = std::string(TR("Язык", "Language")) + ": " + language;
+        const float at = p.x + p.w * 0.38f + 34 * s;
+        if (sa::Small(at, p.y, language)) g_gamesFilter.NextLanguage();
+        if (sa::Small(at, p.y + ch + 14 * s, only)) g_gamesFilter.onlyAvailable = !g_gamesFilter.onlyAvailable;
+    }
+    p.y += (g_gamesFavorites ? h : 2 * ch + 14 * s) + 16 * s;
+
     // the launcher's columns: the host, its mission (the rest), the players, the language. The last two as wide as their
     // heads at least: the window's small capitals ran «ИГРОКИ» into «ЯЗЫК» in 110 px (11.12)
     const char* heads[] = {TR("Хост", "Host"), TR("Миссия", "Mission"), TR("Игроки", "Players"), TR("Язык", "Language")};
-    float colPlayers = std::max(90 * s, g.TextWidth(FONT_MENU_SMALL, heads[2]) + 14 * s),
-          colLang = std::max(50 * s, g.TextWidth(FONT_MENU_SMALL, heads[3])), colHost = 238 * s,
-          colMission = p.w - colHost - colPlayers - colLang;
-    float colX[] = {p.x, p.x + colHost, p.x + colHost + colMission, p.x + colHost + colMission + colPlayers};
-    p.Gap(6);
-    if (sa::Small(p.x + p.w, p.y, TR("Обновить", "Refresh"), false, true)) opengames::Refresh(), g_gamesRefreshed = NowMs();
-    p.y += ch + 14 * s;
-    for (int i = 0; i < 4; ++i) g.Text(FONT_MENU_SMALL, colX[i], p.y, heads[i], sa::kItem);
-    p.y += ch + 6 * s;
-    g.Rect(p.x, p.y, p.w, std::max(1.0f, s), sa::kLine);
-    p.y += 6 * s;
-    opengames::State state = opengames::Status();
-    std::vector<opengames::Game> list = opengames::List();
-    float statusY = p.bottom - 2 * lh;  // two lines for the request's state
-    if (list.empty()) {
+    float widths[4] = {238 * s, 0, std::max(90 * s, g.TextWidth(FONT_MENU_SMALL, heads[2]) + 14 * s),
+                       std::max(50 * s, g.TextWidth(FONT_MENU_SMALL, heads[3]))};
+    widths[1] = p.w - widths[0] - widths[2] - widths[3];
+    float hx = p.x;
+    for (int i = 0; i < 4; hx += widths[i++]) g.Text(FONT_MENU_SMALL, hx, p.y, heads[i], sa::kItem);
+    p.y += ch + 8 * s;
+
+    opengames::Status();  // takes the servers' answers
+    const std::vector<opengames::Game> list = opengames::List();
+    const std::vector<favorites::Row> rows =
+        g_gamesFavorites ? favorites::FavoriteRows(list, opengames::Known(), g_gamesFilter) : favorites::PublicRows(list, g_gamesFilter);
+    // at the bottom two lines for the request's state, over them the buttons of the line chosen
+    const float statusY = p.bottom - 2 * lh, mainH = g.LineHeight(FONT_BIG) + 14 * s, actionsY = statusY - mainH - ch - 26 * s;
+    if (rows.empty()) {
         p.Gap(6);
-        p.Note(state == opengames::State::Loading  ? TR("Загружаем список...", "Loading the list...")
-               : state == opengames::State::Failed ? TR("Список не загрузился. Нет связи с сервером списка.",
-                                                        "The list did not load. No connection to its server.")
-                                                   : TR("Открытых игр пока нет.", "No open games yet."),
-               sa::kName, FONT_NORMAL);
-    } else {
-        auto& st = In().State();
-        int rows = std::max(1, (int)((statusY - 10 * s - p.y) / h));
-        g_gamesTop = std::clamp(g_gamesTop - st.wheel, 0, std::max(0, (int)list.size() - rows));
-        for (int i = g_gamesTop; i < (int)list.size() && i < g_gamesTop + rows; ++i) {
-            const opengames::Game& game = list[i];
-            bool can = game.Compatible();
-            bool hover = p.Row("", can);
-            p.Hint(TR("Выберите игру, и её хост получит вашу заявку.", "Pick a game, and its host gets your request."));
-            uint32_t c = !can ? sa::kOff : hover ? sa::kLit : sa::kText;
-            std::string what = can ? (game.mission.empty() ? "-" : game.mission)
-                                   : TR("Другая версия мода: ", "Mod version ") + game.modVersion;  // the English one fits its narrower column
-            const std::string cells[] = {game.host, what, Format(TR("%d из %d", "%d of %d"), game.players, game.max),
-                                         game.language == "en" ? "EN" : game.language == "es" ? "ES" : "RU"};
-            const float widths[] = {colHost, colMission, colPlayers, colLang};
-            for (int k = 0; k < 4; ++k) {  // a stranger's name or title as long as the list lets it: inside its column
-                float room = widths[k] - (k < 3 ? 6 * s : 0.0f);
-                FontId f = k == 1 ? FONT_SMALL : FONT_NORMAL;
-                std::string cell = sa::Fit(cells[k], room, f);
-                g.Text(f, colX[k], p.y + (h - (f == FONT_SMALL ? sh : lh)) * 0.5f, cell, c, TEXT_SHADOW);
-            }
-            if (hover && st.lmbPressed && opengames::Asked() != opengames::Answer::Waiting) {
-                if (game.players >= game.max) {
-                    g_gamesError = TR("В этой игре нет мест.", "This game is full.");
-                } else if (!ApplyNick()) {
-                    g_gamesError = g_formError;
-                } else {
-                    g_gamesError.clear();
-                    opengames::Ask(game, Cfg().nickname);
-                }
-            }
-            p.y += h;
-        }
+        p.Note(NoGames(list.empty()), sa::kName, FONT_NORMAL);
     }
+    const float rowH = g_gamesFavorites ? h + g.LineHeight(FONT_SMALL) : h;
+    const int shown = std::max(1, (int)((actionsY - 10 * s - p.y) / rowH));
+    g_gamesTop = std::clamp(g_gamesTop - In().State().wheel, 0, std::max(0, (int)rows.size() - shown));
+    for (int i = g_gamesTop; i < (int)rows.size() && i < g_gamesTop + shown; ++i)
+        if (GameLine(p, rows[i], widths, rowH) && g_gamesChosen != rows[i].key) {
+            g_gamesChosen = rows[i].key;
+            g_gamesError.clear();
+            if (!waiting) opengames::Forget();  // the answer of another host
+        }
+
+    const favorites::Row* row = favorites::Find(rows, g_gamesChosen);
+    if (row) {
+        sa::Page act = p;
+        const char* ask = TR("Попроситься", "Ask to join");
+        act.y = actionsY, act.w = g.TextWidth(FONT_BIG, ask) + 56 * s;
+        if (act.Main(ask, row->CanAsk() && !waiting)) {
+            // a public game's host gets our address: told first, unless it is a trusted friend's
+            if (!row->game.privateGame && !row->trusted) g_notice = Notice::Ip, g_noticeRow = *row;
+            else AskFor(*row);
+        }
+        float side = p.x;
+        const float sy = actionsY + mainH + 12 * s;
+        auto small = [&](const char* label) {
+            bool hit = sa::Small(side, sy, label);
+            side += g.TextWidth(FONT_MENU_SMALL, label) + 34 * s;
+            return hit;
+        };
+        bool ok = true;
+        const std::string id = row->possible ? "" : row->favorite ? row->who.serverId : row->game.ServerId();
+        // Removing and blocking drop the friend's pass too: the first click tells what happens, the second does it
+        const uint64_t now = NowMs();
+        auto twice = [&](const char* label, const char* act, const std::string& told) {
+            const std::string key = std::string(act) + "\n" + row->key;
+            const bool armed = g_armedAct == key && now - g_armedMs < 4000;
+            if (!small(armed ? TR("Нажмите ещё раз", "Click again") : label)) return false;
+            if (armed) return g_armedAct.clear(), true;
+            g_armedAct = key, g_armedMs = now, g_gamesInfo = told, g_gamesError.clear();
+            return false;
+        };
+        const std::string name = row->who.Name();
+        if (row->favorite) {
+            if (twice(TR("Убрать", "Remove"), "remove",
+                      Format(TR("Нажмите ещё раз, чтобы убрать %s из избранного вместе с пропуском друга.",
+                                "Click again to remove %s from your favorites, with the friend's pass."), name.c_str()))) {
+                ok = favorites::Remove(row->who);
+                g_gamesInfo.clear(), g_gamesChosen.clear();
+            }
+            // kept by the nickname alone, and this host has an id: from now on it is known by that
+            if (row->CanTakeId() && small(TR("Сохранить его ID", "Save its ID"))) ok = favorites::Add(row->who.host, row->game.ServerId());
+            if (!id.empty() && small(row->trusted ? TR("Не доверять", "Remove trust") : TR("Доверять", "Trust")))
+                ok = favorites::SetTrusted(id, row->who.host, !row->trusted);
+        } else if (favorites::CanKeep(row->who.host) && small(TR("В избранное", "Save to favorites"))) {
+            ok = favorites::Add(row->who.host, row->who.serverId);
+        }
+        if (!id.empty() && id != identity::Own().serverId &&
+            twice(TR("Заблокировать", "Block"), "block",
+                  Format(TR("Нажмите ещё раз, чтобы заблокировать %s: его игры и заявки будут скрыты, а сам он уйдёт из избранного вместе с пропуском.",
+                            "Click again to block %s: their games and requests will be hidden, and they leave your favorites with the pass."), name.c_str()))) {
+            ok = favorites::Block(id, row->who.host);
+            if (ok) g_gamesInfo = Format(TR("%s заблокирован: его игры и заявки не видны.", "%s is blocked: its games and requests are hidden."), row->who.Name().c_str());
+            g_gamesChosen.clear();
+        }
+        if (!ok) g_gamesError = TR("Не удалось записать избранное.", "Could not save the favorites.");
+    }
+
     // the request's state: the host's yes starts the join at once
     p.y = statusY;
     std::string host = opengames::AskedHost();
+    if (!g_gamesError.empty() && opengames::Asked() != opengames::Answer::Yes) return p.Error(g_gamesError);
+    if (!g_gamesInfo.empty() && opengames::Asked() == opengames::Answer::None) return p.Note(g_gamesInfo, sa::kLit, FONT_NORMAL);
     switch (opengames::Asked()) {
         case opengames::Answer::None:
-            if (!g_gamesError.empty()) p.Error(g_gamesError);
+            if (row && row->Full()) p.Note(TR("В этой игре нет мест.", "This game is full."));
+            else if (row && row->presence == favorites::Presence::NotSeen)
+                p.Note(TR("Возможно, хост играет без списка или не в игре.", "The host may be playing privately, or not playing."));
             break;
         case opengames::Answer::Waiting:
             p.Note(Format(TR("Заявка отправлена. Ждём ответа хоста %s.", "The request is sent. Waiting for the host %s."), host.c_str()), sa::kLit,
@@ -561,6 +737,9 @@ void PageGames(sa::Page& p) {
             break;
         case opengames::Answer::Silent:
             p.Error(Format(TR("%s не ответил. Возможно, он сейчас в миссии.", "%s did not answer. Maybe the host is in a mission."), host.c_str()));
+            break;
+        case opengames::Answer::NotProven:
+            p.Error(Format(TR("%s не подтвердил свой ID хоста. Подключение отменено.", "%s could not prove the host ID. The game was not joined."), host.c_str()));
             break;
     }
 }
@@ -669,6 +848,8 @@ void PageHost(sa::Page& p) {
     // the list of open games (features/lobby): strangers ask, the host lets them in with Y
     p.Switch(TR("В списке игр", "In the games list"), cfg.lobbyPublic, yes, no);
     p.Hint(TR("Игру увидят все. Войдёт только тот, кого вы примете.", "Everybody sees the game. Only those you let in join."));
+
+    if (!g_hostMore) HostIdRow(p);  // unfolded, the page has no room
 
     // the rest, folded; a password set there is told on its row
     p.Gap(6);
@@ -815,7 +996,8 @@ void RenderConnectMenu() {
     if (!g_viewWhy.empty() && (g_viewWhy = WhyNot(g_view)).empty()) ShowView(g_view);  // it can be used again
     bool form = g_settings >= 0 || (g_view == MenuTab::Home && !online && (busy || g_tab != TAB_GAMES || LinkAsked()));
     if (form) page.w = std::min(page.w, 800 * s);  // a value too far from its name is hard to follow
-    if (g_settings == 0) PageKeys(page);
+    if (g_notice != Notice::None) PageNotice(page);
+    else if (g_settings == 0) PageKeys(page);
     else if (g_settings == 1) PageVoice(page);
     else if (g_settings == 2) PageGame(page);
     else if (g_settings == 3) PageGraphics(page);

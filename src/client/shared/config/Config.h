@@ -18,6 +18,9 @@ struct ClientConfig {
 
     // [skins]
     bool skinShare = true;            // the own skins the other players wear are downloaded for the session, and ours given
+    // [skins] public: in a public game (listed, or joined from the list) the others' skins come only once the player
+    // accepted the notice of F9 (2.0.3): their files come straight from strangers
+    bool skinPublicConsent = false;
 
     // [connect]
     bool autoConnect = false;  // the F9 menu by default; launchers and test setups switch it on
@@ -36,6 +39,8 @@ struct ClientConfig {
     bool reconnect = true;        // a lost connection: the game gets back in by itself
     int maxPlayers = 2;           // host: how many play, 2 to 4
     bool lobbyPublic = false;     // host: [lobby] public, the game is in the launcher's list of open games (features/lobby)
+    bool directFriends = false;   // host: [lobby] direct_friends, a trusted friend's request is let in without a question
+    bool publicSession = false;   // partner: [connect] from_list, this game was joined from the public list
     // partner: the last game it got into (F9's «Вернуться»): the host's name and what the join took. Apart from host and
     // password, which every attempt writes, a code typed wrong among them
     std::string lastHost, lastJoin, lastPassword;

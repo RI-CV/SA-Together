@@ -25,6 +25,34 @@ constexpr float kLeft = 90, kText = 736;         // the notes' column, as wide a
 constexpr float kRowX = 30, kRowW = kText + 120;  // a version's row: its date ends where the text does
 constexpr float kIndent = 20;                    // an item's text stands right of its dot
 constexpr float kCodePad = 5;                    // the grey box of `code` around its text
+// From this version on the updates are signed and the secrets sealed (HISTORIAL, 2.0.3): a yellow mark with a padlock.
+// Older ones get a red one: they lack those protections and some of their faults are fixed since
+constexpr const char* kSaferSince = "2.0.3";
+constexpr Colour kSaferBack = 0xFFE0B030, kSaferText = 0xFF1C1C1C;
+constexpr Colour kOlderBack = colour::kError, kOlderText = colour::kWhite;
+constexpr Colour kLatestBack = 0xFF4CB860, kLatestText = 0xFF0E1E10;  // the newest one, always green whatever its age
+constexpr Style kMark{Face::Text, 16.0f, false, 1.25f};  // the text font: the menu's capitals were too wide for Russian
+
+// The mark right of a version's name in its row: green on the newest, else yellow or red by its age
+void SafetyMark(Painter& g, const std::string& version, bool latest, float x, float y) {
+    const bool safer = release::Compare(version, kSaferSince) >= 0;
+    std::wstring text = latest  ? TR(L"Последняя версия", L"Latest version")
+                        : safer ? TR(L"Надёжнее", L"Safer")
+                                : TR(L"Менее надёжная", L"Less safe");
+    const float h = g.LineHeight(kMark) + 4, lock = safer ? 18 : 0, w = g.Width(kMark, text) + 20 + lock;
+    g.Fill(x, y, w, h, latest ? kLatestBack : safer ? kSaferBack : kOlderBack);
+    const Colour ink = latest ? kLatestText : safer ? kSaferText : kOlderText;
+    if (safer) {  // a padlock: its body and the shackle over it
+        float lx = x + 9, ly = y + h / 2 - 1;
+        g.Fill(lx, ly, 12, 9, ink);
+        g.Line(lx + 2.5f, ly, lx + 2.5f, ly - 4, 2, ink);
+        g.Line(lx + 9.5f, ly, lx + 9.5f, ly - 4, 2, ink);
+        g.Line(lx + 2.5f, ly - 4, lx + 4.5f, ly - 7, 2, ink);
+        g.Line(lx + 9.5f, ly - 4, lx + 7.5f, ly - 7, 2, ink);
+        g.Line(lx + 4.5f, ly - 7, lx + 7.5f, ly - 7, 2, ink);
+    }
+    g.Text(kMark, x + 10 + lock, y + 2, text, ink);
+}
 
 std::wstring Day(const std::string& iso) {  // 2026-12-04 -> 04/12/2026, 2026-12-04, 04.12.2026
     int month = iso.size() == 10 ? atoi(iso.c_str() + 5) : 0;
@@ -262,12 +290,21 @@ private:
         if (std::fabs(m_to - m_at) < 0.5f) m_at = m_to;
         m_since = (int64_t)now;
 
-        int chosen = -1;
+        int chosen = -1, latest = -1;
+        for (int i = 0; i < count; ++i)
+            if (latest < 0 || release::Compare(all[i].version, all[latest].version) > 0) latest = i;
         ui.Within({0, top, kRowX + kRowW, view});
         for (int i = 0; i < count; ++i) {
             const release::Release& r = all[i];
             float y = top + rowY(i) - m_at;
-            if (ui.Row(L"SA:Together " + Utf8ToWide(r.version), Day(r.date), kRowX, y, kRowW)) chosen = i;
+            std::wstring name = TR(L"Версия ", L"Version ") + Utf8ToWide(r.version);  // "SA:Together" left no room for the mark
+            // the date in the small letters at the row's end: in the item's size it left no room for the mark
+            if (ui.Row(name, L"", kRowX, y, kRowW)) chosen = i;
+            const float small = g.LineHeight(style::kSmall);
+            SafetyMark(g, r.version, i == latest, ui.ItemWidth(name) + kRowX + 18, y + (row - g.LineHeight(kMark) - 4) / 2);
+            const bool lit = ui.Focus() == (m_open >= 0 && i > m_open ? i + 2 : i);
+            g.Text(style::kSmall, kRowX + kRowW - 60, y + (row - small) / 2, Day(r.date), lit ? colour::kSelected : colour::kNormal,
+                   Edge::Bold, Align::Right);
             if (i != m_open) continue;
             const std::string& have = game::Current().mod;
             int than = have.empty() || have == "?" ? 1 : release::Compare(r.version, have);

@@ -89,6 +89,20 @@ bool Restart(bool asAdmin) {
     return (INT_PTR)ShellExecuteW(nullptr, asAdmin ? L"runas" : L"open", self, nullptr, nullptr, SW_SHOWNORMAL) > 32;
 }
 
+bool CopyText(const std::wstring& text) {
+    if (!OpenClipboard(nullptr)) return false;
+    EmptyClipboard();
+    bool done = false;
+    if (HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, (text.size() + 1) * sizeof(wchar_t))) {
+        memcpy(GlobalLock(mem), text.c_str(), (text.size() + 1) * sizeof(wchar_t));
+        GlobalUnlock(mem);
+        done = SetClipboardData(CF_UNICODETEXT, mem) != nullptr;
+        if (!done) GlobalFree(mem);
+    }
+    CloseClipboard();
+    return done;
+}
+
 std::wstring ClipboardText() {
     std::wstring out;
     if (!OpenClipboard(nullptr)) return out;
