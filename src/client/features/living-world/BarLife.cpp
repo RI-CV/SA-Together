@@ -882,7 +882,7 @@ void UpdateRetake(CPlayerPed* me) {
         Vehicles::Instance().ReleaseLocal(v), Cmd(0x01C3).I(g_retake.car).Run();  // MARK_CAR_AS_NO_LONGER_NEEDED
         Cmd(0x0792).I(g_retake.ped).Run();  // CLEAR_CHAR_TASKS_IMMEDIATELY: it gives up
         g_retake.car = -1;
-        LOGI("Bar life: our player got away with the car");
+        LOGI("Bar life: %s got away with the car", v->Driver() == me ? "our player" : "another player");
     }
     CVector far = v && g_retake.driving ? v->GetPosition() : p->GetPosition();
     if ((far - at).Length() > kAngryGone) EndRetake(true);

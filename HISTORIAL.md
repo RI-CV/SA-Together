@@ -45,9 +45,10 @@ Cambia solo el cliente (`coop.asi`). El protocolo sigue en 68: los dos mensajes 
 - Pruebas: `py -3 tools/tests/run_living_sync_tests.py` comprueba el formato de los dos mensajes, que un juego sin el manejador los ignora, la migración de accesorios sin duplicados ni colgados, la elección determinista del dueño, el traspaso y la limpieza a 80 m.
 
 ### Problemas conocidos
-- Al traspasar una escena de bar se ve un relevo: la gente del dueño anterior desaparece y la del nuevo aparece en los mismos sitios unos 1,5 s después.
+- Al traspasar una escena de bar, la gente del dueño anterior se cambia por la del nuevo en los mismos sitios unos 1,5 s después (en la prueba local, casi imperceptible).
 - El golpe de otro jugador a un coche aparcado no cuenta como robo; solo subirse o llevárselo.
-- Sin probar aún con dos jugadores reales: los accesorios en copias, el traspaso de escenas y la represalia de Grove Street contra otro jugador.
+- Grove Street contra otro jugador: el que va a recuperar el coche corre hasta él y abre la puerta, pero no saca al jugador, que puede escapar. Con el jugador del dueño sí lo saca.
+- Probado en local con dos copias del juego (accesorios iguales en ambas, un solo grupo en el bar, traspasos y limpieza a 80 m); falta una prueba con dos PC.
 
 ## 2.0.3 — 2026-12-22 (PATCH; etiqueta `v2.0.3`)
 

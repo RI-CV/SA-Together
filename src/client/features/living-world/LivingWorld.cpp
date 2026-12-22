@@ -105,9 +105,9 @@ void LivingWorld::Update() {
         static uint64_t toldMs = 0;
         if (now - toldMs >= 30000) {
             toldMs = now;
-            LOGD("Living world: level %d, %d people with a prop, %d in a routine, %d rats, %d birds, bars %d cars %d people, "
-                 "%d in the pool", level, CarriedNow(), RoutinesNow(), RatsNow(), BirdsNow(), BarCarsNow(), BarPeopleNow(),
-                 PeopleInPool());
+            LOGD("Living world: level %d, %d people with a prop, %d in a routine, %d of the other players' people with a prop "
+                 "(copies), %d rats, %d birds, bars %d cars %d people, %d in the pool", level, CarriedNow(), RoutinesNow(),
+                 CopiesNow(), RatsNow(), BirdsNow(), BarCarsNow(), BarPeopleNow(), PeopleInPool());
         }
     }
 }
