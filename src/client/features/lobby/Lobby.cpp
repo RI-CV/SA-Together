@@ -61,6 +61,8 @@ std::shared_ptr<nat::SignalReplies> g_idSent;
 // a private game: sealed for the holders of our pass, on a topic of its own and seldom (lobby::kPrivateTopic)
 bool g_private = false;
 uint64_t g_nextPrivate = 0, g_lastPrivate = 0;
+std::shared_ptr<nat::SignalReplies> g_privateSent;  // the last sealed announcement on its way
+bool g_privateTold = false;                          // its first arrival is in coop.log, and each failure
 uint8_t g_sealedFor[identity::kTrustLen] = {};  // the trust secret its announcements were sealed with: the end goes the same way
 std::map<std::string, std::string> g_verified;  // nickname -> server_id of those let in by a signed request
 
@@ -99,8 +101,20 @@ void AnnouncePrivate() {
     if (!g_key.Valid()) return;
     memcpy(g_sealedFor, g_key.trust, sizeof g_sealedFor);
     std::string inner = lobby::Announce(ThisGame()) + "\n" + lobby::AnnounceHostId(g_key, g_session.game.id, Cfg().nickname);
-    nat::SignalPublishAsync(lobby::kPrivateTopic, lobby::SealPrivate(g_key.trust, inner));
+    g_privateSent = nat::SignalPublishAsync(lobby::kPrivateTopic, lobby::SealPrivate(g_key.trust, inner));
     g_private = true;
+}
+
+// How the sealed announcement went: a failed one goes again a minute later
+void CheckPrivate(uint64_t now) {
+    if (!g_privateSent || !g_privateSent->Finished()) return;
+    if (!g_privateSent->ok) {
+        LOGW("Lobby: the private game's announcement reached no server; again in %d s", lobby::kPrivateChangeGapSec);
+        g_nextPrivate = now + lobby::kPrivateChangeGapSec * 1000ull, g_privateTold = false;
+    } else if (!std::exchange(g_privateTold, true)) {
+        LOGI("Lobby: the private game is announced, sealed for the holders of the friend's pass (every %d s)", lobby::kPrivateEverySec);
+    }
+    g_privateSent.reset();
 }
 
 // Our server_id beside the game in the list: as it opens, with a new nickname and once an hour
@@ -131,6 +145,7 @@ void Start() {
     g_nextAnnounce = 0, g_lastAnnounce = 0, g_changed = false;
     g_key = identity::Own();
     g_nextId = 0, g_idSent.reset();
+    g_nextPrivate = 0, g_lastPrivate = 0, g_privateSent.reset(), g_privateTold = false;  // a new game: announced at once
     g_hub = std::make_unique<nat::SignalHub>();
     g_hub->Start(lobby::AskTopic(g_session.game.id), [](const std::string& text) {
         lobby::Ask ask;
@@ -229,6 +244,7 @@ public:
         LetFriendsIn();
         uint64_t now = NowMs();
         if (friends) {
+            CheckPrivate(now);
             if (now >= g_nextPrivate || (g_changed && now - g_lastPrivate >= lobby::kPrivateChangeGapSec * 1000ull)) {
                 g_nextPrivate = now + lobby::kPrivateEverySec * 1000ull;
                 g_lastPrivate = now, g_changed = false;

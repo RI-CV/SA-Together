@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <functional>
 
 #include "common/lib/ini/Ini.h"
@@ -142,6 +143,7 @@ std::vector<Favorite> List() {
 bool Add(const std::string& host, const std::string& serverId) {
     const std::string id = identity::ParseServerId(serverId);
     if (id.empty() ? !serverId.empty() || !CanKeep(host) : !host.empty() && !CanKeep(host)) return false;
+    if (!id.empty()) Unblock(id);  // kept on purpose: no longer blocked
     return Change([&](Ini& ini) {
         std::vector<std::string> sections = ini.Sections();
         std::string bare;  // the entry of this nickname without an id
@@ -171,7 +173,15 @@ bool Add(const std::string& host, const std::string& serverId) {
 }
 
 bool AddPass(const identity::Pass& pass) {
-    if (pass.serverId.empty() || pass.serverId == identity::Own().serverId) return false;  // our own pass is no friend
+    if (pass.serverId.empty()) return false;
+    if (pass.serverId == identity::Own().serverId)  // our own pass: we watch our own games; Friends() takes the trust secret
+        return Change([&](Ini& ini) {               // of now, so a new one leaves no stale copy here
+            std::string s = EntryOf(ini, pass.serverId);
+            if (!pass.host.empty() && CanKeep(pass.host)) ini.Set(s, kHost, pass.host);
+            ini.SetInt(s, kTrusted, 1);
+            ini.RemoveKey(s, kPass);
+            return true;
+        });
     Unblock(pass.serverId);
     std::string hex;
     for (uint8_t b : pass.trust) hex += Format("%02x", b);
@@ -206,8 +216,16 @@ bool Trusted(const std::string& serverId) {
 
 std::vector<lobby::Friend> Friends() {
     std::vector<lobby::Friend> out;
+    const identity::Key own = identity::Own();
     for (const Favorite& f : List()) {
         lobby::Friend fr;
+        if (!own.serverId.empty() && f.serverId == own.serverId) {  // ourselves, trusted: our private games show to us too
+            if (!f.trusted) continue;
+            fr.serverId = own.serverId;
+            memcpy(fr.trust, own.trust, sizeof fr.trust);
+            out.push_back(fr);
+            continue;
+        }
         if (f.pass.size() != 2 * identity::kTrustLen || Blocked(f.serverId)) continue;
         fr.serverId = f.serverId;
         for (size_t i = 0; i < identity::kTrustLen; ++i) fr.trust[i] = (uint8_t)strtol(f.pass.substr(2 * i, 2).c_str(), nullptr, 16);
@@ -310,6 +328,7 @@ std::vector<Row> FavoriteRows(const std::vector<lobby::Listed>& games, bool know
     const Words words(filter.text);
     std::vector<Row> found, absent;
     for (const Favorite& f : List()) {
+        if (!f.serverId.empty() && Blocked(f.serverId)) continue;  // kept by hand or by an older version: hidden like its games
         int n = 0;  // two hosts of one nickname, or one that fell and hosts again: a line each
         const std::string key = (f.serverId.empty() ? f.host : f.serverId) + "\n";
         for (Match want : {Match::Proven, Match::Possible}) {

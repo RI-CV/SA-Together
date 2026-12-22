@@ -141,6 +141,7 @@ int Tabs(ui::Ui& ui, const std::vector<std::wstring>& names, int active, int& fo
         if (ui.Focus() != i) g.Text(style::kItem, at, y + 9, names[i], colour::kGray, Edge::Bold);
         g.Fill(at, y + 40, g.Width(style::kItem, names[i]), 3, colour::kSelected);
     }
+    if (ui.Muted()) return -1;  // a box over the page: its focus is not the player's choice of a tab
     if (int now = ui.Focus(); now != focus) {
         if (now < (int)names.size() && focus >= 0 && !ui.In().moved) open = now;
         focus = now;

@@ -228,6 +228,22 @@ static void Friends() {
     CHECK(favorites::Unblock(host.serverId));
     Sleep(1100);
     CHECK(!favorites::Blocked(host.serverId));
+
+    // our own pass: kept trusted, no sealed copy; Friends() takes the trust secret of now, also after a new one
+    identity::Pass mine;
+    CHECK(identity::ParsePass(identity::PassOf(identity::Own(), "Yo_Mismo"), mine) && favorites::AddPass(mine));
+    Sleep(1100);
+    auto ownFriend = [](lobby::Friend& out) {
+        for (const lobby::Friend& f : favorites::Friends())
+            if (f.serverId == identity::Own().serverId) return out = f, true;
+        return false;
+    };
+    lobby::Friend me;
+    CHECK(favorites::Trusted(identity::Own().serverId) && ownFriend(me) && !memcmp(me.trust, identity::Own().trust, 16));
+    CHECK(identity::RegenerateTrust());
+    Sleep(2100);  // Own() reads the file again
+    CHECK(ownFriend(me) && !memcmp(me.trust, identity::Own().trust, 16));
+    CHECK(!favorites::Block(identity::Own().serverId, "Yo_Mismo"));  // nobody blocks himself
     printf("friends, private games, trust and block: done\n");
 }
 

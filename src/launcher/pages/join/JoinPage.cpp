@@ -74,7 +74,10 @@ public:
         ui.Mute(ask.Open(), ask.Under());
         Content(ui);
         ui.Mute(false);
-        ask.Frame(ui);
+        // both: a box asked during this pass takes the page's focus now, before the page is muted under it (else the
+        // muted page shows focus 0, the first tab, and the tabs open it)
+        m_notice.Frame(ui);
+        m_preflight.Box().Frame(ui);
     }
 
 private:
@@ -168,7 +171,8 @@ private:
         if (m_filter.text != was) ui.Again();
         if (favorites) {
             // the id, the nickname, or both as the host's own window copies them (common/api/lobby/HostIdentity.h)
-            bool add = ui.Field(TR(L"ID, пропуск друга или точный ник", L"ID, friend's pass or exact nickname"), m_add, tx + 320, top, 340, 120, L"SAT-XXXX-XXXX-XXXX-XXXX");
+            bool add = ui.Field(TR(L"ID, пропуск или точный ник", L"ID, pass or exact nickname"), m_add, tx + 320, top, 340, 120,
+                                TR(L"SAT-XXXX-... или пропуск", L"SAT-XXXX-... or a pass"));
             add |= ui.Link(TR(L"Добавить", L"Add"), tx + 680, value);
             if (add) Add();
         } else {
@@ -180,6 +184,7 @@ private:
             if (ui.Link(only, tx + 320, value)) m_filter.onlyAvailable = !m_filter.onlyAvailable;
         }
 
+        m_own = identity::Own().serverId;  // our own favourite: "You (this PC)"
         const std::vector<games::Game> list = games::List();
         const std::vector<favorites::Row> rows = favorites ? favorites::FavoriteRows(list, games::Known(), m_filter) : favorites::PublicRows(list, m_filter);
         const wchar_t* heads[] = {TR(L"Хост", L"Host"), TR(L"Миссия", L"Mission"), TR(L"Игроки", L"Players"), TR(L"Язык", L"Language")};
@@ -253,8 +258,9 @@ private:
                              : row.presence == favorites::Presence::NotSeen ? TR(L"Не видно", L"Not visible")
                                                                             : TR(L"Состояние неизвестно", L"Unknown status");
         if (row.Listed()) state += row.possible ? TR(L", возможное совпадение", L", possible match") : TR(L", ID подтверждён", L", ID confirmed");
-        if (row.trusted) state = TR(L"Доверенный друг · ", L"Trusted friend · ") + state;
-        g.Text(style::kBody, r.x + 60, r.y + 22, state, row.trusted && row.Listed() ? colour::kSelected : row.Listed() ? colour::kDim : colour::kNormal);
+        if (!m_own.empty() && row.who.serverId == m_own) state = TR(L"Вы (этот ПК) · ", L"You (this PC) · ") + state;
+        else if (row.trusted) state = TR(L"Доверенный друг · ", L"Trusted friend · ") + state;
+        g.Text(style::kBody, r.x + 60, r.y + 22, state, row.trusted && row.Listed() ? colour::kSelected : row.Listed() ? colour::kDim : colour::kSmallIdle);
     }
 
     // under the list: how the request goes, and the two things to do with the line chosen
@@ -282,7 +288,7 @@ private:
         };
         const std::string id = row->possible ? "" : row->favorite ? row->who.serverId : row->game.ServerId();
         if (row->favorite) {
-            if (link(TR(L"Убрать", L"Remove"))) Kept(favorites::Remove(row->who));
+            if (link(TR(L"Убрать", L"Remove"))) RemoveBox(row->who);
             // kept by the nickname alone, and this host has an id: from now on it is known by that
             if (row->CanTakeId() && link(TR(L"Сохранить его ID", L"Save its ID"))) Kept(favorites::Add(row->who.host, row->game.ServerId()));
             if (!id.empty() && link(row->trusted ? TR(L"Не доверять", L"Remove trust") : TR(L"Доверять", L"Trust")))
@@ -290,7 +296,33 @@ private:
         } else if (favorites::CanKeep(row->who.host) && link(TR(L"В избранное", L"Save to favorites"))) {
             Kept(favorites::Add(row->who.host, row->who.serverId));
         }
-        if (!id.empty() && link(TR(L"Заблокировать", L"Block")) && Kept(favorites::Block(id, row->who.host))) m_chosen.clear();
+        if (!id.empty() && id != m_own && link(TR(L"Заблокировать", L"Block"))) BlockBox(id, row->who.host);
+    }
+
+    // Removing and blocking ask first: both drop the favourite with the friend's pass, which only the friend gives again
+    void RemoveBox(const favorites::Favorite& who) {
+        m_notice.Ask(TR(L"Убрать из избранного", L"Remove from favorites"),
+                     Utf8ToWide(who.Name()) +
+                         TR(L" будет убран из избранного вместе с пропуском друга, если он был. Чтобы снова видеть его закрытые игры, "
+                            L"понадобится новый пропуск.",
+                            L" will be removed from your favorites, with the friend's pass if there was one. To see their private "
+                            L"games again you will need their pass once more."),
+                     {TR(L"Убрать", L"Remove"), TR(L"Отмена", L"Cancel")}, [this, who](int answer) {
+                         if (answer == 0 && Kept(favorites::Remove(who))) m_chosen.clear();
+                     }, 1);
+    }
+    void BlockBox(const std::string& id, const std::string& host) {
+        const std::wstring name = Utf8ToWide(host.empty() ? id : host);
+        m_notice.Ask(TR(L"Заблокировать", L"Block"),
+                     name + TR(L": его игры не будут показываться, а заявки в ваши игры будут отклоняться без вопроса. Он также будет "
+                               L"убран из избранного вместе с пропуском друга. Разблокировать можно в «Заблокированные», но пропуск "
+                               L"не вернётся.",
+                               L": their games will be hidden and their requests to your games dropped without asking you. They "
+                               L"will also be removed from your favorites, with the friend's pass. You can unblock them under "
+                               L"«Blocked», but the pass does not come back."),
+                     {TR(L"Заблокировать", L"Block"), TR(L"Отмена", L"Cancel")}, [this, id, host](int answer) {
+                         if (answer == 0 && Kept(favorites::Block(id, host))) m_chosen.clear();
+                     }, 1);
     }
 
     // The direct connection's notice before a request to a public game: the host and maybe others see the player's IP
@@ -310,23 +342,33 @@ private:
                      }, 1);
     }
 
-    // The blocked server_ids, all let back in at once
+    // The blocked server_ids: one let back in by its line, or all at once
     void BlockedBox() {
+        constexpr size_t kLines = 4;  // the box's height: more go by "Unblock all"
+        const std::vector<favorites::BlockedOne> blocked = favorites::BlockedList();
         std::wstring names;
-        for (const favorites::BlockedOne& b : favorites::BlockedList())
+        std::vector<std::wstring> answers;
+        for (const favorites::BlockedOne& b : blocked) {
             names += (names.empty() ? L"" : L", ") + Utf8ToWide(b.host.empty() ? b.serverId : b.host + " (" + b.serverId + ")");
+            if (answers.size() < kLines) answers.push_back(Utf8ToWide(b.host.empty() ? b.serverId : b.host));
+        }
+        const size_t each = answers.size();
+        if (blocked.size() > 1) answers.push_back(TR(L"Разблокировать всех", L"Unblock all"));
+        answers.push_back(TR(L"Закрыть", L"Close"));
         m_notice.Ask(TR(L"Заблокированные", L"Blocked"),
-                     TR(L"Их игры не показываются, их заявки в ваши игры отклоняются без вопроса: ", L"Their games are hidden and their requests to your games are dropped: ") + names,
-                     {TR(L"Разблокировать всех", L"Unblock all"), TR(L"Закрыть", L"Close")}, [](int answer) {
-                         if (answer == 0)
-                             for (const favorites::BlockedOne& b : favorites::BlockedList()) favorites::Unblock(b.serverId);
-                     }, 1);
+                     TR(L"Их игры не показываются, их заявки в ваши игры отклоняются без вопроса: ", L"Their games are hidden and their requests to your games are dropped: ") +
+                         names + TR(L". Выберите, кого разблокировать.", L". Choose whom to unblock."),
+                     answers, [blocked, each](int answer) {
+                         if (answer < (int)each) favorites::Unblock(blocked[answer].serverId);
+                         else if (answer == (int)each && blocked.size() > 1)
+                             for (const favorites::BlockedOne& b : blocked) favorites::Unblock(b.serverId);
+                     }, (int)answers.size() - 1);
     }
 
     void Add() {
         identity::Pass pass;  // a friend's pass: a trusted friend, its private games shown
         if (identity::ParsePass(WideToUtf8(m_add), pass)) {
-            if (!favorites::AddPass(pass)) return void(m_error = TR(L"Этот пропуск не сохранить (ваш собственный?).", L"This pass could not be saved (your own?)."));
+            if (!favorites::AddPass(pass)) return void(m_error = TR(L"Не удалось записать избранное.", L"Could not save the favorites."));
             m_add.clear(), m_error.clear();
             return Refresh();
         }
@@ -392,6 +434,7 @@ private:
     Tab m_tab = kByCode;
     int m_tabFocus = -1;
     favorites::Filter m_filter;
+    std::string m_own;       // our own server_id
     std::wstring m_add;      // the server_id or the nickname typed for the favourites
     std::string m_chosen;    // the line chosen (favorites::Row::key)
     widgets::Scroll m_scroll;

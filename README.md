@@ -414,13 +414,15 @@ o en F9, Jugadores. Un favorito guardado con ese ID se reconoce aunque el host c
 guardado solo por el apodo sale como "posible coincidencia", porque otra persona puede usar el mismo apodo. Al pedir
 entrar, el host demuestra que el ID es suyo; si no, no se entra.
 
-**Amigos.** "Copiar pase de amigo" (lanzador, Crear partida; F9, Jugadores) copia tu ID, una clave de confianza y tu
+**Amigos.** "Copiar mi pase de amigo" (lanzador, Crear partida; F9, Jugadores, "Tu pase de amigo") copia tu ID, una clave de confianza y tu
 apodo. Dalo solo a tus amigos: al pegarlo en Favoritos (en el lanzador, en el mismo campo del ID; en F9, con "Pegar
 pase de amigo") te guardan como **amigo de confianza** con el ID verificado, y ven también tus **partidas privadas**:
 las que no están en la lista se anuncian cifradas solo para quienes tienen tu pase. Los amigos de confianza salen
-primero en las listas. "Confiar" / "Quitar confianza" y "Bloquear" están a un clic en Favoritos y en F9, Jugadores.
-De un bloqueado no se te muestran sus partidas, y sus solicitudes a las tuyas se descartan sin
-preguntarte; "Bloqueados" en el lanzador permite desbloquearlos. "Regenerar clave de confianza" invalida todos los pases
+primero en las listas. "Confiar" / "Quitar confianza" están a un clic en Favoritos y en F9, Jugadores; "Quitar" y
+"Bloquear" piden confirmación, porque también borran el pase guardado. De un bloqueado no se te muestran sus partidas
+ni su favorito, y sus solicitudes a las tuyas se descartan sin preguntarte; "Bloqueados" en el lanzador permite
+desbloquear a uno o a todos. Puedes guardarte a ti mismo (sale como "Tú (este PC)") para comprobar que tu partida
+aparece; con tu propio pase ves también tus partidas privadas. "Regenerar clave de confianza" invalida todos los pases
 que diste. Con "Entrada directa a amigos de confianza" (F9, Ajustes, Juego, o Crear partida en el lanzador; viene
 desactivada), tus amigos de confianza entran sin que tengas que pulsar Y: su solicitud va firmada con su ID.
 
@@ -505,8 +507,8 @@ y se maneja con el ratón o con el teclado. Su menú:
   vienen integrados), SA-MP, los limit adjusters y otra copia de `coop.asi`. "Apagar conflictos" los desactiva juntos,
   sin borrar archivos.
 - **Versiones:** las versiones publicadas en GitHub con sus novedades. Se puede instalar una más nueva o volver a una
-  anterior. Desde la 2.0.3 llevan una etiqueta amarilla con candado, "Más segura"; las anteriores, una roja, "Menos
-  segura". Ver [Actualizar](#actualizar).
+  anterior. La más reciente lleva siempre una etiqueta verde, "Última versión"; las demás, desde la 2.0.3, una amarilla
+  con candado, "Más segura", y las anteriores, una roja, "Menos segura". Ver [Actualizar](#actualizar).
 - **Opciones:** juego, voz, teclas y lanzador. "Arte del menú" permite usar imágenes propias: cada tipo tiene su carpeta
   (`personajes`, `fondos` y `skins`, en `%LOCALAPPDATA%\SA-Together\arte`), con el formato y las medidas indicados en
   pantalla. "Descargar arte original" copia ahí el del juego como ejemplo.

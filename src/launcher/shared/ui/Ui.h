@@ -58,6 +58,7 @@ public:
     bool WantsFocus(int& out) const { return m_setFocus < 0 ? false : (out = m_setFocus, true); }
     // What follows is drawn and takes nothing: a page under a question. under: the focus it shows.
     void Mute(bool on, int under = 0) { m_muted = on, m_under = under; }
+    bool Muted() const { return m_muted; }
     int Count() const { return m_count; }
     const Input& In() const;
     bool Typing() const { return m_typing; }

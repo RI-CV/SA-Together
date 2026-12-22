@@ -71,7 +71,7 @@ private:
                           if (answer == 0 && identity::RegenerateTrust()) m_doneAt = GetTickCount64();
                       }, 1);
         passAt = ui.Count();
-        if (ui.Link(PassCopied() ? TR(L"Пропуск скопирован", L"Pass copied") : TR(L"Скопировать пропуск друга", L"Copy a friend's pass"), right, ui.H - 125, Align::Right)) {
+        if (ui.Link(PassCopied() ? TR(L"Пропуск скопирован", L"Pass copied") : TR(L"Скопировать мой пропуск друга", L"Copy my friend's pass"), right, ui.H - 125, Align::Right)) {
             identity::Key key = identity::Own();
             if (shell::CopyText(Utf8ToWide(identity::PassOf(key, coopcfg::Get("player", "name"))))) {
                 identity::MarkPassShared();  // from now on a private game is announced to its holders
