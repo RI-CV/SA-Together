@@ -31,9 +31,9 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 6. **Release en GitHub:** la etiqueta crea la release sola (`.github/workflows/build.yml`) como **borrador**: "SA:Together vX.Y.Z", con `SA-Together-vX.Y.Z.zip`, `sa_together.exe` suelto (el instalador) y la sección de esa versión de este archivo como texto (`tools/release_notes.py`). Sin esa sección, la release no se crea. El paquete sale limpio: solo archivos para el jugador, sin `.pdb`, documentación interna ni configuraciones de desarrollo. Revisar la release cuando termine.
 7. **Firma (desde 2.0.3):** en el PC del mantenedor, `py -3 tools/sign_release.py vX.Y.Z` descarga el zip del borrador, firma la lista de sus archivos (Ed25519) con la clave privada de `%USERPROFILE%\SA-Together-firma\release-signing.key`, sube `SA-Together-vX.Y.Z.sig` y, si se confirma, publica la release. Sin `.sig` el lanzador no instala la versión. La clave privada nunca se sube a GitHub, ni a un secreto de la CI, ni se comparte; guardar una copia fuera del PC (memoria USB o gestor de contraseñas). Las releases anteriores a 2.0.3 se pueden firmar igual para que sigan instalándose desde el lanzador.
 
-## Sin publicar
+## 2.0.3 — 2026-12-22 (PATCH; etiqueta `v2.0.3`)
 
-Cambian el cliente y el lanzador. El protocolo sigue en 68 y el servidor solo se recompila con las banderas de seguridad, así que se conecta con las 2.0.x anteriores. Tipo propuesto: PATCH (2.0.3).
+Cambian el cliente y el lanzador. El protocolo sigue en 68 y el servidor solo se recompila con las banderas de seguridad, así que se conecta con las 2.0.x anteriores.
 
 ### Novedades y cambios
 - Lanzador, Unirse: tres pestañas, **Con código**, **Públicos** y **Favoritos**. La lista de partidas abiertas, que antes solo estaba en F9, ya se ve también aquí, y al crear una partida se puede elegir si aparece en ella (viene en «No»).
@@ -64,9 +64,16 @@ Cambian el cliente y el lanzador. El protocolo sigue en 68 y el servidor solo se
 - **Lanzador, Unirse:** abrir un aviso (Bloqueados, el de IP, una confirmación) ya no cambia la pestaña de abajo a «Con código»: antes se perdía la partida elegida y, tras el aviso de IP, el estado de la solicitud. Los enlaces pequeños y las líneas de estado suben de contraste (de 3,0:1 a 6,4:1). El campo de Favoritos se llama «ID, pase o apodo exacto», con el ejemplo «SAT-XXXX-... o un pase».
 - **README revisado:** índice, "Inicio rápido", "Actualizar" (firma), "Seguridad", "Preguntas frecuentes y solución de problemas"; Públicos y Favoritos, `server_id`, pase de amigo, partidas privadas, confianza y bloqueo, aviso de IP, permiso de skins y etiquetas de versión. El enlace a Issues era relativo y ahora apunta a RI-CV/SA-Together. `docs/ARCHITECTURE.md` suma `secret`, `release-sign`, `rw-check` y los anuncios privados.
 
+### Problemas conocidos resueltos
+- Las actualizaciones del lanzador ya no dependen solo del HTTPS de GitHub: un zip cambiado en la release, en el camino o dañado no se instala.
+- La clave privada del ID de host y la contraseña de `coop.ini` ya no quedan en texto plano.
+- Las skins de desconocidos en partidas públicas ya no se descargan sin tu permiso, y un `.dff` o `.txd` mal formado se descarta antes de llegar al motor del juego.
+- Abrir un aviso en Unirse del lanzador ya no cambia la pestaña ni pierde la partida elegida.
+- Las releases 2.0.0, 2.0.1 y 2.0.2 recibieron su `.sig`, así que el lanzador 2.0.3 también puede volver a ellas.
+
 ### Problemas conocidos
 - No hay modo «solo relé» que oculte la IP: el mod conecta directo (con ayuda de STUN, ZeroTier o un TURN propio si se configura), y en todos esos caminos el host llega a ver la IP del jugador. Por eso hay aviso y no interruptor.
-- Las releases 2.0.2 y anteriores no tienen `.sig`: el lanzador 2.0.3 no las instala hasta que se firmen con `tools/sign_release.py`.
+- Los lanzadores 2.0.2 y anteriores no comprueban firmas: al pasar de ellos a la 2.0.3 la descarga no se verifica. Desde la 2.0.3, sí.
 
 ## 2.0.2 — 2026-12-21 (PATCH; etiqueta `v2.0.2`)
 
