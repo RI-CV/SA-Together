@@ -42,6 +42,7 @@ LivingWorld& LivingWorld::Instance() {
 
 void LivingWorld::OnInstallHooks() {
     InstallPedHooks();
+    InstallBarMessages();
     InstallFaunaHooks();
 }
 
@@ -144,9 +145,20 @@ void LivingWorld::OnGameExit() {
     m_active = m_loaded = false;
 }
 
-void LivingWorld::OnSessionEnd() { ForgetCopies(); }
-void LivingWorld::OnPeerJoin(uint8_t) { RetellPeds(); }
-void LivingWorld::OnPeerResync(uint8_t) { RetellPeds(); }
+void LivingWorld::OnSessionStart() { BarsSessionStart(); }
+void LivingWorld::OnSessionEnd() {
+    ForgetCopies();
+    BarsSessionEnd();
+}
+void LivingWorld::OnPeerJoin(uint8_t id) {
+    RetellPeds();
+    BarsPeerJoin(id);
+}
+void LivingWorld::OnPeerResync(uint8_t id) {
+    RetellPeds();
+    BarsPeerResync(id);
+}
+void LivingWorld::OnPeerLeave(uint8_t id) { BarsPeerLeave(id); }
 
 namespace {
 struct Reg {

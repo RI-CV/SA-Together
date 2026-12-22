@@ -180,11 +180,168 @@ static void Migration() {
     CHECK(FateOf(0xFF, 2, true, true, true, false, 0) == CopyFate::CLEAR);
 }
 
+// ----- part 2: G_BAR_SCENE
+static void SceneFormat() {
+    SceneWire s;
+    s.hour = 23, s.level = 3, s.flags = SF_BUILT | SF_ANGRY, s.peds = {0x2001, 0x2002, 0x2003}, s.cars = {0x2101};
+    s.radio = true, s.radioAt[0] = 1.5f, s.radioAt[1] = -2.0f, s.radioAt[2] = 13.0f, s.radioAt[3] = 270.0f;
+    Writer w(proto::G_BAR_SCENE);
+    w.U8((uint8_t)BarOp::SCENE), w.U16(41), w.U8(0);
+    WriteScene(w, s);
+    Reader r = After(w);
+    CHECK(r.U8() == (uint8_t)BarOp::SCENE && r.U16() == 41 && r.U8() == 0);
+    SceneWire q;
+    CHECK(ReadScene(r, q));
+    CHECK(q.hour == 23 && q.level == 3 && q.flags == s.flags && q.peds == s.peds && q.cars == s.cars && q.radio);
+    CHECK(q.radioAt[3] == 270.0f && r.Remaining() == 0);
+    // out of range: an hour of 24, level 0, flags of a newer game, too many people, short
+    for (int which = 0; which < 4; ++which) {
+        SceneWire b = s;
+        if (which == 0) b.hour = 24;
+        if (which == 1) b.level = 0;
+        if (which == 2) b.flags = 8;
+        Writer m;
+        WriteScene(m, b);
+        if (which == 3) {
+            Writer big;
+            big.U8(1), big.U8(1), big.U8(0), big.U8(33);
+            Reader rb(big.Data(), big.Size());
+            SceneWire x;
+            CHECK(!ReadScene(rb, x));
+            continue;
+        }
+        Reader rm(m.Data(), m.Size());
+        SceneWire x;
+        CHECK(!ReadScene(rm, x));
+    }
+    Writer m;
+    WriteScene(m, s);
+    Reader shortR(m.Data(), m.Size() - 1);
+    SceneWire x;
+    CHECK(!ReadScene(shortR, x));
+    CHECK(SceneKey(41, false) == 82 && SceneKey(41, true) == 83);
+    CHECK(Spent(SF_BUILT | SF_PANICKED) && Spent(SF_ANGRY) && !Spent(SF_BUILT));
+}
+
+// Every game reaches the same owner from the same claims, whatever order they came in
+static void OwnerRule() {
+    for (uint8_t host = 0; host < 4; ++host)
+        for (uint8_t a = 0; a < 4; ++a)
+            for (uint8_t b = 0; b < 4; ++b) {
+                if (a == b) continue;
+                for (int runs = 0; runs < 4; ++runs) {
+                    bool ar = runs & 1, br = runs & 2;
+                    uint8_t w1 = Winner(a, ar, b, br, host), w2 = Winner(b, br, a, ar, host);
+                    CHECK(w1 == w2 && (w1 == a || w1 == b));
+                    if (ar != br) CHECK(w1 == (ar ? a : b));  // the one already running it keeps it
+                    else if (a == host || b == host) CHECK(w1 == host);
+                    else CHECK(w1 == (a < b ? a : b));
+                }
+            }
+    // three games claim the same bar at once: each folds the claims it saw, in its own order, to the same owner
+    uint8_t host = 2;
+    std::vector<uint8_t> claims = {3, 1, 2};
+    std::set<uint8_t> owners;
+    for (int start = 0; start < 3; ++start) {
+        uint8_t owner = claims[start];
+        for (int k = 1; k < 3; ++k) owner = Winner(owner, false, claims[(start + k) % 3], false, host);
+        owners.insert(owner);
+    }
+    CHECK(owners.size() == 1 && *owners.begin() == host);
+    // no host among them: the lower number
+    owners.clear();
+    for (int start = 0; start < 3; ++start) {
+        uint8_t owner = claims[start];
+        for (int k = 1; k < 3; ++k) owner = Winner(owner, false, claims[(start + k) % 3], false, 0);
+        owners.insert(owner);
+    }
+    CHECK(owners.size() == 1 && *owners.begin() == 1);
+}
+
+// The owner goes: to the nearest other player within 80 m, or to nobody (the scene ends everywhere)
+static void Handoff() {
+    CHECK(HandoffTo({{2, 30.0f}, {3, 12.0f}}, 1, kSceneRange) == 3);
+    CHECK(HandoffTo({{2, 12.0f}, {3, 12.0f}}, 1, kSceneRange) == 2);  // a tie: the lower number
+    CHECK(HandoffTo({{2, 80.5f}, {3, 200.0f}}, 1, kSceneRange) == 0xFF);
+    CHECK(HandoffTo({{1, 5.0f}}, 1, kSceneRange) == 0xFF);  // never to itself
+    CHECK(HandoffTo({}, 1, kSceneRange) == 0xFF);
+    CHECK(HandoffTo({{2, 80.0f}}, 1, kSceneRange) == 2);    // 80 m still counts
+}
+
+// A bar with three games; each keeps who runs the scene as the messages say (BarLife's HandleBar, its rules only).
+// Whatever happens, at most one game runs it, and when the last player leaves its 80 m nobody does.
+struct BarGame {
+    uint8_t id;
+    float dist;          // its player from the door
+    uint8_t owner = 0xFF;  // who runs it, as this game knows
+    bool runs = false;     // this game has the scene's people and cars
+};
+static void Deliver(std::vector<BarGame>& gs, uint8_t from, BarOp op, uint8_t to = 0xFF) {
+    for (BarGame& g : gs) {
+        if (g.id == from) continue;
+        if (op == BarOp::CLAIM) {
+            if (g.runs) continue;  // it answers with SCENE: the claimer yields (Winner: running beats claiming)
+            g.owner = g.owner == 0xFF ? from : Winner(g.owner, true, from, false, 0);
+        } else if (op == BarOp::RELEASE) {
+            if (g.owner == from) g.owner = 0xFF;
+        } else if (op == BarOp::HANDOFF) {
+            g.owner = to;
+            if (to == g.id) {
+                if (g.dist <= kSceneRange) g.runs = true;  // made again here
+                else g.owner = 0xFF, Deliver(gs, g.id, BarOp::RELEASE);
+            }
+        }
+    }
+}
+static int Running(const std::vector<BarGame>& gs) {
+    int n = 0;
+    for (const BarGame& g : gs) n += g.runs;
+    return n;
+}
+static void Leave(std::vector<BarGame>& gs, BarGame& g) {  // LeaveScene
+    if (g.runs) {
+        std::vector<NearPlayer> near;
+        for (const BarGame& o : gs) near.push_back({o.id, o.dist});
+        uint8_t to = HandoffTo(near, g.id, kSceneRange);
+        g.runs = false, g.owner = to;
+        Deliver(gs, g.id, to != 0xFF ? BarOp::HANDOFF : BarOp::RELEASE, to);
+    }
+}
+static void Cleanup() {
+    std::vector<BarGame> gs = {{1, 10.0f}, {2, 40.0f}, {3, 300.0f}};
+    gs[0].runs = true, gs[0].owner = 1;
+    Deliver(gs, 1, BarOp::CLAIM);
+    CHECK(gs[1].owner == 1 && gs[2].owner == 1 && Running(gs) == 1);
+    // 1 goes past 80 m: 2 is within, 3 is not: 2 runs it
+    gs[0].dist = 120.0f;
+    Leave(gs, gs[0]);
+    CHECK(gs[1].runs && Running(gs) == 1 && gs[0].owner == 2 && gs[2].owner == 2);
+    // 2 goes too, nobody within 80 m: over everywhere
+    gs[1].dist = 81.0f;
+    Leave(gs, gs[1]);
+    CHECK(Running(gs) == 0);
+    for (const BarGame& g : gs) CHECK(g.owner == 0xFF);
+    // handed to one whose player went meanwhile: it ends it at once
+    gs = {{1, 10.0f}, {2, 40.0f}};
+    gs[0].runs = true, gs[0].owner = gs[1].owner = 1;
+    gs[0].dist = 100.0f;
+    std::vector<NearPlayer> near = {{2, 40.0f}};
+    uint8_t to = HandoffTo(near, 1, kSceneRange);
+    gs[1].dist = 90.0f;  // before the message came
+    gs[0].runs = false, gs[0].owner = to;  // LeaveScene: the heir is the owner here now
+    Deliver(gs, 1, BarOp::HANDOFF, to);
+    CHECK(Running(gs) == 0 && gs[0].owner == 0xFF && gs[1].owner == 0xFF);
+}
+
 int main() {
     PropFormat();
     OlderGameIgnores();
     Visibility();
     Migration();
+    SceneFormat();
+    OwnerRule();
+    Handoff();
+    Cleanup();
     std::printf("%d checks passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

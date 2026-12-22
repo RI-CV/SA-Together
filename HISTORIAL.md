@@ -38,7 +38,16 @@ Cambia solo el cliente (`coop.asi`). El protocolo sigue en 68: los dos mensajes 
 ### Novedades y cambios
 - **Mundo vivo, accesorios y rutinas sincronizados:** todos ven lo mismo en un peatón que se comparte. El juego dueño del peatón decide qué lleva en la mano (modelo exacto incluido) y qué rutina hace (mirar el reloj, fumar, beber), y lo avisa con el mensaje nuevo `G_PED_PROP` (196) en cuanto Peds lo anuncia, en cada cambio y cada 5 s. Las copias solo dibujan lo que reciben, aunque ese jugador tenga el mundo vivo apagado. Los peatones lejanos, que no se anuncian, siguen siendo de cada juego.
 - Si el peatón pasa a otro juego (su dueño lo entrega o se va), el nuevo dueño hereda el accesorio cuando su mundo vivo está activo; si no, lo retira. El accesorio que vino con una rutina se va con ella. Si el peatón desaparece, todos retiran el accesorio a la vez. Ratas y pájaros siguen siendo locales.
-- Pruebas: `py -3 tools/tests/run_living_sync_tests.py` comprueba el formato de los mensajes, que un juego sin el manejador los ignora y la migración sin accesorios duplicados ni colgados.
+- **Vida en los bares compartida:** cada escena de bar (la calle o el salón) la lleva un solo juego, el del primer jugador que llega; si dos llegan a la vez, el anfitrión, y si no está entre ellos, el número de jugador más bajo. Ese juego crea la gente y los coches y los anuncia como cualquier otro; los demás no crean nada (salvo el radiocasete donde está el del dueño) y los ven como copias, con sus accesorios, su huida y su forma de agacharse. Se coordina con el mensaje nuevo `G_BAR_SCENE` (197).
+- Las reacciones son de todos: si otro jugador apunta o dispara cerca, su juego avisa al dueño y la gente huye o se agacha; si se lleva un coche aparcado, la represalia (Grove Street o las armas del bar) va contra ese jugador.
+- Traspaso y limpieza a 80 m: cuando el dueño se aleja más de 80 m (o sale del salón), la escena pasa al jugador más cercano que siga dentro de ese radio, que la vuelve a crear igual (misma hora y nivel) en cuanto desaparecen las copias del dueño anterior; si la gente ya había huido o atacado, no se repite. Si no queda nadie cerca, la escena se acaba para todos. Si el dueño se desconecta, se borra lo que quedó de sus copias y otro jugador cercano la reclama.
+- Compatibilidad: si en la sesión hay alguien con la 2.0.3 (no anuncia que comparte escenas), todos siguen creando sus escenas por separado, como antes.
+- Pruebas: `py -3 tools/tests/run_living_sync_tests.py` comprueba el formato de los dos mensajes, que un juego sin el manejador los ignora, la migración de accesorios sin duplicados ni colgados, la elección determinista del dueño, el traspaso y la limpieza a 80 m.
+
+### Problemas conocidos
+- Al traspasar una escena de bar se ve un relevo: la gente del dueño anterior desaparece y la del nuevo aparece en los mismos sitios unos 1,5 s después.
+- El golpe de otro jugador a un coche aparcado no cuenta como robo; solo subirse o llevárselo.
+- Sin probar aún con dos jugadores reales: los accesorios en copias, el traspaso de escenas y la represalia de Grove Street contra otro jugador.
 
 ## 2.0.3 — 2026-12-22 (PATCH; etiqueta `v2.0.3`)
 
