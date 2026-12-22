@@ -535,8 +535,9 @@ otro `sa_together.exe`, se reinicia solo.
 
 Desde la 2.0.3, cada release lleva una **firma** (`SA-Together-vX.Y.Z.sig`): la lista de sus archivos con su tamaño y
 su huella SHA-256, firmada por el mantenedor. El lanzador comprueba la firma antes de escribir nada y cada archivo
-antes de ponerlo en su sitio. Si falta o no es válida, la instalación se cancela con un aviso. Las versiones 2.0.2 y
-anteriores solo se pueden instalar desde el lanzador si su release recibió la firma después.
+antes de ponerlo en su sitio. Si falta o no es válida, la instalación se cancela con un aviso. Las releases 2.0.0,
+2.0.1 y 2.0.2 recibieron su firma después, así que también se pueden instalar desde el lanzador. Los lanzadores 2.0.2 y
+anteriores no comprueban firmas: la protección empieza al tener la 2.0.3.
 
 A mano: descarga `SA-Together-vX.Y.Z.zip` de [Releases](https://github.com/RI-CV/SA-Together/releases) y descomprímelo
 sobre los archivos anteriores. No hace falta volver a ejecutar `install.bat`. Tu configuración y el progreso de los

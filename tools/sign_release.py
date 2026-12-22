@@ -239,6 +239,8 @@ def main():
             return
         gh("release", "upload", a.tag, str(out), "--clobber")
         print(f"Uploaded {out.name} to the release {a.tag}.")
+        if gh("release", "view", a.tag, "--json", "isDraft", "--jq", ".isDraft").strip() != "true":
+            return  # an older release, out already: only its signature was missing
         if input("Publish the release now (it leaves draft)? [y/N] ").strip().lower() == "y":
             gh("release", "edit", a.tag, "--draft=false")
             print("Published.")
