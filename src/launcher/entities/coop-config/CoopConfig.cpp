@@ -38,6 +38,7 @@ const Ini& Fresh() {
     g_ini = Ini();
     if (!path.empty()) g_ini.Load(path);
     coopini::DropOldTabKeys(g_ini);  // as the mod will read it; written with the next change
+    coopini::MoveSpawnerToFreeroam(g_ini);  // 2.0.4's vehicle_spawner: freeroam's now
     return g_ini;
 }
 
@@ -56,6 +57,7 @@ bool Set(const char* section, const char* key, const std::string& value) {
     Ini ini;
     ini.Load(path);  // the file as it is now: the mod may have written it since the copy was read
     coopini::DropOldTabKeys(ini);
+    coopini::MoveSpawnerToFreeroam(ini);  // 2.0.4's vehicle_spawner: freeroam's now
     if (ini.Get(section, key, "\x01") == value) return true;
     ini.Set(section, key, value);
     if (!ini.Save(path)) {

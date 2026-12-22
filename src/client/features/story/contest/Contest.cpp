@@ -1,4 +1,4 @@
-// Side activities as contests of 2 to 4 players (Contest.h).
+// Side activities as contests of 2 to 8 players (Contest.h).
 //  * A run: this player plays a contest's activity in its own game, from its start to its end: a thread (BBCHAL, a
 //    casino table's while its table is in use, DANCE), a side mission (POOL2, KICKSTA, BLOOD, CPRACE, TRIA) or the
 //    lowrider meet's contest (LOWGAME in LOWR). Its result is the game's own: basketball's points ($7696), the dance's
@@ -6,7 +6,7 @@
 //    race, a triathlon or Blood Ring took to its end and the place there. main.scm's globals are read by byte offset, a
 //    mission's locals in CTheScripts::LocalVariablesForCurrentMission (wiped at its launch).
 //  * The challenge (G_CONTEST) is made in a run's first 20 s and binds it. Its caller owns the contest: each yes that
-//    comes within the 20 s (and 3 s more) joins it, up to 4 players, and the caller tells all who joined (OP_JOINED).
+//    comes within the 20 s (and 3 s more) joins it, up to 8 players, and the caller tells all who joined (OP_JOINED).
 //    A yes binds that player's run of the same activity (and race): the one it plays now, or the next one it starts
 //    within 3 minutes. Each joined game sends its run's state to all, every game keeps those of its own contest (the
 //    caller's id in each message), and with all done each game ranks them. A table game left with no bet made does not
@@ -43,7 +43,7 @@ enum : uint8_t { OP_CALL = 1, OP_ACCEPT = 2, OP_DECLINE = 3, OP_STATE = 4, OP_CA
 enum : uint8_t { BASKET = 1, POOL, BLACKJACK, ROULETTE, WHEEL, DANCE, LOWRIDER, KICKSTART, BLOODRING, RACE, TRIATHLON, KINDS };
 enum : uint8_t { WAITING = 0, PLAYING = 1, DONE = 2 };
 // WHY_TOGETHER: the activity is played together instead (Drop), nothing to tell the player. WHY_FULL: the yes came after
-// the caller's 20 s, or with 4 players in it already (pool: 2)
+// the caller's 20 s, or with every player in it already (pool: 2)
 enum : uint8_t { WHY_NO = 0, WHY_BUSY = 1, WHY_LATE = 2, WHY_MISSION = 3, WHY_TAKEN = 4, WHY_TOGETHER = 5, WHY_FULL = 6 };
 enum class Metric { POINTS, MONEY, TIME };
 

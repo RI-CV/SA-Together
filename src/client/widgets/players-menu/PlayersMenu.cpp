@@ -182,10 +182,12 @@ void Submit() {
 }
 
 // the players, a row each: who they are, and what we can do for the others
-void Rows(sa::Page& p, const std::vector<PeerInfo>& all, bool play) {
+// crowded: five to eight players (2.1.0), the rows as tall as the page's own: eight of them, the host's part and a strip
+// under them did not fit on the page
+void Rows(sa::Page& p, const std::vector<PeerInfo>& all, bool play, bool crowded) {
     auto& g = Gfx();
     auto& net = Net();
-    float s = g.Scale(), h = p.RowHeight() + 4 * s;
+    float s = g.Scale(), h = p.RowHeight() + (crowded ? 0.0f : 4 * s);
     float lh = g.LineHeight(FONT_NORMAL), sh = g.LineHeight(FONT_SMALL), ch = g.LineHeight(FONT_MENU_SMALL);
     // the columns as wide as their longest texts, counted from the right: the buttons, the ping, the money, the role; the
     // nickname has the rest. /tp and /tphere by a click, the commands' own rules hold; with several others the rows show
@@ -312,7 +314,7 @@ void Strip(sa::Page& p) {
 // the session's figures, each player's as its game counts them (features/session-stats)
 void Stats(sa::Page& p, const std::vector<PeerInfo>& all) {
     auto& g = Gfx();
-    float s = g.Scale(), sh = g.LineHeight(FONT_SMALL), h = sh + 12 * s;
+    float s = g.Scale(), sh = g.LineHeight(FONT_SMALL), h = sh + (all.size() > 4 ? 6 : 12) * s;  // eight rows fit
     size_t n = 0;
     const StatCol* cols = StatCols(n);
     p.Section(TR("Эта сессия", "This session"));
@@ -329,19 +331,20 @@ void Stats(sa::Page& p, const std::vector<PeerInfo>& all) {
     p.y += sh + 4 * s;
     for (const PeerInfo& one : all) {
         FontId font = FONT_SMALL;
-        g.Text(FONT_SMALL, p.x, p.y + 6 * s, sa::Fit(Label(one.id, one.name), x - p.x, font), one.id == Net().MyId() ? 0xFFFFFFFF : sa::kText,
+        g.Text(FONT_SMALL, p.x, p.y + (h - sh) * 0.5f, sa::Fit(Label(one.id, one.name), x - p.x, font), one.id == Net().MyId() ? 0xFFFFFFFF : sa::kText,
                TEXT_SHADOW);
         session_stats::Figures f;
         bool known = session_stats::Of(one.id, f);
         for (size_t c = 0; c < n; ++c)
-            g.Text(FONT_SMALL, right[c], p.y + 6 * s, known ? cols[c].text(f) : std::string("-"), c == n - 1 ? sa::kGood : sa::kText,
+            g.Text(FONT_SMALL, right[c], p.y + (h - sh) * 0.5f, known ? cols[c].text(f) : std::string("-"), c == n - 1 ? sa::kGood : sa::kText,
                    TEXT_RIGHT | TEXT_SHADOW);
         p.y += h;
     }
 }
 
-// the host's: the code for a friend, and the rule that changes during the game
-void Host(sa::Page& p) {
+// the host's: the code for a friend, and the rule that changes during the game. Crowded (five to eight players): the code
+// in the menu's letters, and the address in the same network only where the rule's row still fits under it
+void Host(sa::Page& p, bool crowded) {
     auto& g = Gfx();
     auto& net = Net();
     float s = g.Scale();
@@ -354,7 +357,7 @@ void Host(sa::Page& p) {
         p.Note(TR("Узнаём внешний адрес...", "Finding out the external address..."), sa::kName, FONT_NORMAL);
     } else {
         // the code's 20 characters may be wider than the page in the big capitals: the menu's then
-        FontId codeFont = g.TextWidth(FONT_BIG, code) <= p.w ? FONT_BIG : FONT_MENU;
+        FontId codeFont = !crowded && g.TextWidth(FONT_BIG, code) <= p.w ? FONT_BIG : FONT_MENU;
         g.Text(codeFont, p.x, p.y, code, sa::kGold, TEXT_OUTLINE);
         p.y += g.LineHeight(codeFont) + 4 * s;
         // its actions in one line, the second in its place while the first says "Copied"
@@ -379,17 +382,22 @@ void Host(sa::Page& p) {
         uint32_t ip = nat::LocalIp();
         lan = ip && nat::IsPrivateIp(ip) ? Format("%s:%d", nat::IpToString(ip).c_str(), Cfg().port) : std::string();
     }
-    if (!lan.empty()) p.Note(Format(TR("В той же сети: %s", "In the same network: %s"), lan.c_str()));
+    float rules = 22 * s + g.LineHeight(FONT_MENU_SMALL) + p.RowHeight();  // the section and its row
+    if (!lan.empty() && p.y + g.LineHeight(FONT_NORMAL) + rules <= p.bottom)
+        p.Note(Format(TR("В той же сети: %s", "In the same network: %s"), lan.c_str()));
 
     // the session's own, the server's answer to everyone; kept in coop.ini for the next game hosted, as the row of the
     // "Host a game" page keeps it
     p.Section(TR("Правила", "Rules"));
-    bool spawner = net.VehicleSpawner();
-    if (p.Switch(TR("Можно вызвать любой транспорт", "Any vehicle can be called"), spawner, TR("да", "yes"), TR("нет", "no"))) {
-        net.SetVehicleSpawner(spawner);
-        Cfg().vehicleSpawner = spawner;
+    // 2.0.4's "Any vehicle can be called" was here: the Freeroam mode has it, and the Mod Menu for everyone
+    bool freeroam = net.Freeroam();
+    if (p.Switch(TR("Режим Freeroam", "Freeroam mode"), freeroam, TR("да", "yes"), TR("нет", "no"))) {
+        net.SetFreeroam(freeroam);
+        Cfg().freeroam = freeroam;
         flow::SaveConnectSettings();
     }
+    p.Hint(TR("Мод-меню у всех игроков, и в миссиях истории. Его клавиша: «Клавиши».",
+              "The Mod Menu for every player, in story missions too. Its key: Keys."));
 }
 }  // namespace
 
@@ -476,7 +484,7 @@ void RenderPlayersView(sa::Page& p) {
     all[0].id = net.MyId(), all[0].name = Cfg().nickname, all[0].isHost = host, all[0].ping = (uint16_t)net.Rtt();
     for (auto& [id, peer] : net.Peers()) all.push_back(peer), all.back().id = id;
 
-    // the figures take the place of the host's part: both and four players do not fit
+    // the figures take the place of the host's part: both and four players do not fit (eight: the rows tighter, Rows)
     if (play && sa::Small(p.x + p.w, p.y + g.Scale() * 8, g_stats ? TR("Скрыть статистику", "Hide stats") : TR("Статистика", "Stats"), g_stats, true))
         g_stats = !g_stats;
     float full = p.w;
@@ -485,13 +493,14 @@ void RenderPlayersView(sa::Page& p) {
                    : Format(TR("Игроки: %d", "Players: %d"), (int)all.size()));
     p.w = full;
     if (!host) p.Note(Format(TR("Сервер «%s»", "Server \"%s\""), net.ServerName().c_str())), p.Gap(6);
-    Rows(p, all, play);
+    bool crowded = all.size() > 4;
+    Rows(p, all, play, crowded);
     if (host && all.size() < 2) p.Note(TR("Ждём друга...", "Waiting for your friend..."));
     if (g_voiceOf != 0xFF || g_giveTo != 0xFF) Strip(p);
     if (NowMs() < g_noteUntil) p.Gap(6), p.Note(g_note, g_noteError ? sa::kError : sa::kLit);
     if (std::string coming = skinshare::Status(); !coming.empty()) p.Gap(6), p.Note(coming, sa::kLit);
     if (g_stats && play) Stats(p, all);
-    else if (host) Host(p);
+    else if (host) Host(p, crowded);
     if (!g_stats || !play) p.Gap(host ? 0.0f : 10.0f), FriendRows(p), HostIdRow(p);
 }
 

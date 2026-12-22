@@ -8,6 +8,7 @@
 #include "common/api/protocol/Protocol.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
+#include "entities/freeroam/FreeroamRules.h"
 #include "entities/mission/Mission.h"
 #include "entities/ped/Peds.h"
 #include "entities/player/Players.h"
@@ -347,8 +348,12 @@ void Vehicles::ApplyLook(NetVehicle& nv) {
     }
     for (int16_t want : nv.look.upgrades) {
         if (want < 0 || in((const int16_t*)v->Upgrades(), want)) continue;
-        // a part of a mod this game lacks crashes the streamer; IsValidModForVehicle: what a mod shop here offers it
-        if (!IsValidModel(want) || !Call<0x49B010, bool>(want, v)) continue;
+        // a part of a mod this game lacks crashes the streamer; IsValidModForVehicle: what a mod shop here offers it. A part
+        // of another car the Freeroam mode's menu put on (2.1.0) shows too where FreeroamRules allows it: a car's frame
+        // missing for it leaves it off (app/patches, HookAddUpgrade)
+        if (!IsValidModel(want) ||
+            !freeroam::ShowPart(want, Call<0x49B010, bool>(want, v), v->VehicleSubClass(), v->ModelIndex()))
+            continue;
         Cmd(0x06E9).I(want).Run();                          // REQUEST_VEHICLE_MOD
         if (!Cmd(0x06EA).I(want).Run()) continue;           // HAS_VEHICLE_MOD_LOADED: try again next time
         int dummy = 0;

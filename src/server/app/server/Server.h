@@ -23,7 +23,7 @@ struct Config {
     bool partnerTeleport = true;  // the partners may use /tp and /tphere
     bool sharedLife = false;      // a partner's death fails the host's story mission
     bool partnerCheats = true;    // the partners' cheat codes work
-    bool vehicleSpawner = false;  // every player may call any vehicle
+    bool freeroam = false;  // the Freeroam mode: the Mod Menu and any vehicle called, for every player (the host's choice)
     bool phoneHost = false;       // the server runs inside a phone's game, whose player is the host (Welcome::phoneHost)
     uint16_t port = 7788;
     int maxPlayers = 2;
@@ -131,8 +131,9 @@ private:
     Config m_cfg;
     ENetHost* m_host = nullptr;
     Internet m_internet;
-    // the last slot only holds a connection until its hello: a player back after a crash while its old connection still holds
-    // a slot (till ENet's timeout) found four players' slots taken (10.11 audit). The hello moves it to a slot of its own.
+    // the slots from the host's maximum on only hold a connection until its hello: a player back after a crash while its old
+    // connection still holds a slot (till ENet's timeout) found every player's slot taken (10.11 audit). The hello moves it
+    // to a slot of its own, under the maximum.
     std::array<Player, proto::kMaxPlayers + 1> m_players{};
     uint64_t m_trafficMs = 0;
     volatile bool m_running = false;

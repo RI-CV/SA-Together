@@ -1,15 +1,21 @@
 // Time of day and weather follow the host: the host broadcasts them every second, the others correct
 // their clock when it drifts (between updates every game advances its own clock at the same rate).
+// The Freeroam mode's menu (2.1.0) lets the host set the hour, force a weather and stop the clock: the hour and the weather
+// go as ever, the stopped clock with the host's world state (features/cheats, entities/freeroam), and each game holds its own.
+#include "features/time-weather/World.h"
+
 #include <algorithm>
 #include <cstdlib>
 
 #include "common/api/protocol/Protocol.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
+#include "entities/freeroam/FreeroamState.h"
 #include "entities/mission/Mission.h"
 #include "entities/session/Flow.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/game/Game.h"
+#include "shared/game/Script.h"
 #include "shared/lib/core/Core.h"
 #include "shared/lib/memory/Memory.h"
 
@@ -100,6 +106,12 @@ public:
 
     void OnGameShutdown() override { g_clockHeldBy = nullptr; }
 
+    // the host stopped the clock (Freeroam): its minute never ends, here and in every game, before CClock::Update runs.
+    // An hour set meanwhile (a script's, the menu's) stays: it is the new one to wait at
+    void OnPreProcess() override {
+        if (Net().Online() && Net().Freeroam() && freeroam::ClockPaused() && core::IsPlayerReady()) LastClockTick() = TimeMs();
+    }
+
     void OnPostProcess() override {
         if (!Net().IsHost() || !core::IsPlayerReady() || NowMs() - m_lastSend < 1000) return;
         m_lastSend = NowMs();
@@ -164,5 +176,38 @@ struct Reg {
     Reg() { core::RegisterModule(&g_world); }
 } g_reg;
 }  // namespace
+
+namespace world {
+
+int Hour() { return ClockHours(); }
+int Minute() { return ClockMinutes(); }
+int Weather() { return ForcedWeather() >= 0 ? ForcedWeather() : NewWeather(); }
+bool WeatherForced() { return ForcedWeather() >= 0; }
+
+static bool HostMenu() { return Net().Online() && Net().IsHost() && Net().Freeroam() && core::IsPlayerReady(); }
+
+bool SetClock(int hour, int minute) {
+    if (!HostMenu() || !freeroam::ValidClock(hour, minute)) return false;
+    game::script::Cmd(0x00C0).I(hour).I(minute).Run();  // SET_TIME_OF_DAY: the partners take it within a second
+    LastClockTick() = TimeMs();
+    LOGI("Freeroam: the host set the clock to %02d:%02d", hour, minute);
+    return true;
+}
+
+bool SetWeather(int weather) {
+    if (!HostMenu() || !freeroam::ValidWeather(weather)) return false;
+    game::script::Cmd(0x01B6).I(weather).Run();  // FORCE_WEATHER_NOW: the forced one goes with G_WORLD_STATE
+    LOGI("Freeroam: the host forced weather %d", weather);
+    return true;
+}
+
+bool ReleaseWeather() {
+    if (!HostMenu()) return false;
+    game::script::Cmd(0x01B7).Run();  // RELEASE_WEATHER
+    LOGI("Freeroam: the host released the weather");
+    return true;
+}
+
+}  // namespace world
 
 }  // namespace coop

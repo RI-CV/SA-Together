@@ -155,11 +155,11 @@ void JoinTyped() {
 
 // the keys of the keys page, in its order
 int* const* BoundKeys() {
-    static int* const keys[] = {&Cfg().chatKey, &Cfg().voiceKey, &Cfg().passengerKey, &Cfg().wheelKey,
-                                &Cfg().playerListKey, &Cfg().skinsKey, &Cfg().animsKey, &Cfg().vehiclesKey};
+    static int* const keys[] = {&Cfg().chatKey, &Cfg().voiceKey, &Cfg().passengerKey, &Cfg().wheelKey, &Cfg().modMenuKey,
+                                &Cfg().rampKey, &Cfg().playerListKey, &Cfg().skinsKey, &Cfg().animsKey, &Cfg().vehiclesKey};
     return keys;
 }
-constexpr int kBoundKeys = 8, kTabKeys = 4;  // from the second on: those that open this window on a tab
+constexpr int kBoundKeys = 10, kTabKeys = 6;  // from kTabKeys on: those that open this window on a tab
 
 // a letter or a digit as on the key cap whatever the layout ("Е" for T in a Russian one), the rest by Windows' names
 std::string KeyName(int vk) {
@@ -336,7 +336,8 @@ void OpenTab(int tab) {
 
 void PageKeys(sa::Page& p) {
     const char* names[kBoundKeys] = {TR("Чат", "Chat"), TR("Микрофон", "Microphone"), TR("Сесть пассажиром", "Enter as a passenger"),
-                                     TR("Колесо эмоций", "Emote wheel"), TR("Игроки", "Players"), TR("Скины", "Skins"),
+                                     TR("Колесо эмоций", "Emote wheel"), TR("Мод-меню (Freeroam)", "Mod Menu (Freeroam)"),
+                                     TR("Рампа перед машиной", "Ramp ahead of the car"), TR("Игроки", "Players"), TR("Скины", "Skins"),
                                      TR("Анимации", "Animations"), TR("Транспорт", "Vehicles")};
     bool any = false;
     for (int i = 0; i < kBoundKeys; ++i) {
@@ -843,8 +844,14 @@ void PageHost(sa::Page& p) {
     }
     if (int d = p.Choice(TR("Игроков", "Players"), std::to_string(cfg.maxPlayers)))
         cfg.maxPlayers = 2 + (cfg.maxPlayers - 2 + d + proto::kMaxPlayers - 1) % (proto::kMaxPlayers - 1);
+    p.Hint(TR("От 2 до 8. Больше 4 могут войти только игроки с SA:Together 2.1.0 и новее.",
+              "2 to 8. Past 4 only players with SA:Together 2.1.0 or later get in."));
 
     const char *yes = TR("да", "yes"), *no = TR("нет", "no"), *allowed = TR("разрешены", "allowed"), *banned = TR("запрещены", "not allowed");
+    // in place of 2.0.4's "Any vehicle can be called": that and the Mod Menu, for everyone, in story missions too
+    p.Switch(TR("Режим Freeroam", "Freeroam mode"), cfg.freeroam, yes, no);
+    p.Hint(TR("Мод-меню у всех игроков, и в миссиях истории: транспорт, рампы, телепорт, оружие, статистика, читы.",
+              "The Mod Menu for every player, in story missions too: vehicles, ramps, teleport, weapons, stats, cheats."));
     // the list of open games (features/lobby): strangers ask, the host lets them in with Y
     p.Switch(TR("В списке игр", "In the games list"), cfg.lobbyPublic, yes, no);
     p.Hint(TR("Игру увидят все. Войдёт только тот, кого вы примете.", "Everybody sees the game. Only those you let in join."));
@@ -864,7 +871,6 @@ void PageHost(sa::Page& p) {
         p.Switch(TR("Урон по напарнику", "Friendly fire"), cfg.friendlyFire, yes, no);
         p.Switch(TR("Общая жизнь", "Shared life"), cfg.sharedLife, yes, no);
         p.Hint(TR("Если напарник погибнет, сюжетная миссия хоста провалится.", "If a partner dies, the host's story mission fails."));
-        p.Switch(TR("Можно вызвать любой транспорт", "Any vehicle can be called"), cfg.vehicleSpawner, yes, no);
         p.Switch(TR("/tp, /tphere и /goto напарников", "Partners' /tp, /tphere and /goto"), cfg.partnerTeleport, allowed, banned);
         p.Switch(TR("Чит-коды", "Cheat codes"), cfg.partnerCheats, allowed, banned);
         p.Hint(TR("Запрет действует и на вас.", "The ban holds for you too."));

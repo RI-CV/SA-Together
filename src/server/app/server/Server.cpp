@@ -318,12 +318,12 @@ void Server::OnPacket(ENetPeer* peer, uint8_t channel, const uint8_t* raw, size_
             SendMods(nullptr);
             break;
         }
-        case C_VEHICLE_SPAWNER: {
+        case C_FREEROAM: {
             bool on = r.U8() != 0;
             if (!r.Ok() || !p->isHost) break;  // the host's choice alone
-            m_cfg.vehicleSpawner = on;          // the S_WELCOME of one joining later says it as well
-            LOGI("Spawning any vehicle %s by the host", on ? "enabled" : "disabled");
-            Writer w(S_VEHICLE_SPAWNER);
+            m_cfg.freeroam = on;                // the S_WELCOME of one joining later says it as well
+            LOGI("Freeroam mode %s by the host", on ? "enabled" : "disabled");
+            Writer w(S_FREEROAM);
             w.U8(on ? 1 : 0);
             Broadcast(CH_RELIABLE, w);
             break;
@@ -431,6 +431,11 @@ void Server::HandleHello(Player& p, Reader& r) {
         enet_peer_reset(ghost);
     }
     if (JoinedCount() >= m_cfg.maxPlayers) return reject("на сервере нет свободных мест", "the server is full");
+    // A game before 2.1.0 keeps four players' data (Hello::slots): a fifth one's number went past its arrays, and it
+    // would not see that player at all. Refused while the host's game takes more than it does.
+    if (h.slots < m_cfg.maxPlayers)
+        return reject("эта игра рассчитана больше чем на 4 игроков: обновите SA:Together до версии 2.1.0 или новее",
+                      "this game is for more than 4 players: update SA:Together to 2.1.0 or later");
     if (!m_cfg.password.empty()) {
         // Three wrong ones in a row keep the address out for a minute: a password could be tried as fast as the line
         // took it. Not our own machine's address: the windows of one PC and the friends behind the relay all come from it.
@@ -459,9 +464,12 @@ void Server::HandleHello(Player& p, Reader& r) {
         }
         if (counted) m_guesses.erase(ip);
     }
-    if (p.id < kMaxPlayers) return Join(p, h, name);
-    // in the spare slot: into a slot of its own, the ghost's let go above among them (the games keep one data block per id)
-    for (int i = 0; i < kMaxPlayers; ++i) {
+    // A player's number stays under the host's maximum, whatever slot its connection came into: an older partner keeps
+    // the data of four (refused above for more), and every game keeps one data block per id
+    if (p.id < m_cfg.maxPlayers) return Join(p, h, name);
+    // in a spare slot: into a slot of its own, the ghost's let go above among them
+    uint8_t spare = p.id;
+    for (int i = 0; i < m_cfg.maxPlayers; ++i) {
         Player& to = m_players[i];
         if (to.used) continue;
         uint8_t id = to.id;
@@ -469,7 +477,7 @@ void Server::HandleHello(Player& p, Reader& r) {
         to.id = id;
         to.peer->data = &to;
         p = Player{};
-        p.id = (uint8_t)kMaxPlayers;
+        p.id = spare;
         return Join(to, h, name);
     }
     reject("на сервере нет свободных мест", "the server is full");
@@ -505,7 +513,7 @@ void Server::Join(Player& p, const Hello& h, const std::string& name) {
     wel.partnerTeleport = m_cfg.partnerTeleport;
     wel.sharedLife = m_cfg.sharedLife;
     wel.partnerCheats = m_cfg.partnerCheats;
-    wel.vehicleSpawner = m_cfg.vehicleSpawner;
+    wel.freeroam = m_cfg.freeroam;
     wel.phoneHost = m_cfg.phoneHost;
     wel.fileRelay = true;
     wel.worldAvailable = !m_world.empty();

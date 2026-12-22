@@ -71,9 +71,9 @@ void Session::SendChat(const std::string& text) {
     Send(CH_RELIABLE, w);
 }
 
-void Session::SetVehicleSpawner(bool on) {
+void Session::SetFreeroam(bool on) {
     if (!IsHost()) return;
-    Writer w(C_VEHICLE_SPAWNER);
+    Writer w(C_FREEROAM);
     w.U8(on ? 1 : 0);
     Send(CH_RELIABLE, w);
 }
@@ -223,7 +223,7 @@ void Session::HandleService(uint8_t id, Reader& r) {
             m_partnerTeleport = w.partnerTeleport;
             m_sharedLife = w.sharedLife;
             m_partnerCheats = w.partnerCheats;
-            m_vehicleSpawner = w.vehicleSpawner;
+            m_freeroam = w.freeroam;
             m_phoneHost = w.phoneHost;
             m_fileRelay = w.fileRelay;
             m_peers.clear();
@@ -246,9 +246,9 @@ void Session::HandleService(uint8_t id, Reader& r) {
             if (!m_partnerCheats)
                 chat.AddSystem(IsHost() ? TR("Чит-коды запрещены всем, и вам тоже.", "Cheat codes are off for everyone, you too.")
                                         : TR("Хост запретил чит-коды.", "The host turned cheat codes off."));
-            if (m_vehicleSpawner)
-                chat.AddSystem(TR("Здесь можно вызвать любой транспорт: F9, «Транспорт», вкладка «Весь транспорт».",
-                                  "Any vehicle can be called here: F9, Vehicles, the \"Every vehicle\" tab."));
+            if (m_freeroam)
+                chat.AddSystem(TR("Режим Freeroam включён: мод-меню работает у всех, и в миссиях истории. Его клавиша: F9, «Клавиши».",
+                                  "Freeroam mode is on: the Mod Menu works for everyone, in story missions too. Its key: F9, Keys."));
             if (m_phoneHost) LOGI("The host plays on a phone");
             if (onOnline) onOnline();
             break;
@@ -384,13 +384,13 @@ void Session::HandleService(uint8_t id, Reader& r) {
             if (r.Ok() && onMods && !IsHost()) onMods(in);
             break;
         }
-        case S_VEHICLE_SPAWNER: {
+        case S_FREEROAM: {
             bool on = r.U8() != 0;
-            if (!r.Ok() || on == m_vehicleSpawner) break;
-            m_vehicleSpawner = on;  // the F5 window shows or hides "Every vehicle" by it on its next frame
-            chat.AddSystem(on ? TR("Хост разрешил вызывать любой транспорт: F9, «Транспорт», вкладка «Весь транспорт».",
-                                   "The host let anyone call any vehicle: F9, Vehicles, the \"Every vehicle\" tab.")
-                              : TR("Хост запретил вызывать любой транспорт.", "The host turned off calling any vehicle."));
+            if (!r.Ok() || on == m_freeroam) break;
+            m_freeroam = on;  // the Mod Menu closes, and the F5 window hides "Every vehicle", on their next frame
+            chat.AddSystem(on ? TR("Хост включил режим Freeroam: мод-меню работает у всех, и в миссиях истории. Его клавиша: F9, «Клавиши».",
+                                   "The host turned Freeroam mode on: the Mod Menu works for everyone, in story missions too. Its key: F9, Keys.")
+                              : TR("Хост выключил режим Freeroam: мод-меню закрыто.", "The host turned Freeroam mode off: the Mod Menu is closed."));
             break;
         }
         case S_WORLD_WANTED:

@@ -39,8 +39,9 @@ void WriteDefault(const std::wstring& path) {
         "shared_life = 0\r\n"
         "; Для хоста: поставьте 0, чтобы чит-коды не работали ни у кого, и у хоста тоже. Это галочка в окне F9.\r\n"
         "partner_cheats = 1\r\n"
-        "; Для хоста: поставьте 1, чтобы игроки могли вызвать любой транспорт. Это галочка в окне F9.\r\n"
-        "vehicle_spawner = 0\r\n"
+        "; Для хоста: режим Freeroam. Поставьте 1, чтобы всем игрокам открылось мод-меню (и в миссиях истории)\r\n"
+        "; и вызов любого транспорта. Это галочка в окне F9.\r\n"
+        "freeroam = 0\r\n"
         "\r\n"
         "[game]\r\n"
         "; Поставьте 1, чтобы играть в окне.\r\n"
@@ -91,6 +92,9 @@ void WriteDefault(const std::wstring& path) {
         "chat = 84\r\n"
         "enter_as_passenger = 71\r\n"
         "player_list = 0\r\n"
+        "; Мод-меню режима Freeroam (117 = F6) и быстрая рампа перед машиной (74 = J).\r\n"
+        "mod_menu = 117\r\n"
+        "ramp = 74\r\n"
         "only_f9 = 1\r\n"
         "\r\n"
         "[debug]\r\n"
@@ -106,6 +110,14 @@ bool DropOldTabKeys(Ini& ini) {
     for (const auto& t : tabs)
         if (ini.GetInt("keys", t.name) == t.old) ini.SetInt("keys", t.name, 0);
     ini.SetInt("keys", "only_f9", 1);
+    return true;
+}
+
+bool MoveSpawnerToFreeroam(Ini& ini) {
+    const std::string none = "\x01";
+    if (ini.Get("connect", "vehicle_spawner", none) == none) return false;
+    if (ini.Get("connect", "freeroam", none) == none) ini.SetInt("connect", "freeroam", ini.GetBool("connect", "vehicle_spawner", false) ? 1 : 0);
+    ini.RemoveKey("connect", "vehicle_spawner");
     return true;
 }
 

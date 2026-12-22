@@ -15,6 +15,7 @@
 #include "common/lib/ini/Ini.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
+#include "entities/freeroam/FreeroamRules.h"
 #include "entities/mission/Mission.h"
 #include "entities/player/Players.h"
 #include "entities/vehicle/Vehicles.h"
@@ -58,10 +59,13 @@ struct Coming {
     CVector pos;
     float heading = 0.0f;
     bool drive = false;
+    int evict = -1;  // the free spawner: our oldest car of it to go first (over freeroam::kVehicleCap)
 };
 Coming g_coming;
 Coming g_back;       // the car that was out when a partner's world began to load anew
-int g_spawned = -1;  // the last car of the free spawner
+// The free spawner's cars (the Freeroam mode's menu and the F5 window): three at most, the oldest nobody sits in goes for
+// a fourth, one each 4 s (2.0.4 kept one; the pool is small, the others' copies and the traffic share it)
+freeroam::SpawnLedger g_spawnLedger;
 
 // Where aircraft come out: on the runways, along them, with 400 m and more ahead. Measured in the game (flat ground within
 // 18 m, nothing in the way within 24 m)
@@ -651,14 +655,18 @@ void StepComing() {
             return Fail(boat ? TR("Рядом нет воды.", "There is no water nearby.") : TR("Рядом нет свободной улицы.", "There is no free street nearby."));
     }
     if (g_coming.model >= 0) {
-        if (CVehicle* last = GetVehicle(g_spawned); last && !Occupied(last)) Delete(g_spawned);  // one at a time: the pool is small
-        g_spawned = -1;
-        Cmd(0x00A5).I(model).F(pos.x).F(pos.y).F(pos.z).Out(&g_spawned).Run();  // CREATE_CAR
-        if (CVehicle* v = GetVehicle(g_spawned)) {
+        if (g_coming.evict >= 0) {
+            if (CVehicle* last = GetVehicle(g_coming.evict); last && !Occupied(last)) Delete(g_coming.evict);
+            g_spawnLedger.Evicted(g_coming.evict);
+        }
+        int spawned = -1;
+        Cmd(0x00A5).I(model).F(pos.x).F(pos.y).F(pos.z).Out(&spawned).Run();  // CREATE_CAR
+        if (CVehicle* v = GetVehicle(spawned)) {
             if (KindOf(model) != KIND_BOAT) KeepUnderRoof(v, pos);
-            Cmd(0x0175).I(g_spawned).F(heading * 57.29578f).Run();  // SET_CAR_HEADING
-            Cmd(0x01C3).I(g_spawned).Run();                         // MARK_CAR_AS_NO_LONGER_NEEDED: an ordinary one
-            LOGI("Free spawner: model %d at %.0f %.0f %.0f", model, pos.x, pos.y, pos.z);
+            Cmd(0x0175).I(spawned).F(heading * 57.29578f).Run();  // SET_CAR_HEADING
+            Cmd(0x01C3).I(spawned).Run();                         // MARK_CAR_AS_NO_LONGER_NEEDED: an ordinary one
+            g_spawnLedger.Add(spawned, NowMs());
+            LOGI("Free spawner: model %d at %.0f %.0f %.0f (%u of ours)", model, pos.x, pos.y, pos.z, (unsigned)g_spawnLedger.handles.size());
         }
         MarkModelNotNeeded(model);
         g_coming = {};
@@ -1345,7 +1353,8 @@ public:
 private:
     void Forget() {
         if (g_dirty) Save();
-        g_out = g_handle = g_offered = g_accept = g_spawned = g_lastDriven = -1;
+        g_out = g_handle = g_offered = g_accept = g_lastDriven = -1;
+        g_spawnLedger = {};
         g_coming = {};
         g_wantAway = false;
         g_paint[0] = g_paint[1] = -1, g_repair = false;
@@ -1753,7 +1762,7 @@ bool Repair(int slot, std::string& error) {
     return true;
 }
 
-bool SpawnerAllowed() { return Net().Online() && Net().VehicleSpawner(); }
+bool SpawnerAllowed() { return Net().Online() && Net().Freeroam(); }
 
 const std::vector<Model>& Models() {
     static std::vector<Model> list;
@@ -1772,8 +1781,27 @@ const std::vector<Model>& Models() {
 bool Spawn(int model, std::string& error, bool& quiet) {
     quiet = false;
     if (!SpawnerAllowed() || !IsVehicleModel(model) || !MayCall(error, quiet)) return false;
+    if (g_coming.slot >= 0 || g_coming.model >= 0) {
+        error = TR("Транспорт уже в пути.", "A vehicle is on its way already.");
+        return false;
+    }
+    int evict = -1;
+    uint32_t waitMs = 0;
+    auto verdict = g_spawnLedger.Admit(
+        NowMs(), [](int h) { return GetVehicle(h) != nullptr; }, [](int h) { CVehicle* v = GetVehicle(h); return v && Occupied(v); },
+        evict, waitMs);
+    if (verdict == freeroam::SpawnLedger::Verdict::Cooldown) {
+        error = Format(TR("Подождите %.1f с до следующего транспорта.", "Wait %.1f s for the next vehicle."), waitMs / 1000.0f);
+        return false;
+    }
+    if (verdict == freeroam::SpawnLedger::Verdict::AllBusy) {
+        error = Format(TR("Во всех ваших %d машинах из меню кто-то сидит.", "Someone sits in each of your %d vehicles from the menu."),
+                       freeroam::kVehicleCap);
+        return false;
+    }
     g_coming = {};
     g_coming.model = model;
+    g_coming.evict = evict;
     g_coming.until = NowMs() + 12000;
     return true;
 }

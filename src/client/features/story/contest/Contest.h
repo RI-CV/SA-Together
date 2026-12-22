@@ -1,5 +1,5 @@
 #pragma once
-// A side activity played as a contest of 2 to 4 players (proto::kMaxPlayers). Who starts one may challenge the others (U)
+// A side activity played as a contest of 2 to 8 players (proto::kMaxPlayers). Who starts one may challenge the others (U)
 // in its first 20 seconds; each who says yes (Y) within that time plays the same in its own game, and when all are done
 // each game ranks them (pool stays a game for two: the game's own pool for two at the caller's table). The
 // activities: basketball's points challenge, pool, the casino's blackjack, roulette and wheel of fortune (not the

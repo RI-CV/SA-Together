@@ -37,7 +37,8 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     }
     Ini ini;
     if (!ini.Load(iniPath)) return false;
-    if (coopini::DropOldTabKeys(ini)) ini.Save(iniPath);
+    bool dropped = coopini::DropOldTabKeys(ini), moved = coopini::MoveSpawnerToFreeroam(ini);  // both, each time
+    if (dropped || moved) ini.Save(iniPath);
 
     nickname = SanitizeNickname(ini.Get("player", "name", nickname));
     if (nickname.size() < 2) nickname = "Player";
@@ -66,7 +67,7 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     partnerTeleport = ini.GetBool("connect", "partner_teleport", partnerTeleport);
     sharedLife = ini.GetBool("connect", "shared_life", sharedLife);
     partnerCheats = ini.GetBool("connect", "partner_cheats", partnerCheats);
-    vehicleSpawner = ini.GetBool("connect", "vehicle_spawner", vehicleSpawner);
+    freeroam = ini.GetBool("connect", "freeroam", freeroam);
     reconnect = ini.GetBool("connect", "reconnect", reconnect);
     modCheck = std::clamp(ini.GetInt("connect", "mod_check", modCheck), 0, 2);
     maxPlayers = std::clamp(ini.GetInt("connect", "max_players", maxPlayers), 2, proto::kMaxPlayers);
@@ -134,6 +135,11 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     vehiclesKey = ini.GetInt("keys", "vehicles", vehiclesKey);
     wheelKey = ini.GetInt("keys", "emote_wheel", wheelKey);
     animsKey = ini.GetInt("keys", "anims", animsKey);
+    modMenuKey = ini.GetInt("keys", "mod_menu", modMenuKey);
+    rampKey = ini.GetInt("keys", "ramp", rampKey);
+    rampCooldown = std::clamp(ini.GetInt("freeroam", "ramp_cooldown", rampCooldown), 1, 30);
+    rampLifetime = std::clamp(ini.GetInt("freeroam", "ramp_lifetime", rampLifetime), 10, 300);
+    rampModel = std::max(ini.GetInt("freeroam", "ramp_model", rampModel), 0);  // past the list: its first (ModMenu)
     for (size_t i = 0; i < wheel.size(); ++i) wheel[i] = ini.GetInt("wheel", "slot" + std::to_string(i + 1), wheel[i]);
 
     debugOverlay = ini.GetBool("debug", "overlay", debugOverlay);

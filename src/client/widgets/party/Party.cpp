@@ -36,8 +36,11 @@ void RenderParty() {
         core::ConnectMenuVisible() || game::cam::WideScreenOn())
         return;
     auto& g = Gfx();
-    float s = g.Scale(), lh = g.LineHeight(FONT_SMALL), pad = 8 * s, bar = 6 * s, gap = 6 * s;
-    float W = 250 * s, rowH = pad + lh + 3 * s + bar + 2 * s + bar * 0.6f + pad;
+    // more than three partners (up to seven, 2.1.0): thinner rows, the armour inside the health's bar, so that the list
+    // still starts under the chat's lines
+    bool compact = net.Peers().size() > 3;
+    float s = g.Scale(), lh = g.LineHeight(FONT_SMALL), pad = (compact ? 4 : 8) * s, bar = (compact ? 4 : 6) * s, gap = (compact ? 3 : 6) * s;
+    float W = 250 * s, rowH = compact ? pad + lh + 2 * s + bar + pad : pad + lh + 3 * s + bar + 2 * s + bar * 0.6f + pad;
     float x = 24 * s, y = g.Height() * 0.61f - net.Peers().size() * (rowH + gap);  // under the chat, over our own microphone's mark
     game::CPlayerPed* me = game::FindPlayerPed(0);
     for (auto& [id, p] : net.Peers()) {
@@ -59,12 +62,13 @@ void RenderParty() {
         g.Text(FONT_SMALL, cx, cy, mark + WideToUtf8(name), WithAlpha(0xFFFFFFFF, alpha), TEXT_OUTLINE);
         g.Text(FONT_SMALL, cx + cw, cy, where, WithAlpha(known && rp->state.health == 0 ? 0xFFFF6A6A : 0xFFC8D0DA, alpha),
                TEXT_RIGHT | TEXT_OUTLINE);
-        cy += lh + 3 * s;
+        cy += lh + (compact ? 2 : 3) * s;
         float health = known ? rp->HealthShare(rp->state.health) : 0.0f, armour = known ? rp->ArmourShare(rp->state.armour) : 0.0f;
         g.Rect(cx, cy, cw, bar, WithAlpha(0xFF501414, alpha));  // the name tags' colours
         g.Rect(cx, cy, cw * health, bar, WithAlpha(0xFFDC3232, alpha));
-        cy += bar + 2 * s;
-        if (armour > 0.0f) {
+        if (compact) {
+            if (armour > 0.0f) g.Rect(cx, cy, cw * armour, bar * 0.35f, WithAlpha(0xFFE6E6E6, alpha));
+        } else if (cy += bar + 2 * s; armour > 0.0f) {
             g.Rect(cx, cy, cw, bar * 0.6f, WithAlpha(0xFF3C3C3C, alpha));
             g.Rect(cx, cy, cw * armour, bar * 0.6f, WithAlpha(0xFFE6E6E6, alpha));
         }

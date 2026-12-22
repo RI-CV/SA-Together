@@ -30,6 +30,7 @@
 #include "common/api/protocol/Protocol.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
+#include "entities/freeroam/FreeroamState.h"
 #include "entities/mission/Mission.h"
 #include "entities/ped/Peds.h"
 #include "entities/player/Players.h"
@@ -2777,7 +2778,8 @@ void HostSendPolicy(bool force, bool clearWanted, uint8_t stars) {
     uint8_t max = (uint8_t)Ref<int32_t>(0x8CDEE4), backOff = Field<uint8_t>(wanted, 0x1E) & 5;  // MaximumWantedLevel; police, everybody
     float mult = Field<float>(wanted, 0x14);                                                      // CWanted::m_Multiplier
     uint8_t city = (uint8_t)std::clamp(CityStat(), 0, 255);
-    float peds = PedDensity(), cars = CarDensity();
+    // the mission's densities, not the host's own taste on top of them (the Mod Menu's, entities/freeroam)
+    float peds = freeroam::PedBase(PedDensity()), cars = freeroam::CarBase(CarDensity());
     uint8_t military = MilitaryZonesOff() ? 1 : 0;
     if (!force && !clearWanted && stars == 0xFF && max == g_sentMax && backOff == g_sentBackOff && mult == g_sentMult && city == g_sentCity &&
         peds == g_sentPeds && cars == g_sentCars && military == g_sentMilitary)
@@ -2857,7 +2859,8 @@ void HandlePolicy(uint8_t from, Reader& r) {
     if (!g_policyApplied)
         if (void* wanted = PlayerWanted())
             g_ownPolicy = {(uint8_t)Ref<int32_t>(0x8CDEE4), (uint8_t)(Field<uint8_t>(wanted, 0x1E) & 5), Field<float>(wanted, 0x14),
-                           scene ? Ref<float>(0xBC1D6C) : PedDensity(), scene ? Ref<float>(0xBC1D68) : CarDensity(),
+                           scene ? Ref<float>(0xBC1D6C) : freeroam::PedBase(PedDensity()),
+                           scene ? Ref<float>(0xBC1D68) : freeroam::CarBase(CarDensity()),
                            (uint8_t)(MilitaryZonesOff() ? 1 : 0)};
     g_hostPolicy = {max, backOff, mult, peds, cars, noMilitary};
     g_ownWanted = FarFromHost();

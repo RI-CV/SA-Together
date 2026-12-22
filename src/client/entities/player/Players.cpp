@@ -1226,8 +1226,17 @@ int PlaceRank(uint8_t id, uint8_t leader) {
 
 CVector PartnerSide(float heading, uint8_t id, float apart, uint8_t leader) {
     int rank = PlaceRank(id, leader);
-    float a = heading + (rank == 1 ? 3.14159265f : rank >= 2 ? -1.5707963f : 0.0f);
-    return CVector{std::cos(a), std::sin(a), 0.0f} * apart;
+    if (rank <= 2) {  // the right hand, the left, behind
+        float a = heading + (rank == 1 ? 3.14159265f : rank == 2 ? -1.5707963f : 0.0f);
+        return CVector{std::cos(a), std::sin(a), 0.0f} * apart;
+    }
+    // Five to eight players (2.1.0): the fourth partner on stood on the third one's spot. Behind at the right and the left,
+    // then the right, the left and behind farther out, a ring further for each five more; never ahead, where the leader looks
+    static const float kTurn[] = {-0.7853982f, -2.3561945f, 0.0f, 3.14159265f, -1.5707963f};
+    static const float kFar[] = {1.0f, 1.0f, 1.8f, 1.8f, 1.8f};
+    int k = (rank - 3) % 5, ring = (rank - 3) / 5;
+    float a = heading + kTurn[k];
+    return CVector{std::cos(a), std::sin(a), 0.0f} * (apart * (kFar[k] + 0.8f * (float)ring));
 }
 
 float RemoteDistance(const CVector& p, int8_t area, uint8_t* who) {

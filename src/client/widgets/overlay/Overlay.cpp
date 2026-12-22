@@ -65,7 +65,7 @@ void RenderOverlay() {
     float boardBottom = 0.0f;
     contest::BoardView b;
     if (!frontend && !core::ConnectMenuVisible() && contest::Board(b)) {
-        // with 3 or 4 players a loss is our place, a draw a first place shared
+        // with 3 to 8 players a loss is our place, a draw a first place shared
         std::string placed = b.of > 2 && b.verdict == -1 ? Format(TR("%d-Е МЕСТО ИЗ %d", "PLACE %d OF %d"), b.place, b.of) : "";
         const char* verdict = b.verdict == 1                 ? TR("ПОБЕДА", "YOU WIN")
                               : !placed.empty()              ? placed.c_str()
@@ -108,7 +108,7 @@ void RenderOverlay() {
             cy += g.LineHeight(FONT_MENU_SMALL);
         }
         cy += gap;
-        for (const contest::BoardRow& r : b.rows) {  // 2 to 4 players: ours first while it goes on, by place at its end
+        for (const contest::BoardRow& r : b.rows) {  // 2 to 8 players: ours first while it goes on, by place at its end
             uint32_t color = r.leads ? w::kSaGreen : r.me ? 0xFFFFFFFF : 0xFFD0D0D0;
             g.Text(FONT_NORMAL, bx + pad, cy, r.name, color, TEXT_SHADOW);
             g.Text(FONT_NORMAL, bx + bw - pad, cy, r.value, color, TEXT_RIGHT | TEXT_SHADOW);
