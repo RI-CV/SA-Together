@@ -1,4 +1,4 @@
-# SA:Together v2.0.3
+# SA:Together v2.0.4
 
 <p align="center">
   <a href="https://github.com/RI-CV/SA-Together/releases/latest/download/sa_together.exe"><b>⬇ Descargar SA:Together (sa_together.exe)</b></a>
@@ -48,8 +48,9 @@ las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
 - Interfaz propia en español: F9 reúne en una sola ventana, con el estilo de los menús del juego, los jugadores, las skins, las animaciones y los vehículos; teletransportes `/tpm` y `/tpq`, autos personales y aeronaves con
   helipuertos y hangares (`PersonalCars`).
 - Desafíos multijugador de 2 a 4 jugadores (`Contest`), además de actividades, carreras, skins propias y rueda de gestos.
-- Sistema ambiental 100 % local `living-world`: peatones con accesorios y rutinas, fauna urbana y vida en los bares
-  (`BarLife`), incluidos vehículos que los jugadores pueden robar.
+- Sistema ambiental `living-world`: peatones con accesorios y rutinas, fauna urbana y vida en los bares (`BarLife`),
+  incluidos vehículos que los jugadores pueden robar. Desde la 2.0.4 todos ven los mismos accesorios y la misma escena de
+  cada bar.
 - Personalización: personajes de la historia en F9, Skins (pestaña "Historia"), voz del personaje a elegir, vehículos en F9
   con filtro por tipo y búsqueda por teclado, y botones laterales del mouse asignables a cualquier acción.
 - Lanzador e instalador `sa_together.exe` en español, inglés y ruso, con el estilo de los menús del juego: instala el
@@ -373,9 +374,16 @@ como por la puerta del edificio, y quien está en un vehículo se baja antes.
 
 ### Vida ambiental
 
-El sistema `living-world` corre localmente en cada juego: los peatones pueden llevar objetos y hacer pequeñas rutinas
-según su tipo y el clima; hay ratas junto a la basura y bandadas de palomas en espacios abiertos. `BarLife` añade
-clientes y actividades en varios bares, además de coches que los jugadores pueden robar. La simulación se pausa en
+El sistema `living-world` da vida a las calles: los peatones pueden llevar objetos y hacer pequeñas rutinas según su
+tipo y el clima; hay ratas junto a la basura y bandadas de palomas en espacios abiertos. `BarLife` añade clientes y
+actividades en varios bares, además de coches que los jugadores pueden robar.
+
+Desde la 2.0.4 se comparte entre los jugadores. El juego dueño de cada peatón decide qué lleva en la mano y qué rutina
+hace, y los demás dibujan exactamente eso, aunque tengan el mundo vivo apagado. Cada bar lo lleva un solo juego, el del
+primer jugador que llega (si llegan dos a la vez, el host): los demás ven a la misma gente y los mismos coches, y sus
+reacciones (huir, agacharse, ir a por quien se lleva un coche) valen para todos. Si ese jugador se aleja más de 80 m, la
+escena pasa al jugador más cercano, o se acaba si no queda nadie. Las ratas y las palomas siguen siendo de cada juego. Si
+alguien de la partida tiene la 2.0.3, cada uno ve sus propios bares, como antes. La simulación se pausa en
 situaciones concurridas o durante misiones e interiores, y se puede apagar o ajustar en F9. Los modelos y animaciones
 se incluyen en `assets/living/`; su procedencia y atribución se detallan en «Código de terceros».
 
@@ -726,9 +734,10 @@ python tools/fsd_check.py      # revisa las dependencias entre capas
 python tools/i18n_check.py     # revisa que cada texto del juego tenga su versión en inglés
 python tools/spanish_check.py  # revisa que cada texto tenga su versión en español
 python tools/tests/run_security_tests.py --game "C:/ruta/GTA San Andreas"   # pruebas de seguridad y fuzzing
+python tools/tests/run_living_sync_tests.py   # mensajes y reglas del mundo vivo compartido
 ```
 
-GitHub Actions compila cada push y guarda el paquete en los artefactos de la compilación. Una etiqueta como `v2.0.3`
+GitHub Actions compila cada push y guarda el paquete en los artefactos de la compilación. Una etiqueta como `v2.0.4`
 crea la release como borrador, con `SA-Together-vX.Y.Z.zip` adjunto y sus notas de HISTORIAL.md. El mantenedor la firma
 y la publica con `python tools/sign_release.py vX.Y.Z` (la clave privada queda en su PC, fuera del repositorio).
 

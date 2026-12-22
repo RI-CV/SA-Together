@@ -42,6 +42,7 @@ LivingWorld& LivingWorld::Instance() {
 
 void LivingWorld::OnInstallHooks() {
     InstallPedHooks();
+    InstallBarMessages();
     InstallFaunaHooks();
 }
 
@@ -54,6 +55,16 @@ void LivingWorld::Update() {
     else if (core::IsOnMission()) why = Pause::MISSION;
     else if (me->AreaCode() != 0 && !InBarRoom(me)) why = Pause::INTERIOR;  // a bar's room is the one it goes on in
     else if (PeopleInPool() > kCrowd) why = Pause::CROWD;
+    // the other games' people with a prop: drawn here whatever ours does (the models read for them once)
+    if (me) {
+        if (!m_loaded && CopiesWantAssets() && !CutsceneOn()) {
+            m_loaded = true;
+            if (!LoadAssets())
+                LOGW("Living world: no prop in %s for the other players' people",
+                     WideToUtf8(Cfg().coopDir + L"assets\\living").c_str());
+        }
+        TickCopies(why == Pause::NONE && m_active);
+    }
     if (why != m_pause) {
         if (why != Pause::NONE && m_active) Shutdown();
         if (me) LOGI("Living world: %s", why == Pause::NONE ? "on" : Format("paused (%s)", PauseName((int)why)).c_str());
@@ -67,7 +78,7 @@ void LivingWorld::Update() {
             LOGW("Living world: no prop in %s, it stays off", WideToUtf8(Cfg().coopDir + L"assets\\living").c_str());
             return;
         }
-        m_active = true;
+        m_active = m_loaded = true;
     }
     CVector at = me->GetPosition();
     bool inBar = me->AreaCode() != 0;
@@ -94,9 +105,9 @@ void LivingWorld::Update() {
         static uint64_t toldMs = 0;
         if (now - toldMs >= 30000) {
             toldMs = now;
-            LOGD("Living world: level %d, %d people with a prop, %d in a routine, %d rats, %d birds, bars %d cars %d people, "
-                 "%d in the pool", level, CarriedNow(), RoutinesNow(), RatsNow(), BirdsNow(), BarCarsNow(), BarPeopleNow(),
-                 PeopleInPool());
+            LOGD("Living world: level %d, %d people with a prop, %d in a routine, %d of the other players' people with a prop "
+                 "(copies), %d rats, %d birds, bars %d cars %d people, %d in the pool", level, CarriedNow(), RoutinesNow(),
+                 CopiesNow(), RatsNow(), BirdsNow(), BarCarsNow(), BarPeopleNow(), PeopleInPool());
         }
     }
 }
@@ -117,6 +128,7 @@ void LivingWorld::Shutdown() {
 void LivingWorld::OnGameShutdown() {
     DropAllBars(false);
     DropAllPeds(false);
+    ForgetCopies();
     DropAllRats();
     DropAllBirds();
     m_active = false;
@@ -126,11 +138,27 @@ void LivingWorld::OnGameShutdown() {
 void LivingWorld::OnGameExit() {
     DropAllBars(false);
     DropAllPeds(false);
+    ForgetCopies();
     DropAllRats();
     DropAllBirds();
     FreeAssets();
-    m_active = false;
+    m_active = m_loaded = false;
 }
+
+void LivingWorld::OnSessionStart() { BarsSessionStart(); }
+void LivingWorld::OnSessionEnd() {
+    ForgetCopies();
+    BarsSessionEnd();
+}
+void LivingWorld::OnPeerJoin(uint8_t id) {
+    RetellPeds();
+    BarsPeerJoin(id);
+}
+void LivingWorld::OnPeerResync(uint8_t id) {
+    RetellPeds();
+    BarsPeerResync(id);
+}
+void LivingWorld::OnPeerLeave(uint8_t id) { BarsPeerLeave(id); }
 
 namespace {
 struct Reg {

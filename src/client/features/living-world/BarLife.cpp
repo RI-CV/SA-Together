@@ -4,18 +4,23 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
 
+#include "common/api/protocol/Protocol.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
 #include "entities/ped/Peds.h"
+#include "entities/player/Players.h"
 #include "entities/vehicle/Vehicles.h"
 #include "features/living-world/AssetLoader.h"
 #include "features/living-world/BarLocations.h"
 #include "features/living-world/Fauna.h"
+#include "features/living-world/LivingSync.h"
 #include "features/living-world/PedAmbientBehavior.h"
+#include "shared/api/net-session/Session.h"
 #include "shared/game/Anim.h"
 #include "shared/game/Script.h"
 
@@ -53,17 +58,29 @@ struct Local {
     float health = 0;       // a car's as it was parked: less, our player hit it
     int weapon = -1;        // a hostile's, its model still coming: given once in
     uint64_t armMs = 0;     // by then with what it has (its fists)
+    BarSpot spot{};         // the radio's: where it stands (told to the other games)
 };
 
 struct Scene {
     int bar = -1;
     bool room = false;
     bool built = false, panicked = false;
-    bool angry = false;  // a parked car taken or hit: no more fleeing, some go for our player
+    bool angry = false;  // a parked car taken or hit: no more fleeing, some go for the player who took it
     uint64_t startMs = 0;
     std::vector<int> models;  // asked for the streaming
     std::vector<const char*> blocks;  // the game's IFPs its people play
     std::vector<Local> ents;
+    int target = -1;  // the player the hostiles go for (ours or another's copy)
+    uint8_t hour = 0, level = 0;  // what it was planned for: an heir makes the same
+    // shared with the other games (2.0.4, LivingSync.h)
+    bool shared = false;       // its people and cars announced as any (Peds, Vehicles), not kept local
+    bool viewer = false;       // another game runs it: nothing made here but the radio, its people and cars are copies
+    uint64_t claimMs = 0;      // claimed then (G_BAR_SCENE CLAIM): built once nobody else claimed it within kClaimSettleMs
+    uint64_t notBeforeMs = 0;  // an heir builds after the old owner's copies are gone
+    uint64_t toldMs = 0, wireMs = 0;
+    uint8_t toldFlags = 0;
+    size_t toldPeds = 0, toldCars = 0;
+    bool panicTold = false, takeTold = false;  // a viewer told the owner once
 };
 Scene g_out, g_in;
 
@@ -318,7 +335,7 @@ bool SpawnPed(Scene& s, int model, const BarSpot& at, Role role, int area, bool 
     Cmd(0x009A).I(female ? PED_TYPE_CIVFEMALE : PED_TYPE_CIVMALE).I(m).F(at.x).F(at.y).F(at.z).Out(&h).Run();  // CREATE_CHAR
     CPed* p = h >= 0 ? GetPed(h) : nullptr;
     if (!p) return false;
-    Peds::Instance().MarkLocal(p, false);  // never announced: this game's own
+    if (!s.shared) Peds::Instance().MarkLocal(p, false);  // never announced: this game's own (shared: the others' copies)
     Cmd(0x0173).I(h).F(at.heading).Run();  // SET_CHAR_HEADING
     Cmd(0x0638).I(h).I(1).Run();           // SET_CHAR_STAY_IN_SAME_PLACE (0x0337 is SET_CHAR_VISIBLE)
     if (area) Cmd(0x0860).I(h).I(area).Run();  // SET_CHAR_AREA_VISIBLE
@@ -398,7 +415,7 @@ bool SpawnCar(Scene& s, int model, const BarSpot& at) {
     Cmd(0x00A5).I(model).F(at.x).F(at.y).F(at.z).Out(&h).Run();  // CREATE_CAR
     CVehicle* v = h >= 0 ? GetVehicle(h) : nullptr;
     if (!v) return false;
-    Vehicles::Instance().KeepLocal(v);     // not announced while nobody drives it
+    if (!s.shared) Vehicles::Instance().KeepLocal(v);  // not announced while nobody drives it (shared: as any car)
     Cmd(0x0175).I(h).F(at.heading).Run();  // SET_CAR_HEADING
     Cmd(0x020A).I(h).I(1).Run();           // LOCK_CAR_DOORS: unlocked, anyone may take it (and the bar answers: WatchCars)
     Local e;
@@ -422,7 +439,7 @@ bool SpawnRadio(Scene& s, const BarSpot& at) {
     Cmd(0x0382).I(h).I(0).Run();   // SET_OBJECT_COLLISION off
     Cmd(0x0453).I(h).F(0.0f).F(0.0f).F(at.heading).Run();  // SET_OBJECT_ROTATION
     Local e;
-    e.handle = h, e.role = Role::RADIO;
+    e.handle = h, e.role = Role::RADIO, e.spot = at;
     s.ents.push_back(e);
     return true;
 }
@@ -507,10 +524,10 @@ bool HasAnchor(const Bar& bar, const Slot& sl) {
     return false;
 }
 
-void StartOutside(int b, int level) {
+void StartOutside(int b, int level, int hour) {
     g_out = Scene{};
-    g_out.bar = b, g_out.startMs = NowMs();
-    g_seed = 0x9E3779B9u ^ (uint32_t)(b * 7919 + Hour() * 131);  // every game the same cars and people this hour
+    g_out.bar = b, g_out.startMs = NowMs(), g_out.hour = (uint8_t)hour, g_out.level = (uint8_t)level;
+    g_seed = 0x9E3779B9u ^ (uint32_t)(b * 7919 + hour * 131);  // every game the same cars and people this hour
     const Bar& bar = Bars()[b];
     bool night = Evening();
     int cars = std::min((night ? kCarsNight : kCarsDay)[level], bar.parkingCount);
@@ -667,10 +684,10 @@ struct InPlan {
 };
 InPlan g_inPlan;
 
-void StartInside(int b, int level, RoomMeasured& r) {
+void StartInside(int b, int level, RoomMeasured& r, int hour) {
     g_in = Scene{};
-    g_in.bar = b, g_in.room = true, g_in.startMs = NowMs();
-    g_seed = 0x85EBCA6Bu ^ (uint32_t)(b * 7919 + Hour() * 131);
+    g_in.bar = b, g_in.room = true, g_in.startMs = NowMs(), g_in.hour = (uint8_t)hour, g_in.level = (uint8_t)level;
+    g_seed = 0x85EBCA6Bu ^ (uint32_t)(b * 7919 + hour * 131);
     const Bar& bar = Bars()[b];
     g_inPlan = {};
     using K = SpotKind;
@@ -865,7 +882,7 @@ void UpdateRetake(CPlayerPed* me) {
         Vehicles::Instance().ReleaseLocal(v), Cmd(0x01C3).I(g_retake.car).Run();  // MARK_CAR_AS_NO_LONGER_NEEDED
         Cmd(0x0792).I(g_retake.ped).Run();  // CLEAR_CHAR_TASKS_IMMEDIATELY: it gives up
         g_retake.car = -1;
-        LOGI("Bar life: our player got away with the car");
+        LOGI("Bar life: %s got away with the car", v->Driver() == me ? "our player" : "another player");
     }
     CVector far = v && g_retake.driving ? v->GetPosition() : p->GetPosition();
     if ((far - at).Length() > kAngryGone) EndRetake(true);
@@ -884,18 +901,20 @@ int HostileWeapon(Reprisal r, int nth, bool female) {
     }
 }
 
-void GoFor(Local& e, CPlayerPed* me) {  // armed (when its weapon's model is in) and after our player
+void GoFor(Local& e, int target) {  // armed (when its weapon's model is in) and after the player who took the car
     if (e.weapon > 0) {
         Cmd(0x01B2).I(e.handle).I(e.weapon).I(e.weapon >= 22 ? 120 : 1).Run();  // GIVE_WEAPON_TO_CHAR
         Cmd(0x01B9).I(e.handle).I(e.weapon).Run();                               // SET_CURRENT_CHAR_WEAPON
     }
-    Cmd(0x05E2).I(e.handle).I(GetPedRef(me)).Run();  // TASK_KILL_CHAR_ON_FOOT
+    if (target >= 0 && Cmd(0x056D).I(target).Run()) Cmd(0x05E2).I(e.handle).I(target).Run();  // TASK_KILL_CHAR_ON_FOOT
     e.weapon = -1;
 }
 
-void React(CPlayerPed* me, CVehicle* car, int carHandle, const char* why) {
+// taker: our player, or another player's copy (its game told us, or it drives off in it here)
+void React(CPed* taker, CVehicle* car, int carHandle, const char* why) {
     const Bar& bar = Bars()[g_out.bar];
     g_out.angry = true;
+    g_out.target = GetPedRef(taker);
     // the nearest of the street's people to the car, 30 m at most
     std::vector<std::pair<float, size_t>> near;
     for (size_t i = 0; i < g_out.ents.size(); ++i) {
@@ -943,7 +962,7 @@ void React(CPlayerPed* me, CVehicle* car, int carHandle, const char* why) {
         int model = WeaponModel(w);
         e.weapon = w, e.armMs = NowMs() + 3000;
         if (model > 0) Want(g_out, model);  // asked for: given once in (CStreaming), never before
-        if (model <= 0 || IsModelLoaded(model)) GoFor(e, me);
+        if (model <= 0 || IsModelLoaded(model)) GoFor(e, g_out.target);
         what += Format(" %d", w);
     }
     LOGI("Bar life: %s, a parked car %s: %d hostile (weapons%s)", bar.name, why, n, what.c_str());
@@ -958,19 +977,23 @@ void WatchCars(CPlayerPed* me) {
         CVehicle* v = GetVehicle(e.handle);
         if (!v) continue;
         bool driving = in == v && v->Driver() == me;
+        // another player drives it off (a shared scene: its copy at the wheel here, the car that game's now)
+        CPed* other = v->Driver() && v->Driver() != me && v->Driver()->IsPlayer() ? v->Driver() : nullptr;
         // hit by our player or the car it drives (CPhysical::m_pDamageEntity): a passing car's knock is nobody's doing
         CEntity* by = Field<CEntity*>(v, 0xDC);
         bool hit = v->Health() < e.health - 5.0f && by && (by == (CEntity*)me || (in && by == (CEntity*)in));
-        if (!g_out.angry && (entering == v || driving || hit)) {
-            React(me, v, e.handle, driving ? "driven off" : entering == v ? "being taken" : "hit");
+        if (!g_out.angry && (entering == v || driving || hit || other)) {
+            React(other ? other : me, v, e.handle, driving || other ? "driven off" : entering == v ? "being taken" : "hit");
             if (g_retake.car == GetVehicleRef(v)) return;  // the scene changed: Grove Street's took it out
         }
-        if (driving && g_retake.car != e.handle) {  // ours: out of the bar's scene, an ordinary car of the network
+        if ((driving || other) && g_retake.car != e.handle) {  // out of the bar's scene, an ordinary car of the network
             int h = e.handle;
             g_out.ents.erase(g_out.ents.begin() + (long)i);
-            Vehicles::Instance().ReleaseLocal(v);
-            Cmd(0x01C3).I(h).Run();  // MARK_CAR_AS_NO_LONGER_NEEDED: the game's as any car
-            LOGI("Bar life: a parked car taken by our player: no more the bar's");
+            if (driving) {
+                Vehicles::Instance().ReleaseLocal(v);
+                Cmd(0x01C3).I(h).Run();  // MARK_CAR_AS_NO_LONGER_NEEDED: the game's as any car
+            }
+            LOGI("Bar life: a parked car taken by %s: no more the bar's", driving ? "our player" : "another player");
             return;
         }
     }
@@ -978,8 +1001,8 @@ void WatchCars(CPlayerPed* me) {
     for (Local& e : g_out.ents)
         if (e.role == Role::HOSTILE && e.weapon >= 0 && Cmd(0x056D).I(e.handle).Run()) {
             int model = WeaponModel(e.weapon);
-            if (model <= 0 || IsModelLoaded(model)) GoFor(e, me);
-            else if (NowMs() > e.armMs) e.weapon = 0, GoFor(e, me);  // never came: fists
+            if (model <= 0 || IsModelLoaded(model)) GoFor(e, g_out.target);
+            else if (NowMs() > e.armMs) e.weapon = 0, GoFor(e, g_out.target);  // never came: fists
         }
 }
 
@@ -1003,32 +1026,361 @@ int RoomBar(CPlayerPed* me) {
     }
     return first;
 }
+
+// ----- the scenes shared with the other games (2.0.4, G_BAR_SCENE: LivingSync.h). With every other player's game able to
+// share them (it said HELLO), one game runs each scene: the first whose player comes near (the host, then the lower
+// number, when two claim it at once). Its people and cars are announced as any (Peds, Vehicles); the others make nothing
+// but the radio and see them as copies. The owner going past 80 m (out of the room) hands it to the nearest other
+// player still near, who makes the same again (the same hour and level), or ends it for everyone. A game of 2.0.3 in the
+// session never says HELLO: then each game keeps its own scenes local, as before.
+std::set<uint8_t> g_aware;  // the players whose games share the scenes
+bool g_sharing = false;     // as UpdateBars last found it
+struct Theirs {             // a scene another game runs, as it said
+    uint8_t owner = 0xFF;
+    sync::SceneWire wire;
+    std::set<int> peds, cars;  // the handles of its copies here, as last seen (gone with them if its owner leaves)
+};
+std::map<int, Theirs> g_theirs;  // by sync::SceneKey
+struct Heir {                    // handed to us: built again as it was planned
+    uint8_t hour, level, flags;
+    uint64_t atMs;
+};
+std::map<int, Heir> g_heirs;
+
+bool Sharing() {
+    if (!Net().Online()) return false;
+    bool any = false;
+    for (const auto& [id, p] : Net().Peers()) {
+        if (id == Net().MyId()) continue;
+        if (!g_aware.count(id)) return false;
+        any = true;
+    }
+    return any;
+}
+
+Writer Head(sync::BarOp op, int bar, bool room) {
+    Writer w(proto::G_BAR_SCENE);
+    w.U8((uint8_t)op);
+    w.U16((uint16_t)bar);
+    w.U8(room ? 1 : 0);
+    return w;
+}
+void Tell(const Writer& w) { Net().Send(proto::CH_RELIABLE, w); }
+
+Scene* Slot(int bar, bool room) {
+    Scene& s = room ? g_in : g_out;
+    return s.bar == bar && s.bar >= 0 ? &s : nullptr;
+}
+bool Owns(const Scene& s) { return s.bar >= 0 && s.shared && !s.viewer && s.claimMs; }
+bool Settled(const Scene& s) {
+    uint64_t now = NowMs();
+    return (!s.shared || now - s.claimMs >= sync::kClaimSettleMs) && now >= s.notBeforeMs;
+}
+uint8_t FlagsOf(const Scene& s) {
+    return (s.built ? sync::SF_BUILT : 0) | (s.panicked ? sync::SF_PANICKED : 0) | (s.angry ? sync::SF_ANGRY : 0);
+}
+CPed* PedOf(int h) { return h >= 0 && Cmd(0x056D).I(h).Run() ? GetPed(h) : nullptr; }       // DOES_CHAR_EXIST
+CVehicle* CarOf(int h) { return h >= 0 && Cmd(0x056E).I(h).Run() ? GetVehicle(h) : nullptr; }  // DOES_VEHICLE_EXIST
+
+sync::SceneWire WireOf(const Scene& s) {
+    sync::SceneWire w;
+    w.hour = s.hour, w.level = s.level, w.flags = FlagsOf(s);
+    uint8_t my = Net().MyId();
+    for (const Local& e : s.ents) {
+        if (e.role == Role::RADIO) {
+            w.radio = true;
+            w.radioAt[0] = e.spot.x, w.radioAt[1] = e.spot.y, w.radioAt[2] = e.spot.z, w.radioAt[3] = e.spot.heading;
+        } else if (e.role == Role::CAR) {
+            if (CVehicle* v = CarOf(e.handle))
+                if (NetVehicle* nv = Vehicles::Instance().Find(v); nv && nv->owner == my) w.cars.push_back(nv->netId);
+        } else if (CPed* p = PedOf(e.handle)) {
+            if (NetPed* np = Peds::Instance().Find(p); np && np->owner == my) w.peds.push_back(np->netId);
+        }
+    }
+    return w;
+}
+
+// the owner: what it runs, on a change (built, fled, angry, people and cars announced) and every 3 s
+void TellScene(Scene& s, bool now = false) {
+    uint64_t t = NowMs();
+    if (!Owns(s) || !Settled(s) || (!now && t - s.wireMs < 500)) return;
+    s.wireMs = t;
+    sync::SceneWire w = WireOf(s);
+    if (!now && w.flags == s.toldFlags && w.peds.size() == s.toldPeds && w.cars.size() == s.toldCars && t - s.toldMs < 3000)
+        return;
+    Writer m = Head(sync::BarOp::SCENE, s.bar, s.room);
+    sync::WriteScene(m, w);
+    Tell(m);
+    s.toldMs = t, s.toldFlags = w.flags, s.toldPeds = w.peds.size(), s.toldCars = w.cars.size();
+}
+
+// we take it on: claimed (built once nobody else claimed it in time), or handed to us (built after the old owner's
+// copies are gone, nothing made again if its people already fled or went for a player)
+void Claim(Scene& s) {
+    s.shared = true, s.viewer = false, s.claimMs = NowMs();
+    int key = sync::SceneKey(s.bar, s.room);
+    g_theirs.erase(key);
+    if (auto it = g_heirs.find(key); it != g_heirs.end()) {
+        s.claimMs = NowMs() - sync::kClaimSettleMs;
+        s.notBeforeMs = NowMs() + sync::kHandoffWaitMs;
+        if (sync::Spent(it->second.flags))
+            s.built = true, s.panicked = (it->second.flags & sync::SF_PANICKED) != 0, s.angry = (it->second.flags & sync::SF_ANGRY) != 0;
+        g_heirs.erase(it);
+        LOGI("Bar life: %s%s is ours now (handed over%s)", Bars()[s.bar].name, s.room ? "'s room" : "", s.built ? ", spent" : "");
+        TellScene(s, true);
+        return;
+    }
+    Tell(Head(sync::BarOp::CLAIM, s.bar, s.room));
+}
+
+// the scene's next owner: the nearest other player still near it (its game sharing), 0xFF: nobody
+uint8_t HeirOf(const Scene& s) {
+    const Bar& bar = Bars()[s.bar];
+    std::vector<sync::NearPlayer> near;
+    for (const auto& [id, rp] : Players::Instance().All()) {
+        if (!rp.hasState || !g_aware.count(id) || (rp.state.flags & OnFootState::F_DEAD)) continue;
+        if (s.room) {
+            if (bar.room && rp.state.area == bar.room->area) near.push_back({id, (rp.state.pos - bar.room->door).Length()});
+        } else if (rp.state.area == 0) {
+            near.push_back({id, (rp.state.pos - bar.door).Length()});
+        }
+    }
+    return sync::HandoffTo(near, Net().MyId(), s.room ? kRoomReach : sync::kSceneRange);
+}
+
+// our player leaves the scene (past 80 m, out of the room, a pause): one we run goes to the next player near it, or ends
+// for everyone; then ours is deleted (its people and cars go from the others' games with it). alive: false on a world
+// reset (nothing to delete, nobody to hand it to: ended)
+void LeaveScene(Scene& s, bool alive) {
+    if (s.bar < 0 && s.ents.empty()) return;
+    if (Owns(s) && Net().Online()) {
+        uint8_t to = alive ? HeirOf(s) : 0xFF;
+        if (to != 0xFF) {
+            Writer w = Head(sync::BarOp::HANDOFF, s.bar, s.room);
+            w.U8(to), w.U8(s.hour), w.U8(s.level), w.U8(FlagsOf(s));
+            Tell(w);
+            Theirs& t = g_theirs[sync::SceneKey(s.bar, s.room)];
+            t = Theirs{};
+            t.owner = to;
+            LOGI("Bar life: %s%s handed to player %d", Bars()[s.bar].name, s.room ? "'s room" : "", to);
+        } else {
+            Tell(Head(sync::BarOp::RELEASE, s.bar, s.room));
+            LOGI("Bar life: %s%s over for everyone", Bars()[s.bar].name, s.room ? "'s room" : "");
+        }
+    }
+    Forget(s, alive);
+}
+
+// another game runs it: ours shows the radio where its stands, tells that game of our player's dangers and of a car
+// our player takes, and keeps the handles of its copies (deleted if that game leaves)
+void View(Scene& s, Theirs& t, CPlayerPed* me, bool danger) {
+    for (uint16_t id : t.wire.peds)
+        if (int h = Peds::Instance().HandleOf(id); h >= 0) t.peds.insert(h);
+    for (uint16_t id : t.wire.cars)
+        if (NetVehicle* nv = Vehicles::Instance().Find(id); nv && Vehicles::Alive(*nv)) t.cars.insert(nv->handle);
+    if (t.wire.radio && s.ents.empty() && !(t.wire.flags & sync::SF_PANICKED)) {
+        Want(s, kRadioModel);
+        BarSpot at{t.wire.radioAt[0], t.wire.radioAt[1], t.wire.radioAt[2], t.wire.radioAt[3]};
+        if (IsModelLoaded(kRadioModel)) SpawnRadio(s, at);
+    }
+    if (danger && !s.panicTold && (t.wire.flags & sync::SF_BUILT) && !(t.wire.flags & sync::SF_PANICKED)) {
+        CVector at = me->GetPosition();
+        Writer w = Head(sync::BarOp::PANIC, s.bar, s.room);
+        w.F32(at.x), w.F32(at.y), w.F32(at.z);
+        Tell(w);
+        s.panicTold = true;
+    }
+    if (s.room || s.takeTold || (t.wire.flags & sync::SF_ANGRY)) return;
+    CVehicle* entering = Entering(me);
+    CVehicle* in = me->VehicleIfIn();
+    for (uint16_t id : t.wire.cars) {
+        NetVehicle* nv = Vehicles::Instance().Find(id);
+        if (!nv || !Vehicles::Alive(*nv)) continue;
+        bool driving = in == nv->veh && nv->veh->Driver() == me;
+        if (entering != nv->veh && !driving) continue;
+        Writer w = Head(sync::BarOp::TAKE, s.bar, false);
+        w.U16(id), w.U8(driving ? 1 : 0);
+        Tell(w);
+        s.takeTold = true;
+        LOGI("Bar life: %s, our player takes one of its cars (player %d's scene)", Bars()[s.bar].name, t.owner);
+        break;
+    }
+}
+
+// true: another game runs this scene, and ours only looks on. False: ours to run (claimed now if it was nobody's)
+bool Watch(Scene& s, int b, bool room, CPlayerPed* me, bool danger) {
+    auto it = g_theirs.find(sync::SceneKey(b, room));
+    bool theirs = it != g_theirs.end() && it->second.owner != Net().MyId() && Net().Peers().count(it->second.owner);
+    if (s.bar == b && !s.viewer) return false;  // ours already: a race is settled by the messages
+    if (!theirs) {
+        if (s.bar == b) Forget(s, true);  // its owner let it go: ours to claim
+        return false;
+    }
+    if (s.bar != b || !s.viewer) {
+        if (s.bar >= 0) LeaveScene(s, true);
+        s = Scene{};
+        s.bar = b, s.room = room, s.viewer = s.shared = true, s.startMs = NowMs();
+        LOGI("Bar life: %s%s is player %d's: its people and cars come as copies", Bars()[b].name, room ? "'s room" : "", it->second.owner);
+    }
+    View(s, it->second, me, danger);
+    return true;
+}
+
+// the whole session shares the scenes now, or no more (a game of 2.0.3 came, or everyone left): ours made again the new way
+void SharingChanged(bool sharing) {
+    LOGI("Bar life: the scenes %s", sharing ? "are shared with the other players" : "are this game's own");
+    for (Scene* s : {&g_out, &g_in})
+        if (s->bar >= 0 || !s->ents.empty()) LeaveScene(*s, true);
+    if (!sharing) g_theirs.clear(), g_heirs.clear();
+    g_sharing = sharing;
+}
+
+// a game that ran a scene left: what Peds and Vehicles kept of its copies here goes (the next owner makes it again)
+void OwnerLeft(int key, Theirs& t) {
+    int peds = 0, cars = 0;
+    for (int h : t.peds)
+        if (CPed* p = PedOf(h); p && !p->IsPlayer()) {
+            if (!p->InVehicle()) LetGo(p), Cmd(0x009B).I(h).Run(), ++peds;  // DELETE_CHAR
+        }
+    for (int h : t.cars)
+        if (CVehicle* v = CarOf(h); v && !v->Driver()) Cmd(0x00A6).I(h).Run(), ++cars;  // DELETE_CAR: nobody in it
+    if (Scene* s = Slot(key / 2, key % 2); s && s->viewer) Forget(*s, true);
+    LOGI("Bar life: the owner of %s%s left: %d people and %d cars of its scene gone, claimed again", Bars()[key / 2].name,
+         key % 2 ? "'s room" : "", peds, cars);
+}
+
+void HandleBar(uint8_t from, Reader& r) {
+    auto op = (sync::BarOp)r.U8();
+    int bar = r.U16();
+    bool room = r.U8() != 0;
+    if (!r.Ok() || from == Net().MyId()) return;
+    if (op == sync::BarOp::HELLO) {
+        if (g_aware.insert(from).second) Tell(Head(sync::BarOp::HELLO, 0, false));  // a newcomer: it hears of us too
+        return;
+    }
+    if (bar >= BarCount() || (room && !Bars()[bar].room)) return;
+    int key = sync::SceneKey(bar, room);
+    uint8_t my = Net().MyId(), host = Net().HostId();
+    Scene* s = Slot(bar, room);
+    bool ours = s && Owns(*s);
+    auto yield = [&](uint8_t to) {  // the other one keeps it: ours goes (its copies come)
+        LOGI("Bar life: %s%s goes to player %d (it claimed it too)", Bars()[bar].name, room ? "'s room" : "", to);
+        Forget(*s, true);
+        g_theirs[key].owner = to;
+    };
+    switch (op) {
+        case sync::BarOp::CLAIM: {
+            if (ours) {
+                if (sync::Winner(my, s->built || Settled(*s), from, false, host) == my) TellScene(*s, true);
+                else yield(from);
+                return;
+            }
+            Theirs& t = g_theirs[key];
+            bool known = t.owner != 0xFF && Net().Peers().count(t.owner);
+            if (!known) t = Theirs{}, t.owner = from;
+            else if (t.owner != from) t.owner = sync::Winner(t.owner, true, from, false, host);
+            return;
+        }
+        case sync::BarOp::SCENE: {
+            sync::SceneWire w;
+            if (!sync::ReadScene(r, w)) return;
+            if (ours) {
+                if (sync::Winner(my, true, from, true, host) == my) return TellScene(*s, true);
+                yield(from);
+            }
+            Theirs& t = g_theirs[key];
+            if (t.owner != from && t.owner != 0xFF && Net().Peers().count(t.owner) &&
+                sync::Winner(t.owner, true, from, true, host) != from)
+                return;
+            t.owner = from, t.wire = w;
+            return;
+        }
+        case sync::BarOp::RELEASE:
+            if (auto it = g_theirs.find(key); it != g_theirs.end() && it->second.owner == from) g_theirs.erase(it);
+            return;
+        case sync::BarOp::HANDOFF: {
+            uint8_t to = r.U8(), hour = r.U8(), level = r.U8(), flags = r.U8();
+            if (!r.Ok() || hour > 23 || level < 1 || level > 3) return;
+            auto it = g_theirs.find(key);
+            if (it != g_theirs.end() && it->second.owner != from) return;  // not its to give
+            if (to != my) {
+                Theirs& t = g_theirs[key];
+                t.owner = to, t.wire.flags = flags, t.wire.peds.clear(), t.wire.cars.clear();
+                return;
+            }
+            g_theirs.erase(key);
+            if (s && s->viewer) {  // our player is there: made again here once the old owner's copies are gone
+                Forget(*s, true);
+                g_heirs[key] = {hour, level, flags, NowMs()};
+            } else {
+                Tell(Head(sync::BarOp::RELEASE, bar, room));  // not near it any more (or our living world is off): over
+            }
+            return;
+        }
+        case sync::BarOp::PANIC: {
+            CVector at{r.F32(), r.F32(), r.F32()};
+            if (r.Ok() && ours && s->built && !s->panicked) Panic(*s, at, room, Bars()[bar].room);
+            return;
+        }
+        case sync::BarOp::TAKE: {
+            uint16_t carId = r.U16();
+            uint8_t how = r.U8();
+            RemotePlayer* rp = Players::Instance().Get(from);
+            if (!r.Ok() || !ours || room || s->angry || !rp || !rp->ped) return;
+            for (const Local& e : s->ents)
+                if (CVehicle* v = e.role == Role::CAR ? CarOf(e.handle) : nullptr)
+                    if (NetVehicle* nv = Vehicles::Instance().Find(v); nv && nv->netId == carId) {
+                        React(rp->ped, v, e.handle, how ? "driven off by another player" : "being taken by another player");
+                        return;
+                    }
+            return;
+        }
+        default: return;
+    }
+}
 }  // namespace
 
 bool InBarRoom(CPlayerPed* me) { return me && me->AreaCode() != 0 && RoomBar(me) >= 0; }
 
 void UpdateBars(CPlayerPed* me, int level, bool inside) {
     if (!me || level < 1 || level > 3) return;
+    bool sharing = Sharing();
+    if (sharing != g_sharing) SharingChanged(sharing);
+    // handed to us and not taken on in 15 s (our player went, the room not measured): over
+    for (auto it = g_heirs.begin(); it != g_heirs.end();)
+        if (NowMs() - it->second.atMs > 15000) Tell(Head(sync::BarOp::RELEASE, it->first / 2, it->first % 2)), it = g_heirs.erase(it);
+        else ++it;
+    auto plan = [&](int key, int& hour, int& lvl) {  // an heir makes it as it was planned
+        auto it = g_heirs.find(key);
+        hour = it != g_heirs.end() ? it->second.hour : Hour();
+        lvl = it != g_heirs.end() ? it->second.level : level;
+    };
     CVector at = me->GetPosition();
     bool aiming = PlayerAiming(me);
     if (inside) {
-        if (g_out.bar >= 0) Forget(g_out, true);
+        if (g_out.bar >= 0) LeaveScene(g_out, true);
         int b = RoomBar(me);
         if (b < 0) return;
         const Bar& bar = Bars()[b];
+        if (g_in.bar != b && g_in.bar >= 0) LeaveScene(g_in, true);
+        bool danger = aiming || ShotWithin(bar.room->bar, kRoomDanger);
+        if (sharing && Watch(g_in, b, true, me, danger)) return;
         RoomMeasured& r = MeasureRoom(bar.room);
         if (!r.done) MeasureRoomNow(r);
         if (!r.done) return;
         if (g_in.bar != b) {
-            if (g_in.bar >= 0) Forget(g_in, true);
-            StartInside(b, level, r);
+            int hour, lvl;
+            plan(sync::SceneKey(b, true), hour, lvl);
+            StartInside(b, lvl, r, hour);
+            if (sharing) Claim(g_in);
         }
-        if (!g_in.built && ModelsIn(g_in) && BlocksIn(g_in)) g_in.built = true, BuildInside(bar, r);
-        if (g_in.built && !g_in.panicked && (aiming || ShotWithin(bar.room->bar, kRoomDanger))) Panic(g_in, at, true, bar.room);
+        if (!g_in.built && Settled(g_in) && ModelsIn(g_in) && BlocksIn(g_in)) g_in.built = true, BuildInside(bar, r);
+        if (g_in.built && !g_in.panicked && danger) Panic(g_in, at, true, bar.room);
         if (g_in.built && !g_in.panicked) Live(g_in);
+        TellScene(g_in);
         return;
     }
-    if (g_in.bar >= 0) Forget(g_in, true);  // out of the room
+    if (g_in.bar >= 0) LeaveScene(g_in, true);  // out of the room
     UpdateRetake(me);
     if (me->AreaCode() != 0) return;
     // the bar near the door
@@ -1036,25 +1388,54 @@ void UpdateBars(CPlayerPed* me, int level, bool inside) {
     // gone past 80 m (100 m after a car taken), or our player dead: the hostiles too
     if (g_out.bar >= 0 && ((Bars()[g_out.bar].door - at).Length() > (g_out.angry ? kAngryGone : kGoneFar) ||
                            (g_out.angry && me->Health() <= 0.0f)))
-        Forget(g_out, true);
-    if (g_out.bar < 0) {
-        int b = Nearest(at, kComeNear);
+        LeaveScene(g_out, true);
+    int b = g_out.bar;
+    if (b < 0) {
+        b = Nearest(at, kComeNear);
+        for (const auto& [key, h] : g_heirs)  // handed to us: still ours to make while within 80 m
+            if (key % 2 == 0 && (Bars()[key / 2].door - at).Length() <= kGoneFar) b = key / 2;
         if (b < 0) return;
-        StartOutside(b, level);
     }
-    const Bar& bar = Bars()[g_out.bar];
-    float gz;
-    if (!g_out.built && ModelsIn(g_out) && BlocksIn(g_out) && GroundAt(bar.door, 2.0f, gz))  // its street's ground in
-        g_out.built = true, BuildOutside(g_out.bar, level);
-    if (g_out.built) WatchCars(me);
+    const Bar& bar = Bars()[b];
     bool near = (bar.door - at).Length() < kAimNear;
-    if (g_out.built && !g_out.panicked && !g_out.angry && ((aiming && near) || ShotWithin(bar.door, kOutsideDanger))) Panic(g_out, at, false, nullptr);
+    bool danger = (aiming && near) || ShotWithin(bar.door, kOutsideDanger);
+    if (sharing && Watch(g_out, b, false, me, danger)) return;
+    if (g_out.bar < 0) {
+        int hour, lvl;
+        plan(sync::SceneKey(b, false), hour, lvl);
+        StartOutside(b, lvl, hour);
+        if (sharing) Claim(g_out);
+    }
+    float gz;
+    if (!g_out.built && Settled(g_out) && ModelsIn(g_out) && BlocksIn(g_out) && GroundAt(bar.door, 2.0f, gz))  // its street's ground in
+        g_out.built = true, BuildOutside(g_out.bar, g_out.level);
+    if (g_out.built) WatchCars(me);
+    if (g_out.built && !g_out.panicked && !g_out.angry && danger) Panic(g_out, at, false, nullptr);
+    TellScene(g_out);
 }
 
 void DropAllBars(bool alive) {
     EndRetake(alive);
-    if (g_out.bar >= 0 || !g_out.ents.empty()) Forget(g_out, alive);
-    if (g_in.bar >= 0 || !g_in.ents.empty()) Forget(g_in, alive);
+    LeaveScene(g_out, alive);
+    LeaveScene(g_in, alive);
+}
+
+void InstallBarMessages() { Net().SetHandler(proto::G_BAR_SCENE, &HandleBar); }
+void BarsSessionStart() { Tell(Head(sync::BarOp::HELLO, 0, false)); }
+void BarsPeerJoin(uint8_t) { Tell(Head(sync::BarOp::HELLO, 0, false)); }
+void BarsPeerResync(uint8_t) {
+    for (Scene* s : {&g_out, &g_in}) s->toldMs = 0;  // what we run, told again (TellScene)
+}
+void BarsPeerLeave(uint8_t id) {
+    g_aware.erase(id);
+    for (auto it = g_theirs.begin(); it != g_theirs.end();)
+        if (it->second.owner == id) OwnerLeft(it->first, it->second), it = g_theirs.erase(it);
+        else ++it;
+}
+void BarsSessionEnd() {
+    g_aware.clear();
+    g_theirs.clear();
+    g_heirs.clear();
 }
 
 void ReleaseBarModels() {

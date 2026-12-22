@@ -2,13 +2,19 @@
 #include "features/living-world/PedAmbientBehavior.h"
 
 #include <cmath>
+#include <cstring>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
 
+#include "common/api/protocol/Protocol.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
+#include "entities/ped/Peds.h"
 #include "features/living-world/AssetLoader.h"
+#include "features/living-world/LivingSync.h"
+#include "shared/api/net-session/Session.h"
 #include "shared/game/Anim.h"
 #include "shared/game/Game.h"
 #include "shared/game/Script.h"
@@ -19,6 +25,7 @@ namespace coop::living {
 namespace {
 using namespace game;
 using game::script::Cmd;
+static_assert(PROP_KINDS == sync::kNoProp, "G_PED_PROP's 'none' is AssetLoader's PROP_KINDS");
 
 constexpr float kScanRange = 45.0f, kDropRange = 55.0f, kDangerRange = 40.0f;
 constexpr int kRightHand = 24, kLeftHand = 34;  // RpHAnim bone ids (BONE_R_HAND, BONE_L_HAND), as CLEO+'s scripts name them
@@ -60,6 +67,12 @@ struct Carry {
     const char* rBlock = nullptr;
     uint64_t rStartMs = 0;
     bool rProp = false;
+    uint32_t seed = 0;  // which model of its kind (PropClump): the copies draw the same one
+    // what the other games were told of it (G_PED_PROP), under the net id it had then (0: not announced)
+    uint16_t netId = 0;
+    sync::PropWire sent;
+    bool told = false;
+    uint64_t toldMs = 0;
 };
 std::vector<Carry> g_carry;
 std::set<int> g_nativeBlocks;  // the game's blocks we asked the streaming for
@@ -162,10 +175,12 @@ void StartWalk(Carry& c) {
 }
 
 void Give(Carry& c, Prop kind) {
-    void* clump = PropClump(kind, Rand());
+    uint32_t seed = Rand();
+    void* clump = PropClump(kind, seed);
     if (!clump) return;
     c.plain = false;
     c.kind = kind;
+    c.seed = seed;
     c.clump = clump;
     c.hold = HoldOf(kind);
     if ((kind == BRIEFCASE || kind == HANDBAG || kind == SHOPPING || kind == TOOLBOX) && Chance(50)) c.hold.bone = kLeftHand;
@@ -278,10 +293,65 @@ bool PlayerDanger(CPed* me) {
     return w >= 22 && w <= 38 && cam::WeaponMode() != 0;
 }
 
+// ----- the other games: what ours carry and do, told to them (G_PED_PROP). Only the people of ours Peds announced: one
+// far from every other player stays this game's alone. Told on a change, and every 5 s while it carries something (a
+// partner that restarted its game has the person again under the same number).
+constexpr uint64_t kRetellMs = 5000;
+
+uint8_t RoutineId(const char* anim) {
+    for (uint8_t i = 1; anim && i < sync::kRoutineCount; ++i)
+        if (!strcmp(anim, sync::kRoutineAnims[i].anim)) return i;
+    return 0;
+}
+
+void Publish(Carry& c) {
+    if (!Net().Online()) return;
+    uint16_t id = 0;
+    if (Same(c))
+        if (NetPed* np = Peds::Instance().Find(c.ped); np && np->owner == Net().MyId()) id = np->netId;
+    if (id != c.netId) c.netId = id, c.told = false;  // announced (again), or no more ours to tell
+    if (!id) return;
+    sync::PropWire now;
+    now.netId = id;
+    if (!c.plain && c.clump) {
+        now.kind = c.kind, now.seed = c.seed;
+        now.flags = (c.hold.bone == kLeftHand ? sync::PF_LEFT : 0) | (c.rProp ? sync::PF_ROUTINE_PROP : 0);
+    }
+    now.routine = RoutineId(c.rAnim);
+    uint64_t t = NowMs();
+    if (!c.told && now.Empty()) {  // a copy carries nothing until told
+        c.sent = now, c.told = true;
+        return;
+    }
+    if (c.told && now == c.sent && (now.Empty() || t - c.toldMs < kRetellMs)) return;
+    Writer w(proto::G_PED_PROP);
+    sync::WriteProp(w, now);
+    Net().Send(proto::CH_RELIABLE, w);
+    c.sent = now, c.told = true, c.toldMs = t;
+}
+
+// ----- the other games' people: what their owners say they carry, drawn on the copies here
+struct Copy {
+    sync::PropWire wire;
+    uint64_t recvMs = 0;
+    CPed* ped = nullptr;
+    int handle = -1;
+    bool everShown = false;  // its copy was made here
+    void* clump = nullptr;
+    Hold hold{};
+};
+std::map<uint16_t, Copy> g_copies;
+
+bool CopyAlive(const Copy& c) { return c.ped && IsPedValid(c.ped) && GetPedRef(c.ped) == c.handle; }
+void EndCopyRoutine(const Copy& c) {
+    if (c.wire.routine && CopyAlive(c) && c.ped->Health() > 0.0f) FadeOut(c.ped, sync::kRoutineAnims[c.wire.routine].anim);
+}
+
 // ----- drawing: after the person, on its bone (CPed::Render runs with the person's lighting set)
 using PedRenderFn = void(__fastcall*)(CPed*, void*);
 PedRenderFn g_origPedRender = nullptr;
-int g_drawn = 0;  // people with a prop: the hook looks only when there are any
+int g_drawn = 0;        // people with a prop: the hook looks only when there are any
+int g_copiesDrawn = 0;  // the same of the copies
 
 CVector TurnBy(CVector v, const CVector& deg) {
     constexpr float k = 3.14159265f / 180.0f;
@@ -300,43 +370,139 @@ CVector TurnBy(CVector v, const CVector& deg) {
     return v;
 }
 
-void Draw(const Carry& c) {
-    auto* clump = (uint8_t*)c.ped->RwObject();
-    if (!clump || clump[0] != 2 || c.ped->InVehicle()) return;  // rpCLUMP; on the ground and dead as well
+void Draw(CPed* ped, void* prop, const Hold& hold) {
+    auto* clump = (uint8_t*)ped->RwObject();
+    if (!clump || clump[0] != 2 || ped->InVehicle()) return;  // rpCLUMP; on the ground and dead as well
     void* hier = Call<0x734A40, void*>(clump);  // GetAnimHierarchyFromSkinClump
-    int i = hier ? Call<0x7C51A0, int>(hier, c.hold.bone) : -1;  // RpHAnimIDGetIndex
+    int i = hier ? Call<0x7C51A0, int>(hier, hold.bone) : -1;  // RpHAnimIDGetIndex
     auto* bones = hier ? Call<0x7C5120, uint8_t*>(hier) : nullptr;  // RpHAnimHierarchyGetMatrixArray: world matrices
     if (i < 0 || !bones) return;
     const CMatrix& b = *(const CMatrix*)(bones + (size_t)i * 0x40);
     auto axis = [&](const CVector& v) {
-        CVector t = TurnBy(v, c.hold.turnDeg);
-        return (b.right * t.x + b.forward * t.y + b.up * t.z) * c.hold.scale;
+        CVector t = TurnBy(v, hold.turnDeg);
+        return (b.right * t.x + b.forward * t.y + b.up * t.z) * hold.scale;
     };
     CMatrix m{};
     m.right = axis({1, 0, 0});
     m.forward = axis({0, 1, 0});
     m.up = axis({0, 0, 1});
-    m.pos = b.pos + b.right * c.hold.off.x + b.forward * c.hold.off.y + b.up * c.hold.off.z;
-    DrawClump(c.clump, m);
+    m.pos = b.pos + b.right * hold.off.x + b.forward * hold.off.y + b.up * hold.off.z;
+    DrawClump(prop, m);
 }
 
 void __fastcall HookPedRender(CPed* ped, void* edx) {
     g_origPedRender(ped, edx);
-    if (!g_drawn) return;
-    for (const Carry& c : g_carry)
-        if (c.ped == ped && c.clump) {
-            if (GetPedRef(ped) == c.handle) Draw(c);
-            return;
-        }
+    if (g_drawn)
+        for (const Carry& c : g_carry)
+            if (c.ped == ped && c.clump) {
+                if (GetPedRef(ped) == c.handle) Draw(ped, c.clump, c.hold);
+                return;
+            }
+    if (g_copiesDrawn)
+        for (const auto& [id, c] : g_copies)
+            if (c.ped == ped && c.clump) {
+                if (GetPedRef(ped) == c.handle) Draw(ped, c.clump, c.hold);
+                return;
+            }
 }
 
 void Count() {
     g_drawn = 0;
     for (const Carry& c : g_carry) g_drawn += c.clump != nullptr;
 }
+void CountCopies() {
+    g_copiesDrawn = 0;
+    for (const auto& [id, c] : g_copies) g_copiesDrawn += c.clump && c.ped;
+}
+
+// G_PED_PROP: from the person's owner only (before its announcement here, from anyone: it comes in a moment)
+void HandleProp(uint8_t from, Reader& r) {
+    sync::PropWire p;
+    if (!sync::ReadProp(r, p) || !sync::AcceptProp(Peds::Instance().OwnerOf(p.netId), from)) return;
+    auto it = g_copies.find(p.netId);
+    if (it != g_copies.end() && it->second.wire.routine != p.routine) EndCopyRoutine(it->second);
+    if (p.Empty()) {
+        if (it != g_copies.end()) g_copies.erase(it);
+        return CountCopies();
+    }
+    Copy& c = g_copies[p.netId];
+    if (c.wire.kind != p.kind || c.wire.seed != p.seed) c.clump = nullptr;  // looked up again (TickCopies)
+    c.wire = p, c.recvMs = NowMs();
+    if (p.kind != sync::kNoProp) {
+        c.hold = HoldOf((Prop)p.kind);
+        c.hold.walk = nullptr;  // its walk is its owner's animation: Peds' states bring it
+        c.hold.bone = p.flags & sync::PF_LEFT ? kLeftHand : kRightHand;
+    }
+}
+
+// a copy handed to this game (its owner gave it away or left): ours now, with what it carried (a routine's own prop
+// goes with the routine: the routine is not carried on)
+void Inherit(const Copy& c) {
+    EndCopyRoutine(c);
+    if (!sync::KeepsProp(c.wire)) return;
+    void* clump = c.clump ? c.clump : PropClump((Prop)c.wire.kind, c.wire.seed);
+    if (!clump) return;
+    Carry* k = nullptr;
+    for (Carry& x : g_carry)
+        if (x.handle == c.handle) k = &x;
+    if (!k) k = &g_carry.emplace_back();
+    *k = Carry{};
+    k->ped = c.ped, k->handle = c.handle, k->plain = false;
+    k->kind = (Prop)c.wire.kind, k->seed = c.wire.seed, k->clump = clump;
+    k->hold = HoldOf(k->kind);
+    k->hold.bone = c.wire.flags & sync::PF_LEFT ? kLeftHand : kRightHand;
+    LOGD("Living world: ped %d handed to us keeps its prop (kind %d)", c.handle, (int)k->kind);
+}
 }  // namespace
 
-void InstallPedHooks() { mem::HookFn(0x5E7680, &HookPedRender, &g_origPedRender, "CPed::Render"); }
+void InstallPedHooks() {
+    mem::HookFn(0x5E7680, &HookPedRender, &g_origPedRender, "CPed::Render");
+    Net().SetHandler(proto::G_PED_PROP, &HandleProp);
+}
+
+void TickCopies(bool livingOn) {
+    if (g_copies.empty()) return;
+    uint8_t myId = Net().MyId();
+    uint64_t now = NowMs();
+    for (auto it = g_copies.begin(); it != g_copies.end();) {
+        Copy& c = it->second;
+        uint8_t owner = Peds::Instance().OwnerOf(it->first);
+        switch (sync::FateOf(owner, myId, CopyAlive(c), c.everShown, livingOn, sync::KeepsProp(c.wire), now - c.recvMs)) {
+            case sync::CopyFate::KEEP: {  // its copy as it is now: made, made again or not yet
+                int h = Peds::Instance().HandleOf(it->first);
+                CPed* p = h >= 0 ? GetPed(h) : nullptr;
+                c.ped = p, c.handle = p ? h : -1;
+                c.everShown |= p != nullptr;
+                if (!c.clump && c.wire.kind != sync::kNoProp) c.clump = PropClump((Prop)c.wire.kind, c.wire.seed);
+                ++it;
+                continue;
+            }
+            case sync::CopyFate::WAIT: ++it; continue;
+            case sync::CopyFate::INHERIT: Inherit(c); break;
+            case sync::CopyFate::CLEAR: EndCopyRoutine(c); break;
+        }
+        it = g_copies.erase(it);
+    }
+    CountCopies();
+    Count();
+}
+
+bool CopiesWantAssets() {
+    for (const auto& [id, c] : g_copies)
+        if (c.wire.kind != sync::kNoProp && !c.clump) return true;
+    return false;
+}
+
+void ForgetCopies() {
+    g_copies.clear();
+    g_copiesDrawn = 0;
+}
+
+void RetellPeds() {
+    for (Carry& c : g_carry) c.told = false;
+}
+
+int CopiesNow() { return g_copiesDrawn; }
 
 void ScanPeds(int level) {
     CPed* me = FindPlayerPed(0);
@@ -348,7 +514,7 @@ void ScanPeds(int level) {
         Carry& c = g_carry[i];
         bool alive = Same(c);
         if (!alive || (c.ped->GetPosition() - at).Length() > kDropRange) {
-            if (alive) TakeAway(c, c.ped->Health() > 0.0f);
+            if (alive) TakeAway(c, c.ped->Health() > 0.0f), Publish(c);  // the copies let it go too
             g_carry.erase(g_carry.begin() + i);
             continue;
         }
@@ -383,6 +549,7 @@ void ScanPeds(int level) {
         if (!c.rAnim && Same(c) && Eligible(c.ped, me) && (c.plain ? carried < kMaxCarry[level] : true) && StartRoutine(c))
             g_lastRoutineMs = now;
     }
+    for (Carry& c : g_carry) Publish(c);
     Count();
 }
 
@@ -412,12 +579,16 @@ void TickPeds() {
             c.hold.walk = nullptr;
         }
     }
+    for (Carry& c : g_carry) Publish(c);  // a routine over, a hand changed: the copies at once
     Count();
 }
 
 void DropAllPeds(bool alive) {
     for (Carry& c : g_carry)
-        if (!c.plain || c.rAnim) TakeAway(c, alive);
+        if (!c.plain || c.rAnim) {
+            TakeAway(c, alive);
+            if (alive) Publish(c);  // the copies let it go too (a world reset takes the people themselves)
+        }
     g_carry.clear();
     g_drawn = 0;
 }
@@ -438,6 +609,7 @@ bool HoldProp(CPed* ped, Prop kind, bool leftHand) {
     if (c->plain) return false;
     c->hold.walk = nullptr;
     c->hold.bone = leftHand ? kLeftHand : kRightHand;
+    Publish(*c);
     Count();
     return true;
 }
@@ -446,6 +618,7 @@ void LetGo(CPed* ped) {
     for (size_t i = 0; i < g_carry.size(); ++i)
         if (g_carry[i].ped == ped) {
             g_carry[i].plain = true, g_carry[i].clump = nullptr;
+            Publish(g_carry[i]);
             g_carry.erase(g_carry.begin() + i);
             break;
         }
