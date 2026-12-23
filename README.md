@@ -1,4 +1,4 @@
-# SA:Together v2.0.4
+# SA:Together v2.1.0
 
 <p align="center">
   <a href="https://github.com/RI-CV/SA-Together/releases/latest/download/sa_together.exe"><b>⬇ Descargar SA:Together (sa_together.exe)</b></a>
@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/idioma-espa%C3%B1ol-green" alt="En español">
 </p>
 
-**SA:Together** es un mod cooperativo para GTA San Andreas en el que dos, tres o cuatro jugadores recorren la historia juntos por la red. Un
+**SA:Together** es un mod cooperativo para GTA San Andreas en el que de dos a ocho jugadores recorren la historia juntos por la red. Un
 jugador es el host: el juego corre sobre su partida guardada y es quien inicia las misiones. Los demás se conectan a él
 y juegan en el mismo mundo con personajes propios, con su propio dinero, habilidades y aspecto.
 
@@ -43,10 +43,11 @@ las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
 
 ### Jugabilidad
 
-- Modo cooperativo para hasta cuatro jugadores, con sincronización del mundo y las misiones, y nivel de búsqueda
+- Modo cooperativo para hasta ocho jugadores (desde la 2.1.0; hasta la 2.0.4 eran cuatro), con sincronización del mundo y las misiones, y nivel de búsqueda
   compartido (`SharedWanted`) entre compañeros cercanos.
 - Interfaz propia en español: F9 reúne en una sola ventana, con el estilo de los menús del juego, los jugadores, las skins, las animaciones y los vehículos; teletransportes `/tpm` y `/tpq`, autos personales y aeronaves con
   helipuertos y hangares (`PersonalCars`).
+- Modo Freeroam con Mod Menú (F6): vehículos, taller, rampas, teletransporte, cámara, mundo y trucos, activado por el host.
 - Desafíos multijugador de 2 a 4 jugadores (`Contest`), además de actividades, carreras, skins propias y rueda de gestos.
 - Sistema ambiental `living-world`: peatones con accesorios y rutinas, fauna urbana y vida en los bares (`BarLife`),
   incluidos vehículos que los jugadores pueden robar. Desde la 2.0.4 todos ven los mismos accesorios y la misma escena de
@@ -181,7 +182,7 @@ tipo de vehículo, del color del jugador; los de los demás se pueden ocultar en
 Guardar el vehículo desde F9 funciona aunque haya gente adentro: desaparece y cada ocupante queda donde estaba. Si un
 jugador sale de la partida, su vehículo queda en el mundo, abierto para todos y con un icono gris, y nadie puede
 guardarlo como propio. Si ese jugador vuelve, el vehículo se cierra, saca a quien esté adentro y desaparece a los
-30 segundos. Si el host marca "Permitir sacar cualquier vehículo" al crear la partida, o después en F9 durante la
+30 segundos. Si el host activa el modo Freeroam (antes "Permitir sacar cualquier vehículo") al crear la partida, o después en F9 durante la
 partida, la pestaña "Todos los vehículos" de F9, Vehículos, deja sacar cualquier vehículo del juego (spawner libre); entonces el vehículo de quien salió se queda
 como uno más. Esa pestaña filtra por tipo (Todos, Autos, Motos, Aéreos y Barcos) junto con el buscador: las flechas y
 RePág/AvPág eligen un vehículo, también mientras se escribe, y Enter lo saca. Todos ven al instante si el host lo
@@ -558,9 +559,9 @@ con las versiones 1.x** ni con otros mods cooperativos. El historial de cada ver
 
 El host presiona F9, abre "Crear partida", elige una partida guardada y hace clic en "Iniciar servidor". Si
 el host ya está en el juego, el servidor se crea a partir de la partida actual. Debajo de ella, el host elige
-cuántos van a jugar: 2, 3 o 4. En "Opciones avanzadas" están la contraseña, el puerto, los mods y las
+cuántos van a jugar: de 2 a 8. En "Opciones avanzadas" están la contraseña, el puerto, los mods y las
 reglas: "Fuego amigo" permite que los jugadores se hieran entre sí, y
-"Permitir sacar cualquier vehículo" activa el spawner libre; durante la partida se cambia con la misma opción de F9,
+"Modo Freeroam" activa el spawner libre y el Mod Menú (F6); durante la partida se cambia con la misma opción de F9,
 bajo la lista de jugadores, y todos lo ven en el chat. Un par de segundos después la ventana muestra un código
 como `XXXXX-XXXXX-XXXXX-XXXXX`, que el host envía a sus amigos. El código contiene la dirección IP externa del host,
 así que envíalo solo a las personas con las que juegas.
@@ -591,6 +592,7 @@ amigo ve que el servidor no responde, incluso en una red doméstica. Si un antiv
 | Tecla | Qué hace |
 |---|---|
 | F9 | la ventana de SA:Together: partida, jugadores (dinero, regalar dinero y armas, volumen de voz, estadísticas, /tp y /tphere con un clic), skins, animaciones, vehículos y ajustes |
+| F6 | Mod Menú del modo Freeroam (solo con Freeroam activado por el host): flechas, Enter y Retroceso |
 | T | chat: Enter envía un mensaje, Esc cierra el chat |
 | B | chat de voz mientras se mantiene la tecla (el modo se elige en la ventana F9) |
 | G | subir como pasajero al auto más cercano, por la puerta más cercana |
@@ -755,7 +757,7 @@ src/
 │   ├── features/  historia y cinemáticas, progreso, garajes, voz, clima, paracaídas, estadísticas y más
 │   ├── entities/  sesión, jugador, vehículo, vehículos personales, peatón, misión, perfil
 │   └── shared/    envoltorios del motor, red, dibujo y entrada, configuración y traducciones
-├── server/        coop-server.exe, el servidor para 2 a 4 jugadores
+├── server/        coop-server.exe, el servidor para 2 a 8 jugadores
 ├── loader/        vorbisFile.dll, el cargador ASI para un juego limpio
 ├── launcher/      sa_together.exe, el lanzador: jugar, skins, mods y versiones de GitHub
 └── common/        protocolo, red, registro y utilidades para todos
