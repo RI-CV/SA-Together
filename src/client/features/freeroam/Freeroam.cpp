@@ -302,8 +302,10 @@ public:
         // our density on top of the game's, before the population runs
         float& peds = Ref<float>(0x8D2530);  // CPopulation::PedDensityMultiplier
         float& cars = Ref<float>(0x8A5B20);  // CCarCtrl::CarDensityMultiplier
-        if (freeroam::PedScale().percent != 100 || freeroam::PedScale().written >= 0.0f) peds = freeroam::PedScale().Apply(peds);
-        if (freeroam::CarScale().percent != 100 || freeroam::CarScale().written >= 0.0f) cars = freeroam::CarScale().Apply(cars);
+        freeroam::PedScale().extra = (int)std::lround(Cfg().pedDensity * 100.0f);
+        freeroam::CarScale().extra = (int)std::lround(Cfg().carDensity * 100.0f);
+        for (auto [scale, value] : {std::pair{&freeroam::PedScale(), &peds}, std::pair{&freeroam::CarScale(), &cars}})
+            if (scale->percent != 100 || scale->extra != 100 || scale->written >= 0.0f) *value = scale->Apply(*value);
         if (!InMode()) {  // the host turned the mode off: the camera ours, nothing of the menu's left
             EndSpectate(true);
             EndFreeCam(true);

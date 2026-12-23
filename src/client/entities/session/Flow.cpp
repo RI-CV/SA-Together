@@ -439,6 +439,8 @@ void SaveConnectSettings() {
     ini.SetInt("game", "project2dfx_enabled", cfg.project2dfx);
     ini.Set("game", "project2dfx_draw_distance", Format("%.1f", cfg.project2dfxDrawDistance));
     ini.Set("game", "project2dfx_corona_distance", Format("%.1f", cfg.project2dfxCoronaDistance));
+    ini.Set("game", "ped_density", Format("%.2f", cfg.pedDensity));
+    ini.Set("game", "car_density", Format("%.2f", cfg.carDensity));
     ini.Set("game", "voice", cfg.voice);
     ini.SetInt("voice", "push_to_talk_key", cfg.voiceKey);
     ini.SetInt("voice", "enabled", cfg.voiceEnabled);

@@ -311,10 +311,11 @@ inline int NextDensity(int percent, int step) {
 // the new base, and the host still sends its mission's base, never its own taste (Missions' policy)
 struct DensityScale {
     float base = 1.0f, written = -1.0f;
-    int percent = 100;
+    int percent = 100;  // the Mod Menu's
+    int extra = 100;    // F9's, Experimental (the player's own taste, on top of the menu's)
     float Apply(float current) {
         if (current != written) base = current;
-        written = base * (float)percent / 100.0f;
+        written = base * (float)percent * (float)extra / 10000.0f;
         return written;
     }
     float Base(float current) const { return current == written ? base : current; }
