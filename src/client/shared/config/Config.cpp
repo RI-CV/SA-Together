@@ -111,6 +111,8 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
         *value = *value >= 1.0f ? std::min(*value, 4.0f) : 1.0f;  // a NaN too
     }
 
+    spawnDistance = ini.GetFloat("game", "spawn_distance", spawnDistance);
+    spawnDistance = spawnDistance >= 0.75f ? std::min(spawnDistance, 1.5f) : 0.75f;  // a NaN too
     for (auto [key, value] : {std::pair{"ped_density", &pedDensity}, std::pair{"car_density", &carDensity}}) {
         *value = ini.GetFloat("game", key, *value);
         *value = *value >= 0.25f ? std::min(*value, 2.0f) : 0.25f;  // a NaN too

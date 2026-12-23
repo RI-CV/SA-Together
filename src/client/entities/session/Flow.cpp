@@ -441,6 +441,7 @@ void SaveConnectSettings() {
     ini.Set("game", "project2dfx_corona_distance", Format("%.1f", cfg.project2dfxCoronaDistance));
     ini.Set("game", "ped_density", Format("%.2f", cfg.pedDensity));
     ini.Set("game", "car_density", Format("%.2f", cfg.carDensity));
+    ini.Set("game", "spawn_distance", Format("%.2f", cfg.spawnDistance));
     ini.Set("game", "voice", cfg.voice);
     ini.SetInt("voice", "push_to_talk_key", cfg.voiceKey);
     ini.SetInt("voice", "enabled", cfg.voiceEnabled);

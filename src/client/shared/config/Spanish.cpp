@@ -1071,6 +1071,8 @@ const Pair kTexts[] = {
     {"Density", "Densidad"},
     {"People's density", "Densidad de peatones"},
     {"Cars' density", "Densidad de autos"},
+    {"Appearance", "Aparición"},
+    {"Distance cars and people appear at", "Distancia de aparición de autos y gente"},
     {"These settings may bring bugs or an unstable game. Everything is off by default.",
      "Estos ajustes pueden causar errores o inestabilidad. Todo viene desactivado por defecto."},
     {"on", "activado"},

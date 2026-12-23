@@ -75,6 +75,7 @@ struct ClientConfig {
     float menuOpacity = 1.0f;         // how solid the mod's windows are: 0.25 to 1, the background only
     bool project2dfx = false;         // features/project2dfx (Experimental in F9): the distant lights at night and the longer view; off until asked
     float pedDensity = 1.0f, carDensity = 1.0f;  // Experimental: 0.25 to 2, our taste on top of the people's and the cars' density
+    float spawnDistance = 1.0f;  // Experimental: 0.75 to 1.5, how far the cars and the people appear (features/spawn-distance), 1 the game's
     float project2dfxDrawDistance = 2.0f;    // 1 to 4: the view's length (objects' distance and far clip), 1 the game's
     float project2dfxCoronaDistance = 2.5f;  // 1 to 4: how far the distant lights are seen, 2.5 Project2DFX's own
 
