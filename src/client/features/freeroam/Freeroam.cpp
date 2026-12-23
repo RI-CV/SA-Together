@@ -432,7 +432,7 @@ bool FitPart(int part, std::string& error) {
         LOGW("Freeroam: part %d did not go on car model %d", part, (int)v->ModelIndex());
         return error = TR("Деталь не встала на эту машину.", "The part did not go on this car."), false;
     }
-    LOGI("Freeroam: part %d on car model %d", part, (int)v->ModelIndex());
+    LOGD("Freeroam: part %d on car model %d", part, (int)v->ModelIndex());
     return true;
 }
 

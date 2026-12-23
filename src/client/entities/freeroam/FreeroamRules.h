@@ -493,7 +493,7 @@ constexpr Place kPlaces[] = {
     {PLACE_MAP, 0, 1481.0f, -1771.0f, 18.8f, 0.0f},      // Los Santos city hall
     {PLACE_MAP, 0, 1754.2f, -2620.0f, 13.6f, 0.0f},      // Los Santos airport
     {PLACE_MAP, 0, 1415.0f, -807.0f, 85.0f, 180.0f},     // the Vinewood sign's hill
-    {PLACE_MAP, 0, -2227.0f, -1744.0f, 480.9f, 30.0f},   // Mount Chiliad
+    {PLACE_MAP, 0, -2227.0f, -1744.0f, 434.6f, 30.0f},   // Mount Chiliad (the game's own ground here is 433.6; 480.9 sent the player back four times)
     {PLACE_MAP, 0, -1272.1f, -614.3f, 14.2f, 0.0f},      // San Fierro airport
     {PLACE_MAP, 0, -2026.0f, 156.0f, 29.0f, 270.0f},     // Doherty's garage
     {PLACE_MAP, 0, -2672.0f, 1268.0f, 55.4f, 180.0f},    // the Gant Bridge
