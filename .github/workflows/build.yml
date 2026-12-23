@@ -1,6 +1,6 @@
 # Builds SA:Together on every push and pull request and keeps the archive as an artifact.
 # A tag like pre2.1.0 (or pre2.1.0-2 for a second try) publishes a pre-release for testing, not a version: the game says
-# 2.1.0-pre, it needs no signature and the launchers skip it (tools/release_notes.py takes the notes of 2.1.0).
+# 2.1.0-pre (2.1.0-pre2 for pre2.1.0-2), it needs no signature and the launchers skip it (tools/release_notes.py takes the notes of 2.1.0).
 # A tag like v1.0.1 also publishes the archive as a GitHub release, SA-Together-v1.0.1.zip (and sa_together.exe alone, the
 # installer that can be run from anywhere), with the version's own section
 # of HISTORIAL.md as its text (tools/release_notes.py; no section, no release: the Reglamento there asks for it first).
@@ -40,9 +40,11 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/pre')
         shell: pwsh
         run: |
-          $v = '${{ github.ref_name }}' -replace '^pre', '' -replace '-.*$', ''
+          $t = '${{ github.ref_name }}' -replace '^pre', ''
+          $v = $t -replace '-.*$', ''
+          $n = if ($t -match '-(\d+)$') { $Matches[1] } else { '' }
           $f = 'src/common/config/version/Version.h'
-          (Get-Content $f -Raw) -replace '(#define COOP_VERSION_STR ")[\d.]+"', "`${1}$v-pre`"" | Set-Content $f -NoNewline
+          (Get-Content $f -Raw) -replace '(#define COOP_VERSION_STR ")[\d.]+"', "`${1}$v-pre$n`"" | Set-Content $f -NoNewline
 
       - name: Check the layers (Feature-Sliced Design)
         run: python tools/fsd_check.py
