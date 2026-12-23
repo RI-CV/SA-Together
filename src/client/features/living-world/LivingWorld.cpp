@@ -17,7 +17,7 @@ namespace coop::living {
 namespace {
 using namespace game;
 
-constexpr int kCrowd = 85;           // live people in the pool (CPools::ms_pPedPool) past which nothing is added
+constexpr int kCrowd = 212;          // live people in the pool (CPools::ms_pPedPool, 350 since 2.1.0: 85 of 140 times 2.5) past which nothing is added
 constexpr uint64_t kScanMs = 400, kFaunaScanMs = 500;
 
 int PeopleInPool() {

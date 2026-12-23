@@ -1474,6 +1474,8 @@ namespace {
 // 500 tasks ran out, CTask::operator new (0x61A5A0) gave null and a script command's task setup wrote through it
 // (gta_sa+0x650311, and 0x601482 in ClearTasks: the brother's laptop, v1.1.0). 128 bytes a task, 68 an event.
 constexpr int kTaskPoolSize = 4000, kEventPoolSize = 1000;
+// The pools of peds and vehicles, 2.5 times (140 and 110): the traffic of the player holds the copies of the others' too.
+constexpr int kPedPoolSize = 350, kVehiclePoolSize = 275;
 
 void EnlargePool(uintptr_t push, int32_t was, int32_t now, const char* what) {
     uint8_t expected[5] = {0x68};
@@ -1490,6 +1492,8 @@ void EnlargePool(uintptr_t push, int32_t was, int32_t now, const char* what) {
 void EnlargeTaskAndEventPools() {
     EnlargePool(0x55113E, 500, kTaskPoolSize, "Task");    // push 500 ("Task")
     EnlargePool(0x551176, 200, kEventPoolSize, "Event");  // push 200 ("Event")
+    EnlargePool(0x550FF1, 140, kPedPoolSize, "Ped");           // push 140 (CPools::ms_pPedPool)
+    EnlargePool(0x551029, 110, kVehiclePoolSize, "Vehicle");   // push 110 (CPools::ms_pVehiclePool)
 }
 }  // namespace
 
