@@ -171,6 +171,24 @@ bool IsVehicleModel(int model) { return ModelType(model) == 6; }
 bool IsPedModel(int model) { return ModelType(model) == 7; }
 bool IsObjectModel(int model) { return IsValidModel(model) && !IsVehicleModel(model) && !IsPedModel(model); }
 
+// CBaseModelInfo flags (+0x12) of a part: its kind in bits 10..14, bit 8 for a part that replaces the car's own (wheels,
+// exhausts, bumpers: its kind is the frame id; the wheels set all four, frames 2, 5, 4 and 7). The others hang on the
+// frame of the car's CVehicleStructure::m_aUpgrades[kind] (+0xB4, 0x20 each, the frame id at +0x1C), -1 for none.
+bool PartHasPlace(CVehicle* v, int part) {
+    void* pmi = ModelInfoOf(part);
+    if (!v || !pmi) return false;
+    uint16_t flags = Field<uint16_t>(pmi, 0x12);
+    int kind = (flags >> 10) & 0x1F;
+    if (kind >= 15 && kind <= 17) return true;  // nitro, hydraulics, the stereo (CVehicle::AddUpgradeSpecial 0x6D30E0)
+    void* car = ModelInfoOf(Field<int16_t>(v, 0x22));
+    void* clump = Field<void*>(v, 0x18);  // CEntity::m_pRwClump
+    if (!car || !clump || kind >= 18) return false;
+    auto has = [clump](int id) { return Call<0x4C53C0, void*>(clump, id) != nullptr; };  // CClumpModelInfo::GetFrameFromId
+    if (flags & 0x100) return has(kind) && (kind != 2 || (has(5) && has(4) && has(7)));
+    auto* structure = Field<uint8_t*>(car, 0x5C);  // CVehicleModelInfo::m_pVehicleStruct
+    return structure && has(Field<int32_t>(structure, 0xB4 + kind * 0x20 + 0x1C));
+}
+
 // Past the game's own types its table holds the skills' copies of its guns and then no weapon at all, so those stay
 // out. A limit adjuster moves the table and adds weapons to it (issue #143: type 70 of fastman92's with ProperAddWeapons),
 // and the game's own CWeaponInfo::GetWeaponInfo (0x743C60, which the adjuster corrects or replaces) says where: such a

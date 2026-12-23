@@ -400,6 +400,11 @@ int FittedPart(int group) {
     return v ? Fitted(v, group) : -1;
 }
 
+bool PartOn(int part) {
+    CVehicle* v = Driven(Me());
+    return v && part >= 0 && std::find(v->Upgrades(), v->Upgrades() + 15, (uint16_t)part) != v->Upgrades() + 15;
+}
+
 bool PartIsStandard(int part) {
     CVehicle* v = Driven(Me());
     return v && IsValidModel(part) && Call<0x49B010, bool>(part, v);  // CVehicleModelInfo::IsValidModForVehicle
@@ -414,14 +419,18 @@ bool FitPart(int part, std::string& error) {
     Cmd(0x06E9).I(part).Run();  // REQUEST_VEHICLE_MOD
     LoadAllRequestedModels();
     if (!Cmd(0x06EA).I(part).Run()) return error = TR("Деталь не загрузилась, попробуйте ещё раз.", "The part did not load, try again."), false;
-    int dummy = 0;
-    Cmd(0x06E7).I(h).I(part).Out(&dummy).Run();  // ADD_VEHICLE_MOD
-    if (std::find(v->Upgrades(), v->Upgrades() + 15, (uint16_t)part) == v->Upgrades() + 15) {
-        // the car's model has no frame for it: left off by app/patches (the game would have crashed)
-        LOGW("Freeroam: part %d has no place on car model %d", part, (int)v->ModelIndex());
+    if (!PartHasPlace(v, part)) {
+        // the car's model has no frame for it (app/patches leaves such a part off: the game would have crashed)
+        LOGI("Freeroam: part %d has no place on car model %d", part, (int)v->ModelIndex());
         return error = TR("У этой машины нет места для этой детали: она не поставлена, чтобы игра не упала.",
                           "This car has no place for that part: it was left off so the game does not crash."),
                false;
+    }
+    int dummy = 0;
+    Cmd(0x06E7).I(h).I(part).Out(&dummy).Run();  // ADD_VEHICLE_MOD
+    if (!PartOn(part)) {  // its linked half has no place (app/patches), or the list of 15 is full
+        LOGW("Freeroam: part %d did not go on car model %d", part, (int)v->ModelIndex());
+        return error = TR("Деталь не встала на эту машину.", "The part did not go on this car."), false;
     }
     LOGI("Freeroam: part %d on car model %d", part, (int)v->ModelIndex());
     return true;
@@ -432,10 +441,12 @@ bool RemovePart(int group, std::string& error) {
     CVehicle* v = Driven(Me());
     int part = Fitted(v, group);
     if (part < 0) return error = TR("Этой детали на машине нет.", "The car has no such part."), false;
-    Cmd(0x06E8).I(GetVehicleRef(v)).I(part).Run();  // REMOVE_VEHICLE_MOD
-    // nitro, hydraulics and the stereo stay on the list (RemoveVehicleUpgrade returns early for them): as Vehicles' copies
-    for (int s = 0; s < 15; ++s)
-        if (v->Upgrades()[s] == (uint16_t)part) v->Upgrades()[s] = 0xFFFF;
+    for (; part >= 0; part = Fitted(v, group)) {  // a group can hold parts of two kinds: a front and a back bullbar
+        Cmd(0x06E8).I(GetVehicleRef(v)).I(part).Run();  // REMOVE_VEHICLE_MOD
+        // nitro, hydraulics and the stereo stay on the list (RemoveVehicleUpgrade returns early for them): as Vehicles' copies
+        for (int s = 0; s < 15; ++s)
+            if (v->Upgrades()[s] == (uint16_t)part) v->Upgrades()[s] = 0xFFFF;
+    }
     return true;
 }
 

@@ -372,15 +372,14 @@ struct PartList {
     uint8_t group;
     std::vector<uint16_t> ids;
 };
-// the 194 parts of the game (1000..1193), each in one group
+// The 171 parts a player picks (1000..1193 but the right halves below), each in one group
 inline const std::vector<PartList>& Parts() {
     static const std::vector<PartList> parts = {
         {PART_SPOILER, {1000, 1001, 1002, 1003, 1014, 1015, 1016, 1023, 1049, 1050, 1058, 1060, 1138, 1139, 1146, 1147, 1158, 1162, 1163, 1164}},
         {PART_HOOD, {1004, 1005, 1011, 1012}},
         {PART_ROOF, {1006, 1032, 1033, 1035, 1038, 1053, 1054, 1055, 1061, 1067, 1068, 1088, 1091, 1103, 1128, 1130, 1131}},
-        {PART_SKIRT, {1007, 1017, 1026, 1027, 1030, 1031, 1036, 1039, 1040, 1041, 1042, 1047, 1048, 1051, 1052, 1056, 1057, 1062, 1063,
-                      1069, 1070, 1071, 1072, 1090, 1093, 1094, 1095, 1099, 1101, 1102, 1106, 1107, 1108, 1118, 1119, 1120, 1121, 1122,
-                      1124, 1133, 1134, 1137}},
+        {PART_SKIRT, {1007, 1026, 1031, 1036, 1039, 1042, 1047, 1048, 1056, 1057, 1069, 1070, 1090, 1093, 1106, 1108, 1118, 1119, 1122,
+                      1133, 1134}},
         {PART_LAMPS, {1013, 1024}},
         {PART_NITRO, {1008, 1009, 1010}},
         {PART_EXHAUST, {1018, 1019, 1020, 1021, 1022, 1028, 1029, 1034, 1037, 1043, 1044, 1045, 1046, 1059, 1064, 1065, 1066, 1089, 1092,
@@ -392,19 +391,77 @@ inline const std::vector<PartList>& Parts() {
                              1185, 1188, 1189, 1190, 1191}},
         {PART_REAR_BUMPER, {1140, 1141, 1148, 1149, 1150, 1151, 1154, 1156, 1159, 1161, 1167, 1168, 1176, 1177, 1178, 1180, 1183, 1184,
                             1186, 1187, 1192, 1193}},
-        {PART_VENTS, {1142, 1143, 1144, 1145}},
+        {PART_VENTS, {1143, 1145}},
         {PART_BULLBARS, {1100, 1109, 1110, 1111, 1112, 1115, 1116, 1123, 1125}},
     };
     return parts;
 }
+// carmods.dat's links: the game puts the right half on with the left (CVehicle::AddVehicleUpgrade, CLinkedUpgradeList)
+// and keeps only the left on the car's list, so the right halves are never picked on their own. {left, right}
+constexpr uint16_t kLinkedParts[][2] = {{1143, 1142}, {1145, 1144}, {1007, 1017}, {1070, 1072}, {1069, 1071}, {1047, 1051},
+                                        {1048, 1052}, {1026, 1027}, {1031, 1030}, {1090, 1094}, {1093, 1095}, {1036, 1040},
+                                        {1039, 1041}, {1056, 1062}, {1057, 1063}, {1108, 1107}, {1042, 1099}, {1133, 1102},
+                                        {1122, 1101}, {1106, 1124}, {1118, 1120}, {1119, 1121}, {1134, 1137}};
 constexpr int kFirstPart = 1000, kLastPart = 1193;
+inline int LeftHalfOf(int part) {  // the part a right half goes on with, or the part itself
+    for (const auto& l : kLinkedParts)
+        if (l[1] == part) return l[0];
+    return part;
+}
 inline int GroupOf(int part) {
+    part = LeftHalfOf(part);
     for (const PartList& l : Parts())
         if (std::find(l.ids.begin(), l.ids.end(), (uint16_t)part) != l.ids.end()) return l.group;
     return -1;
 }
-// The game's own vehicle types (CVehicle::m_nVehicleSubClass): a part of another car only on a car (0). Bikes, boats,
-// aircraft, trains and trailers have no upgrade frames at all, and a monster truck's or a quad's wheels are their own.
+// What a mod shop calls a part: its shopping.dat text key (the game's text, in the game's language), and the car it was
+// made for (Wheel Arch Angels', Loco Low Co.'s: several share a name, "Alien Exhaust"), 0 for Transfender's own
+struct PartName {
+    uint16_t id;
+    const char* key;  // "" where no shop sells it
+    int16_t car;
+};
+constexpr PartName kPartNames[] = {
+        {1000, "BMMARS", 0}, {1001, "BMMABBS", 0}, {1002, "BMMARBS", 0}, {1003, "BMMABS", 0}, {1004, "BMBMBS", 0},
+        {1005, "BMBLBS", 0}, {1006, "BMBRS", 0}, {1007, "BMWNG1", 0}, {1008, "BMBLN", 0}, {1009, "BMBSM", 0},
+        {1010, "BMBTN", 0}, {1011, "BMBMCS", 0}, {1012, "BMBLCS", 0}, {1013, "BMBRSL", 0}, {1014, "BMLARBS", 0},
+        {1015, "BMLRS", 0}, {1016, "BMMRS", 0}, {1018, "BMBUE", 0}, {1019, "BMBTE", 0}, {1020, "BMBLE", 0}, {1021, "BMBME", 0},
+        {1022, "BMBSE", 0}, {1023, "BMMBS", 0}, {1024, "BMBSSL", 0}, {1025, "GENWH6", 0}, {1026, "SULASI", 560},
+        {1028, "SULAE", 560}, {1029, "SULCE", 560}, {1031, "SULCSI", 560}, {1032, "SULARV", 560}, {1033, "SULCRV", 560},
+        {1034, "LGDAE", 562}, {1035, "LGDCRV", 562}, {1036, "LGDASI", 562}, {1037, "LGDCE", 562}, {1038, "LGDARV", 562},
+        {1039, "LGDCSI", 562}, {1042, "BRDWNG1", 575}, {1043, "BRDEXH2", 575}, {1044, "BRDEXH1", 575}, {1045, "FLSCE", 565},
+        {1046, "FLSAE", 565}, {1047, "FLSASI", 565}, {1048, "FLSCSI", 565}, {1049, "FLSAS", 565}, {1050, "FLSCS", 565},
+        {1053, "FLSCRV", 565}, {1054, "FLSARV", 565}, {1055, "STRARV", 561}, {1056, "STRASI", 561}, {1057, "SRTCSI", 561},
+        {1058, "STRAS", 561}, {1059, "STRCE", 561}, {1060, "STRCS", 561}, {1061, "STRCRV", 561}, {1064, "STRAE", 561},
+        {1065, "JSTAE", 559}, {1066, "JSTCE", 559}, {1067, "JSTARV", 559}, {1068, "JSTCRV", 559}, {1069, "JSTASI", 559},
+        {1070, "JSTCSI", 559}, {1073, "SRW6", 0}, {1074, "SRW3", 0}, {1075, "SRW2", 0}, {1076, "LRDW4", 0}, {1077, "LRDW1", 0},
+        {1078, "LRDW3", 0}, {1079, "SRW1", 0}, {1080, "SRW5", 0}, {1081, "SRW4", 0}, {1082, "GENWH1", 0}, {1083, "LRDW2", 0},
+        {1084, "LRDW5", 0}, {1085, "GENWH2", 0}, {1086, "STEREO", 0}, {1087, "HYDRAU", 0}, {1088, "URAARV", 558},
+        {1089, "URACE", 558}, {1090, "URAASI", 558}, {1091, "URACRV", 558}, {1092, "URAAE", 558}, {1093, "URACSI", 558},
+        {1096, "GENWH3", 0}, {1097, "GENWH4", 0}, {1098, "GENWH5", 0}, {1100, "REMCG", 534}, {1103, "BLDCR", 536},
+        {1104, "BLDE1", 536}, {1105, "BLDE2", 536}, {1106, "REMCA2", 534}, {1108, "BLDCS", 536}, {1109, "SLARB1", 535},
+        {1110, "SLARB2", 535}, {1111, "", 535}, {1112, "", 535}, {1113, "SLAE1", 535}, {1114, "SLAE2", 535},
+        {1115, "SLAFB1", 535}, {1116, "SLAFB2", 535}, {1117, "SLAFF", 535}, {1118, "SLACT", 535}, {1119, "SLAWC", 535},
+        {1122, "REMCA", 534}, {1123, "REMCB", 534}, {1125, "REMCL", 534}, {1126, "REME1", 534}, {1127, "REME2", 534},
+        {1128, "BLDVH", 536}, {1129, "SAVEX1", 567}, {1130, "SAVHA", 567}, {1131, "SAVST", 567}, {1132, "SAVEX2", 567},
+        {1133, "SAVCS", 567}, {1134, "TORWNG", 576}, {1135, "TOREX2", 576}, {1136, "TOREX1", 576}, {1138, "SULAS", 560},
+        {1139, "SULCS", 560}, {1140, "SULCRF", 560}, {1141, "SULARF", 560}, {1143, "BMBOBV", 0}, {1145, "BMBSBV", 0},
+        {1146, "LGDCS", 562}, {1147, "LGDAS", 562}, {1148, "LGDCRF", 562}, {1149, "LGDARF", 562}, {1150, "FLSARF", 565},
+        {1151, "FLSCRF", 565}, {1152, "FLSCFF", 565}, {1153, "FLSAFF", 565}, {1154, "STRARF", 561}, {1155, "STRAFF", 561},
+        {1156, "STRCRF", 561}, {1157, "STRCFF", 561}, {1158, "JSTCS", 559}, {1159, "JSTARF", 559}, {1160, "JSTAFF", 559},
+        {1161, "JSTCRF", 559}, {1162, "JSTAS", 559}, {1163, "URACUB", 558}, {1164, "URAAUB", 558}, {1165, "URACFF", 558},
+        {1166, "URAAFF", 558}, {1167, "URACRF", 558}, {1168, "URAARF", 558}, {1169, "SULAFF", 560}, {1170, "SULCFF", 560},
+        {1171, "LGDAFF", 562}, {1172, "LGDCFF", 562}, {1173, "JSTCFF", 559}, {1174, "BRDFBM1", 575}, {1175, "BRDFBM2", 575},
+        {1176, "BRDRBM1", 575}, {1177, "BRDRBM2", 575}, {1178, "REMRF2", 534}, {1179, "REMFF1", 534}, {1180, "REMRF1", 534},
+        {1181, "BLDFF2", 536}, {1182, "BLDFF1", 536}, {1183, "BLDRF2", 536}, {1184, "BLDRF1", 536}, {1185, "REMFF2", 534},
+        {1186, "SAVRF2", 567}, {1187, "SAVRF1", 567}, {1188, "SAVFF2", 567}, {1189, "SAVFF1", 567}, {1190, "TORFB2", 576},
+        {1191, "TORFB1", 576}, {1192, "TORRB1", 576}, {1193, "TORRB2", 576},
+};
+inline const PartName* NameOfPart(int part) {
+    for (const PartName& n : kPartNames)
+        if (n.id == part) return &n;
+    return nullptr;
+}
 constexpr int kVehicleAutomobile = 0;
 inline bool RemoteControlled(int model) { return model == 441 || model == 464 || model == 465 || model == 501 || model == 564 || model == 594; }
 // A part the menu may put on that car: any of the 194 on a car that is not a toy. Where the car's model has no frame for

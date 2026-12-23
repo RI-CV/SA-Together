@@ -14,10 +14,11 @@ bool Repair(std::string& error);
 bool Flip(std::string& error);
 // the car we drive for the workshop, its model and type; false with the reason
 bool Tunable(std::string& error, int* model = nullptr);
-int FittedPart(int group);  // the part of that group on it (FreeroamRules' PartGroup), -1 none
+int FittedPart(int group);  // a part of that group on it (FreeroamRules' PartGroup), -1 none
+bool PartOn(int part);      // that part is on it
 bool PartIsStandard(int part);  // a mod shop of the game offers it for this car
 bool FitPart(int part, std::string& error);
-bool RemovePart(int group, std::string& error);
+bool RemovePart(int group, std::string& error);  // every part of the group
 int CarColour(int which);  // 0 primary, 1 secondary; -1 no car
 bool SetCarColour(int which, int colour, std::string& error);
 bool SetPaintjob(int index, std::string& error);  // 0..2

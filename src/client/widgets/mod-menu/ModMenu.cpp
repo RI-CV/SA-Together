@@ -329,13 +329,36 @@ const char* KindName(int kind) {
     }
 }
 
+// The game's text for a key in UTF-8: the font's letters 0x80..0xAF are the accented ones of the European versions
+// (spanish.gxt: "Aler\xA6n" for Alerón). Empty for a missing key or another code (a translation's own font).
+std::string GameText(const char* key) {
+    static const char* const kAccents[] = {"À", "Á", "Â", "Ä", "Æ", "Ç", "È", "É", "Ê", "Ë", "Ì", "Í", "Î", "Ï", "Ò", "Ó",
+                                           "Ô", "Ö", "Ù", "Ú", "Û", "Ü", "ß", "à", "á", "â", "ä", "æ", "ç", "è", "é", "ê",
+                                           "ë", "ì", "í", "î", "ï", "ò", "ó", "ô", "ö", "ù", "ú", "û", "ü", "Ñ", "ñ", "¿"};
+    if (!key || !*key) return {};
+    const char* text = game::CallMethod<0x6A0050, const char*>((void*)0xC1B340, key);  // CText::Get
+    std::string s;
+    for (const unsigned char* c = (const unsigned char*)text; c && *c; ++c)
+        if (*c >= 32 && *c <= 126) s += (char)*c;
+        else if (*c >= 0x80 && *c <= 0xAF) s += kAccents[*c - 0x80];
+        else return {};
+    return s;
+}
+
+// a part as the mod shops call it (FreeroamRules' kPartNames), else by its number
 std::string PartLabel(int part) {
-    switch (part) {
-        case 1008: return "x5";
-        case 1009: return "x2";
-        case 1010: return "x10";
-    }
-    return Format("#%d", part);
+    const fm::PartName* n = fm::NameOfPart(part);
+    std::string s = n ? GameText(n->key) : std::string();
+    return s.empty() ? Format(TR("Деталь %d", "Part %d"), part) : s;
+}
+
+// the car a part was made for (several share a name: "Alien Exhaust"), empty for Transfender's own
+std::string PartCar(int part) {
+    const fm::PartName* n = fm::NameOfPart(part);
+    if (n && n->car)
+        for (const cars::Model& m : cars::Models())
+            if (m.id == n->car) return m.name;
+    return {};
 }
 
 const char* PageTitle(const Level& l) {
@@ -449,10 +472,10 @@ void BuildWorkshop(Entries& e) {
     Header(e, TR("Детали (* с другой машины)", "Parts (* from another car)"));
     for (const fm::PartList& list : fm::Parts()) {
         int g = list.group;
-        int pick = g_partPick[g], fitted = fr::FittedPart(g);
+        int pick = g_partPick[g];
         std::string value = pick < 0 ? TR("нет", "none") : PartLabel(pick) + (fr::PartIsStandard(pick) ? "" : " *");
         Entry& x = Add(e, PartGroupName(g), value);
-        x.valueColour = pick == fitted ? sa::kGood : sa::kText;
+        x.valueColour = (pick < 0 ? fr::FittedPart(g) < 0 : fr::PartOn(pick)) ? sa::kGood : sa::kText;  // as it is on the car
         x.step = [g, ids = list.ids](int d) {
             int at = -1;  // -1: none, then the group's parts in order
             for (size_t i = 0; i < ids.size(); ++i)
@@ -465,9 +488,11 @@ void BuildWorkshop(Entries& e) {
             int want = g_partPick[g];
             if (want < 0) Do([g](std::string& err) { return fr::RemovePart(g, err); }, TR("Деталь снята.", "The part is off."));
             else Do([want](std::string& err) { return fr::FitPart(want, err); }, TR("Деталь поставлена.", "The part is on."));
-            g_partPick[g] = fr::FittedPart(g);
+            // the choice stays where it was: the next part of the list is one arrow away
         };
-        x.hint = TR("Стрелки: выбрать деталь, Enter: поставить (\"нет\": снять).", "Arrows: pick a part, Enter: put it on (\"none\": take it off).");
+        std::string car = pick < 0 ? std::string() : PartCar(pick);
+        x.hint = car.empty() ? TR("Стрелки: выбрать деталь, Enter: поставить (\"нет\": снять).", "Arrows: pick a part, Enter: put it on (\"none\": take it off).")
+                             : Format(TR("Для %s. Стрелки: выбрать, Enter: поставить.", "Made for the %s. Arrows: pick, Enter: put it on."), car.c_str());
     }
 }
 

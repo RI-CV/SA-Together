@@ -350,12 +350,13 @@ void Vehicles::ApplyLook(NetVehicle& nv) {
         if (want < 0 || in((const int16_t*)v->Upgrades(), want)) continue;
         // a part of a mod this game lacks crashes the streamer; IsValidModForVehicle: what a mod shop here offers it. A part
         // of another car the Freeroam mode's menu put on (2.1.0) shows too where FreeroamRules allows it: a car's frame
-        // missing for it leaves it off (app/patches, HookAddUpgrade)
+        // missing for it leaves it off (app/patches, HookAddVehicleUpgrade), and so it is not tried again and again here
         if (!IsValidModel(want) ||
             !freeroam::ShowPart(want, Call<0x49B010, bool>(want, v), v->VehicleSubClass(), v->ModelIndex()))
             continue;
         Cmd(0x06E9).I(want).Run();                          // REQUEST_VEHICLE_MOD
         if (!Cmd(0x06EA).I(want).Run()) continue;           // HAS_VEHICLE_MOD_LOADED: try again next time
+        if (!PartHasPlace(v, want)) continue;
         int dummy = 0;
         Cmd(0x06E7).I(h).I(want).Out(&dummy).Run();         // ADD_VEHICLE_MOD
     }

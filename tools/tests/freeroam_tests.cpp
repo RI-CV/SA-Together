@@ -3,6 +3,7 @@
 // Built and run by tools/tests/run_freeroam_tests.py against the release build's common objects.
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <set>
 #include <string>
@@ -364,9 +365,30 @@ static void Tuning() {
             ++total;
         }
     }
-    CHECK(total == 194 && all.size() == 194);  // every part of the game once
-    for (int id = fm::kFirstPart; id <= fm::kLastPart; ++id) CHECK(all.count(id));
+    CHECK(total == 171 && all.size() == 171);  // the parts a player picks, each once
+    // the right halves go on with their left one (the game's links): never picked, in the left one's group
+    std::set<int> halves;
+    for (const auto& l : fm::kLinkedParts) {
+        CHECK(all.count(l[0]) && !all.count(l[1]));
+        CHECK(fm::LeftHalfOf(l[1]) == l[0] && fm::LeftHalfOf(l[0]) == l[0]);
+        CHECK(fm::GroupOf(l[1]) == fm::GroupOf(l[0]) && fm::GroupOf(l[0]) >= 0);
+        halves.insert(l[1]);
+    }
+    CHECK(halves.size() == 23);
+    for (int id = fm::kFirstPart; id <= fm::kLastPart; ++id) CHECK(all.count(id) + halves.count(id) == 1);  // all 194
     CHECK(fm::GroupOf(999) == -1 && fm::GroupOf(1194) == -1 && fm::GroupOf(-5) == -1);
+    // each part a name as the mod shops give it: a text key of the game's (at most 7 letters), the car it was made for
+    std::set<int> named;
+    const std::set<int> makers = {0, 534, 535, 536, 558, 559, 560, 561, 562, 565, 567, 575, 576};
+    for (const fm::PartName& n : fm::kPartNames) {
+        CHECK(named.insert(n.id).second && all.count(n.id));
+        CHECK(std::strlen(n.key) <= 7 && makers.count(n.car));
+        CHECK(fm::NameOfPart(n.id) == &n);
+        bool shopName = std::strlen(n.key) > 0;
+        CHECK(shopName || n.id == 1111 || n.id == 1112);  // the Slamvan's two hood ornaments: no shop sells them
+    }
+    CHECK(named.size() == all.size() && !fm::NameOfPart(1017) && !fm::NameOfPart(999));
+    CHECK(std::strcmp(fm::NameOfPart(1010)->key, "BMBTN") == 0 && fm::NameOfPart(1028)->car == 560);  // 10x Nitrous, Sultan's
     // on any car, and only a car; never an id out of the game's parts
     CHECK(fm::PartAllowed(1010, fm::kVehicleAutomobile, 411));  // nitro on an Infernus
     CHECK(fm::PartAllowed(1087, fm::kVehicleAutomobile, 560));
@@ -382,7 +404,7 @@ static void Tuning() {
         CHECK(n >= 0 && n < fm::kCarColours && p >= 0 && p < fm::kCarColours);
     }
     CHECK(fm::StepColour(126, 1) == 0 && fm::StepColour(0, -1) == 126);
-    std::printf("tuning: 194 parts in %d groups, safe ids only: ok\n", (int)fm::PART_GROUPS);
+    std::printf("tuning: 194 parts (171 to pick, 23 right halves) in %d groups, named, safe ids only: ok\n", (int)fm::PART_GROUPS);
 }
 
 static void PerPlayer() {
