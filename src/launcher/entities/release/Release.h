@@ -18,7 +18,9 @@ struct Section {
 
 // A release of SA:Together on GitHub
 struct Release {
-    std::string version;             // "0.3.5" (the tag without its v)
+    std::string version;             // "0.3.5" (the tag without its v); a test's "2.1.0-pre" (tag pre2.1.0), "2.1.0-pre2" (pre2.1.0-2)
+    bool pre = false;                // a pre-release for testing (HISTORIAL, Reglamento 8): listed with its mark, never the newest,
+                                     // never installed by the launcher (unsigned): its zip is downloaded by hand
     std::string date;                // "2026-12-04"
     std::string url;                 // the release's page
     std::string zipUrl;              // its SA-Together-<tag>.zip
@@ -32,7 +34,8 @@ struct Release {
     }
 };
 
-// GitHub's answer to /repos/.../releases: published, not drafts, a version in the tag; the highest version first
+// GitHub's answer to /repos/.../releases: published, not drafts, a version in the tag (or a test's tag, preX.Y.Z); the highest
+// version first
 bool Parse(const std::string& json, std::vector<Release>& out);
 // the same out of the repository's feed (releases.atom), completed with the list known before: the text there is HTML, the
 // archives have no size
