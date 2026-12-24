@@ -1,4 +1,4 @@
-# SA:Together v2.1.1
+# SA:Together v2.2.0
 
 <p align="center">
   <a href="https://github.com/RI-CV/SA-Together/releases/latest/download/sa_together.exe"><b>⬇ Descargar SA:Together (sa_together.exe)</b></a>
@@ -204,10 +204,11 @@ Mod Menú con F6 y lo maneja con las flechas, Enter y Retroceso, también durant
 
 - **Vehículos:** pide cualquiera por categoría, hasta 3 a la vez por jugador. También funciona dentro de los cinco estadios
   (Dirt Track, 8-Track, Kickstart, Blood Bowl y sumo), pero no en los demás interiores.
-- **Taller:** piezas, colores y vinilos para cualquier auto. Los demás jugadores los ven. Cada pieza puesta se puede mover,
+- **Taller:** piezas, colores, vinilos (también quitarlos) y limpieza para cualquier auto. Los demás jugadores los ven. Cada pieza puesta se puede mover,
   girar y estirar a lo ancho, largo y alto para que encaje, y los demás también lo ven (menos el nitro, la hidráulica y los altavoces,
   que no se ven por fuera).
-  En un vehículo personal, el ajuste se guarda con él.
+  En un vehículo personal, el ajuste y la limpieza se guardan con él. La suciedad no se nota en los autos que admiten
+  vinilos: su pintura es otra.
 - **Rampas:** delante del vehículo, con J o desde el menú. Ahí se eligen el modelo, la espera y la duración, se cambia la
   tecla y se puede apagar.
 - **Teletransporte:** 69 lugares del mapa, interiores, interiores de misiones y escenarios que el juego no usa, o hasta otro
@@ -588,8 +589,8 @@ A mano: descarga `SA-Together-vX.Y.Z.zip` de [Releases](https://github.com/RI-CV
 sobre los archivos anteriores. No hace falta volver a ejecutar `install.bat`. Tu configuración y el progreso de los
 compañeros se conservan.
 
-Todos los jugadores de una partida deben tener versiones compatibles: la 2.0.x y la 2.1.x usan el protocolo 68 y **no se conecta
-con las versiones 1.x** ni con otros mods cooperativos. Una 2.0.x puede jugar con la 2.1.x en partidas de hasta 4 jugadores; en una de más, el
+Todos los jugadores de una partida deben tener versiones compatibles: la 2.0.x, la 2.1.x y la 2.2.x usan el protocolo 68 y **no se conecta
+con las versiones 1.x** ni con otros mods cooperativos. Una 2.0.x puede jugar con la 2.1.x y la 2.2.x en partidas de hasta 4 jugadores; en una de más, el
 servidor la rechaza y pide actualizar. El historial de cada versión está en [HISTORIAL.md](HISTORIAL.md).
 
 ## Cómo jugar
