@@ -1474,8 +1474,13 @@ namespace {
 // 500 tasks ran out, CTask::operator new (0x61A5A0) gave null and a script command's task setup wrote through it
 // (gta_sa+0x650311, and 0x601482 in ClearTasks: the brother's laptop, v1.1.0). 128 bytes a task, 68 an event.
 constexpr int kTaskPoolSize = 4000, kEventPoolSize = 1000;
-// The pools of peds and vehicles, 2.5 times (140 and 110): the traffic of the player holds the copies of the others' too.
-constexpr int kPedPoolSize = 350, kVehiclePoolSize = 275;
+// The pools of peds and vehicles (140 and 110): the traffic of the player holds the copies of the others' too. Vehicles stop
+// at 255: a car generator keeps its car's handle in 16 bits (+0x18: the slot in the upper byte), a replay its slot + 1 in 8.
+constexpr int kPedPoolSize = 350, kVehiclePoolSize = 255;
+// What peds and vehicles take from other pools, 2.5 times too (4 the entry infos, as limit adjusters give them). None of them is asked whether it is full: without a
+// CPedIntelligence the ped has a null one (0x5E8482), without an EntryInfoNode or a PtrNodeDouble (one of each for every
+// sector a thing that moves stands in) CPhysical::Add writes through a null pointer (0x542721, 0x5426F0).
+constexpr int kEntryInfoPoolSize = 2000, kPtrNodeDoublePoolSize = 8000;
 
 void EnlargePool(uintptr_t push, int32_t was, int32_t now, const char* what) {
     uint8_t expected[5] = {0x68};
@@ -1489,11 +1494,33 @@ void EnlargePool(uintptr_t push, int32_t was, int32_t now, const char* what) {
     LOGI("%s pool: %d -> %d", what, was, now);
 }
 
-void EnlargeTaskAndEventPools() {
+// CPool<CVehicle>'s constructor (0x5504C0). Its size is pushed as one byte (6A 6E), which holds 127 at most, so the call
+// gets it here: 2.1.0 looked for a push of four bytes and left the pool at 110.
+using VehiclePoolFn = void*(__fastcall*)(void*, void*, int, const char*);
+VehiclePoolFn g_origVehiclePool = nullptr;
+void* __fastcall HookVehiclePool(void* pool, void* edx, int size, const char* name) {
+    int now = std::max(size, kVehiclePoolSize);  // another mod's larger one stays
+    LOGI("Vehicle pool: %d -> %d", size, now);
+    return g_origVehiclePool(pool, edx, now, name);
+}
+void EnlargeVehiclePool() {
+    static const uint8_t call[] = {0xE8, 0x8E, 0xF4, 0xFF, 0xFF};  // call 0x5504C0
+    if (!mem::Check(0x55102D, call, sizeof call)) return LOGW("Vehicle pool left as it is: another mod has the call at 0x55102D");
+    // CCarGenerator::Process reads its car's handle back with its sign: from slot 128 on the car was lost to it
+    static const uint8_t movsx[] = {0x0F, 0xBF, 0xC8}, movzx[] = {0x0F, 0xB7, 0xC8};
+    if (!mem::Check(0x6F3ED6, movsx, sizeof movsx)) return LOGW("Vehicle pool left as it is: another mod has the car generators (0x6F3ED6)");
+    mem::Write(0x6F3ED6, movzx, sizeof movzx);
+    mem::RedirectCallFn(0x55102D, &HookVehiclePool, &g_origVehiclePool);
+}
+
+void EnlargePools() {
     EnlargePool(0x55113E, 500, kTaskPoolSize, "Task");    // push 500 ("Task")
     EnlargePool(0x551176, 200, kEventPoolSize, "Event");  // push 200 ("Event")
     EnlargePool(0x550FF1, 140, kPedPoolSize, "Ped");           // push 140 (CPools::ms_pPedPool)
-    EnlargePool(0x551029, 110, kVehiclePoolSize, "Vehicle");   // push 110 (CPools::ms_pVehiclePool)
+    EnlargePool(0x551282, 140, kPedPoolSize, "Ped intelligence");
+    EnlargePool(0x550FB9, 500, kEntryInfoPoolSize, "Entry info");
+    EnlargePool(0x550F81, 3200, kPtrNodeDoublePoolSize, "Double pointer node");
+    EnlargeVehiclePool();
 }
 }  // namespace
 
@@ -1545,7 +1572,7 @@ void Apply() {
     } else {
         LOGW("Col model pool left as it is: unexpected bytes at 0x551106 (another mod has it)");
     }
-    EnlargeTaskAndEventPools();
+    EnlargePools();
     // The pool of CEntryInfoNode (CPhysical::Add takes one for each world sector a moving thing lies in): 500 places for the
     // peds, cars and objects of every player of a session. The phone's game, with the same 500, used them up and fell on the
     // first one it did not get (12.12.2026); no such crash is known here.
