@@ -170,7 +170,6 @@ const char* PlaceName(int i) {
         case 66: return TR("Дом Мишель", "Michelle's house");
         case 67: return TR("Дом Барбары", "Barbara's house");
         case 68: return TR("Дом Милли", "Millie's house");
-        case 69: return TR("Ресторан Saint Mark's", "Saint Mark's Bistro");
     }
     return "?";
 }

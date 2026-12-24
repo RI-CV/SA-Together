@@ -553,7 +553,7 @@ constexpr Place kPlaces[] = {
     {PLACE_UNUSED, 16, -25.1f, -139.1f, 1003.4f, 0.0f},       // 55 a 24/7 (X7_11C)
     {PLACE_UNUSED, 17, -25.9f, -185.9f, 1003.4f, 0.0f},       // 56 a 24/7 (X7_11D)
     {PLACE_UNUSED, 18, -30.9f, -89.6f, 1003.4f, 0.0f},        // 57 a 24/7 (X7_11B)
-    {PLACE_UNUSED, 16, -1396.5f, 1245.8f, 1043.5f, 0.0f},     // 58 the sumo stadium (stadint.ipl, no door: over the ring)
+    {PLACE_UNUSED, 16, -1396.5f, 1245.8f, 1039.3f, 0.0f},     // 58 the sumo stadium (no door: the ring's platform, its collision top 1038.4)
     {PLACE_INTERIOR, 4, -1320.9f, -602.4f, 1063.5f, 123.0f},  // 59 the dirt track stadium (DIRBIKE)
     {PLACE_MISSION, 3, 516.3f, -16.6f, 1001.4f, 0.0f},        // 60 OG Loc's house (OGLOCS)
     {PLACE_MISSION, 1, 2138.6f, 1599.5f, 1008.3f, 270.0f},    // 61 Caligula's vault (MAFCAS2)
@@ -564,7 +564,6 @@ constexpr Place kPlaces[] = {
     {PLACE_MISSION, 4, 302.2f, 300.7f, 999.1f, 0.0f},         // 66 Michelle's house (GF4)
     {PLACE_MISSION, 5, 322.2f, 302.5f, 999.1f, 0.0f},         // 67 Barbara's house (GF5)
     {PLACE_MISSION, 6, 344.9f, 305.0f, 999.1f, 270.0f},       // 68 Millie's house (GF6)
-    {PLACE_MISSION, 6, 442.0f, -52.2f, 999.6f, 180.0f},       // 69 Saint Mark's Bistro (REST2)
 };
 constexpr int kPlaceCount = (int)(sizeof(kPlaces) / sizeof(kPlaces[0]));
 // A place the teleport takes: an interior 0..18 (the game has those), inside the map's square, above the sea's bed

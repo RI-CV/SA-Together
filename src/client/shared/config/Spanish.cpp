@@ -1525,7 +1525,6 @@ const Pair kTexts[] = {
     {"Michelle's house", "La casa de Michelle"},
     {"Barbara's house", "La casa de Barbara"},
     {"Millie's house", "La casa de Millie"},
-    {"Saint Mark's Bistro", "Saint Mark's Bistro"},
     {"Places of the map", "Lugares del mapa"},
     {"Interiors", "Interiores"},
     {"Missions' interiors", "Interiores de misiones"},
