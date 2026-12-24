@@ -5,6 +5,9 @@
 // builds this file.
 #include <algorithm>
 #include <cmath>
+#include <map>
+
+#include "common/lib/buffer/Buffer.h"
 
 namespace coop::carparts {
 
@@ -59,6 +62,41 @@ inline Adjust Stepped(const Adjust& a, Value v, int direction, bool big) {
         while (to <= -180) to += 360;
     }
     return With(a, v, to);
+}
+
+// A car's adjusted parts, by the part its list has (the left half of a pair). They go to the other games at the end of the
+// car's look (G_VEH_STATUS), where one before 2.2.0 stops reading: u8 n, n x {u16 part, i16 cm x y z, i16 degrees x y z,
+// i16 %}, the menu's whole steps
+using Adjusted = std::map<int, Adjust>;
+constexpr int kCarParts = 15;  // CVehicle::m_anUpgrades
+inline void KeepOn(Adjusted& all, const int16_t (&on)[kCarParts]) {  // only the parts that are on the car
+    std::erase_if(all, [&](const auto& p) { return std::find(on, on + kCarParts, (int16_t)p.first) == on + kCarParts; });
+}
+inline void WriteAdjusted(Writer& w, const Adjusted& all) {
+    int n = std::min((int)all.size(), kCarParts);
+    w.U8((uint8_t)n);
+    for (auto it = all.begin(); n-- > 0; ++it) {
+        w.U16((uint16_t)it->first);
+        for (int v = 0; v < VALUES; ++v) w.I16((int16_t)Shown(it->second, (Value)v));
+    }
+}
+// false: no such list (cut short, more than a car holds). What is out of its limits goes to the nearest one, a part that is
+// not on the car is left out. Nothing at all: a game before 2.2.0 runs the car now and says nothing of them, they stay as
+// they were (`all` as it comes in) for the parts still on it
+inline bool ReadAdjusted(Reader& r, const int16_t (&on)[kCarParts], Adjusted& all) {
+    if (!r.Remaining()) return KeepOn(all, on), true;
+    all.clear();
+    int n = r.U8();
+    if (!r.Ok() || n > kCarParts) return false;
+    while (n-- > 0) {
+        int part = r.U16();
+        Adjust a;
+        for (int v = 0; v < VALUES; ++v) a = With(a, (Value)v, r.I16());
+        if (!r.Ok()) return all.clear(), false;
+        if (!a.None()) all[part] = a;
+    }
+    KeepOn(all, on);
+    return true;
 }
 
 // A frame's place in its parent as RenderWare keeps it: a point p of the part is at p.x * axis[0] + p.y * axis[1] +

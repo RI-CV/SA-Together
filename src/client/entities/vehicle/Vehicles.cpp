@@ -8,6 +8,7 @@
 #include "common/api/protocol/Protocol.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
+#include "entities/car-parts/CarParts.h"
 #include "entities/freeroam/FreeroamRules.h"
 #include "entities/mission/Mission.h"
 #include "entities/ped/Peds.h"
@@ -125,6 +126,7 @@ VehicleLook CaptureLook(CVehicle* v) {
     memcpy(l.colors, v->Colors(), 4);
     memcpy(l.upgrades, v->Upgrades(), sizeof(l.upgrades));
     l.lock = (uint8_t)v->DoorLock();
+    l.adjusted = carparts::AllOf(v);
     int pj = -1;
     Cmd(0x0988).I(GetVehicleRef(v)).Out(&pj).Run();  // GET_CURRENT_VEHICLE_PAINTJOB
     l.paintjob = (int8_t)pj;
@@ -134,7 +136,8 @@ VehicleLook CaptureLook(CVehicle* v) {
 
 bool VehicleLook::operator==(const VehicleLook& o) const {
     return !memcmp(colors, o.colors, 4) && !memcmp(upgrades, o.upgrades, sizeof(upgrades)) && paintjob == o.paintjob &&
-           !memcmp(damage, o.damage, sizeof(damage)) && !memcmp(bikeTyres, o.bikeTyres, 2) && lock == o.lock;
+           !memcmp(damage, o.damage, sizeof(damage)) && !memcmp(bikeTyres, o.bikeTyres, 2) && lock == o.lock &&
+           adjusted == o.adjusted;
 }
 
 bool IsSyncableVehicle(CVehicle* v) { return !v->IsTrain(); }
@@ -309,6 +312,7 @@ void Vehicles::SendLook(NetVehicle& nv) {
     w.Raw(nv.look.damage, sizeof(nv.look.damage));
     w.Raw(nv.look.bikeTyres, 2);
     w.U8(nv.look.lock);
+    carparts::WriteAdjusted(w, nv.look.adjusted);
     Net().Send(proto::CH_RELIABLE, w);
 }
 
@@ -323,6 +327,8 @@ void Vehicles::HandleStatus(uint8_t from, Reader& r) {
     l.lock = r.U8();
     NetVehicle* nv = Find(id);
     if (!r.Ok() || !nv || nv->owner != from) return;
+    l.adjusted = nv->look.adjusted;
+    if (!carparts::ReadAdjusted(r, l.upgrades, l.adjusted)) return;
     nv->look = l;
     nv->hasLook = true;
 }
@@ -332,6 +338,7 @@ void Vehicles::ApplyLook(NetVehicle& nv) {
     CVehicle* v = nv.veh;
     memcpy(v->Colors(), nv.look.colors, 4);
     int h = nv.handle;
+    carparts::Show(v, nv.look.adjusted);  // before the parts: one put on below goes straight to its place
     // The parts as a set, in whatever order they come. CVehicle::m_anUpgrades is a list in the order they went on
     // (AddVehicleUpgrade 0x6E3290: where the part it replaces was, else the first free place), and a phone sends them by
     // their place on the car (GET_CURRENT_CAR_MOD): compared place by place, every half second the copy of a phone's

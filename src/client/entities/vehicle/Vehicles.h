@@ -3,6 +3,7 @@
 #include <map>
 #include <set>
 
+#include "entities/car-parts/PartAdjust.h"
 #include "entities/vehicle/StateAge.h"
 #include "entities/vehicle/VehicleState.h"
 #include "shared/game/Game.h"
@@ -20,6 +21,7 @@ struct VehicleLook {
     uint8_t damage[20] = {};
     uint8_t bikeTyres[2] = {};
     uint8_t lock = 0;  // CVehicle::m_nDoorLock: a mission locks and unlocks its cars after they are known to both
+    carparts::Adjusted adjusted;  // the parts moved, turned or resized in the workshop
     VehicleLook() {
         for (int16_t& u : upgrades) u = -1;
     }

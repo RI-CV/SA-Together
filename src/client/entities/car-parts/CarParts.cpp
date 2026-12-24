@@ -37,7 +37,10 @@ struct RwMat {  // RwMatrix
 };
 static_assert(sizeof(RwMat) == 0x40);
 
-std::map<int, std::map<int, Adjust>> g_adjusted;  // by the car's handle (a car that takes its place has another), by part
+std::map<int, Adjusted> g_adjusted;  // by the car's handle (a car that takes its place has another)
+void DropGone() {
+    std::erase_if(g_adjusted, [](const auto& car) { return !GetVehicle(car.first); });
+}
 
 int KindOf(int part) {  // the place of the car it goes on, -1 for a part that cannot be moved
     void* mi = ModelInfoOf(part);
@@ -151,7 +154,7 @@ bool Set(CVehicle* v, int part, const Adjust& wanted) {
     part = freeroam::LeftHalfOf(part);
     Adjust a = wanted.Safe();
     if (!ForPart(v, part, &a)) return false;
-    std::erase_if(g_adjusted, [](const auto& car) { return !GetVehicle(car.first); });  // cars gone since
+    DropGone();
     if (a.None()) Forget(v, part);
     else g_adjusted[GetVehicleRef(v)][part] = a;
     return true;
@@ -162,6 +165,32 @@ void Forget(CVehicle* v, int part) {
     if (car == g_adjusted.end()) return;
     car->second.erase(freeroam::LeftHalfOf(part));
     if (car->second.empty()) g_adjusted.erase(car);
+}
+
+Adjusted AllOf(CVehicle* v) {
+    if (g_adjusted.empty()) return {};
+    auto car = g_adjusted.find(GetVehicleRef(v));
+    if (car == g_adjusted.end()) return {};
+    Adjusted all = car->second;
+    int16_t on[kCarParts];
+    std::copy_n((const int16_t*)v->Upgrades(), kCarParts, on);
+    KeepOn(all, on);
+    return all;
+}
+
+void Show(CVehicle* v, const Adjusted& all) {
+    int h = GetVehicleRef(v);
+    auto car = g_adjusted.find(h);
+    Adjusted had = car == g_adjusted.end() ? Adjusted{} : car->second;
+    if (had == all) return;
+    DropGone();
+    if (all.empty()) g_adjusted.erase(h);
+    else g_adjusted[h] = all;
+    const Adjust none;
+    for (const auto& [part, a] : had)
+        if (!all.count(part)) ForPart(v, part, &none);
+    for (const auto& [part, a] : all)
+        if (auto old = had.find(part); old == had.end() || !(old->second == a)) ForPart(v, part, &a);
 }
 
 }  // namespace coop::carparts

@@ -530,6 +530,39 @@ static void PartAdjust() {
     CHECK(cp::Shown(edge, cp::SIZE) == 500);
     CHECK(cp::Shown(cp::Stepped(cp::With({}, cp::TURN_Z, 180), cp::TURN_Z, 1, false), cp::TURN_Z) == -179);
     CHECK(cp::Shown(cp::Stepped(cp::With({}, cp::TURN_Z, -179), cp::TURN_Z, -1, false), cp::TURN_Z) == 180);
+    // to the other games: at the end of the car's look, only for parts on the car, in the limits
+    int16_t on[cp::kCarParts];
+    std::fill(std::begin(on), std::end(on), (int16_t)-1);
+    on[0] = 1138, on[3] = 1026;
+    cp::Adjust spoiler = cp::With(cp::With({}, cp::MOVE_Z, 125), cp::TURN_X, -37), skirt = cp::With(cp::With({}, cp::MOVE_X, -8), cp::SIZE, 133);
+    const cp::Adjusted all{{1138, spoiler}, {1026, skirt}};
+    Writer w(proto::G_VEH_STATUS);
+    cp::WriteAdjusted(w, all);
+    CHECK(w.Size() == 1 + 1 + 2 * 16);
+    cp::Adjusted got;
+    Reader rd = ReaderOf(w, 1);
+    CHECK(cp::ReadAdjusted(rd, on, got) && got == all && rd.Remaining() == 0);  // exactly the owner's, to the last bit
+    on[3] = -1;
+    rd = ReaderOf(w, 1);
+    CHECK(cp::ReadAdjusted(rd, on, got) && got.size() == 1 && got.count(1138));
+    got = all;
+    Reader older(w.Data(), 0);  // a game before 2.2.0 drives it: what was there stays, but for a part taken off
+    CHECK(cp::ReadAdjusted(older, on, got) && got.size() == 1 && got[1138] == spoiler);
+    for (size_t cut = 2; cut < w.Size(); ++cut) {
+        Reader shorter(w.Data() + 1, cut - 1);
+        CHECK(!cp::ReadAdjusted(shorter, on, got) && got.empty());
+    }
+    Writer none(proto::G_VEH_STATUS), many(proto::G_VEH_STATUS), far(proto::G_VEH_STATUS);
+    cp::WriteAdjusted(none, {});
+    rd = ReaderOf(none, 1);
+    CHECK(none.Size() == 2 && cp::ReadAdjusted(rd, on, got) && got.empty());
+    many.U8(cp::kCarParts + 1);
+    rd = ReaderOf(many, 1);
+    CHECK(!cp::ReadAdjusted(rd, on, got));
+    far.U8(1), far.U16(1138);
+    for (int v = 0; v < cp::VALUES; ++v) far.I16(v % 2 ? 32767 : -32768);
+    rd = ReaderOf(far, 1);
+    CHECK(cp::ReadAdjusted(rd, on, got) && got.size() == 1 && got[1138] == got[1138].Safe() && got[1138].size == cp::kMinSize);
     std::printf("workshop: a part moved, turned and resized, its pair mirrored: ok\n");
 }
 

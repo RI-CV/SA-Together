@@ -16,5 +16,9 @@ int Outwards(game::CVehicle* v, int part);
 // lives: the game making the part again finds it. False when the part cannot be moved.
 bool Set(game::CVehicle* v, int part, const Adjust& a);
 void Forget(game::CVehicle* v, int part);  // the part goes: put on again it stands where the game puts it
+// all of a car's, for the other games (entities/vehicle: they go with its look), and a copy of another game's car given
+// that game's: a part that goes on later is put in its place then
+Adjusted AllOf(game::CVehicle* v);
+void Show(game::CVehicle* v, const Adjusted& all);
 
 }  // namespace coop::carparts
