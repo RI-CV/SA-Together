@@ -60,6 +60,7 @@ struct Level {
 };
 
 bool g_open = false;
+bool g_bindRamp = false;  // the ramps page waits for the key that puts a ramp
 std::vector<Level> g_stack;
 std::string g_notice;
 uint32_t g_noticeColour = sa::kError;
@@ -145,6 +146,31 @@ const char* PlaceName(int i) {
         case 42: return TR("Салон «Шамала»", "The Shamal's cabin");
         case 43: return TR("Склад", "A warehouse");
         case 44: return TR("Другой склад", "Another warehouse");
+        case 45: return TR("Большая явочная квартира", "The big safe house");
+        case 46: return TR("Rusty Brown's Ring Donuts", "Rusty Brown's Ring Donuts");
+        case 47: return TR("Ammu-Nation в два этажа", "The two-floor Ammu-Nation");
+        case 48: return TR("Мотошкола", "The bike school");
+        case 49: return TR("Бордель 1", "Brothel 1");
+        case 50: return TR("Бордель 2", "Brothel 2");
+        case 51: return TR("Бордель 3", "Brothel 3");
+        case 52: return TR("Магазин 24/7 (1)", "A 24/7 (1)");
+        case 53: return TR("Магазин 24/7 (2)", "A 24/7 (2)");
+        case 54: return TR("Магазин 24/7 (3)", "A 24/7 (3)");
+        case 55: return TR("Магазин 24/7 (4)", "A 24/7 (4)");
+        case 56: return TR("Магазин 24/7 (5)", "A 24/7 (5)");
+        case 57: return TR("Магазин 24/7 (6)", "A 24/7 (6)");
+        case 58: return TR("Стадион сумо", "The sumo stadium");
+        case 59: return TR("Стадион Dirt Track", "The dirt track stadium");
+        case 60: return TR("Дом ОГ Лока", "OG Loc's house");
+        case 61: return TR("Хранилище Калигулы", "Caligula's vault");
+        case 62: return TR("Второе хранилище Калигулы", "Caligula's second vault");
+        case 63: return TR("Дом Дениз", "Denise's house");
+        case 64: return TR("Дом Кэти", "Katie's house");
+        case 65: return TR("Дом Хелены", "Helena's house");
+        case 66: return TR("Дом Мишель", "Michelle's house");
+        case 67: return TR("Дом Барбары", "Barbara's house");
+        case 68: return TR("Дом Милли", "Millie's house");
+        case 69: return TR("Ресторан Saint Mark's", "Saint Mark's Bistro");
     }
     return "?";
 }
@@ -500,7 +526,19 @@ void BuildRamps(Entries& e) {
     auto& cfg = Cfg();
     Entry& put = Add(e, TR("Поставить рампу", "Put a ramp"));
     put.enter = [] { Do(fr::Ramp); };
-    put.hint = Format(TR("Перед машиной, дальше на скорости. Клавиша: %s.", "Ahead of the vehicle, farther at speed. Its key: %s."), KeyLabel(Cfg().rampKey).c_str());
+    put.hint = Format(TR("Перед машиной, дальше на скорости. Клавиша: %s.", "Ahead of the vehicle, farther at speed. Its key: %s."),
+                      cfg.rampKeyOn ? KeyLabel(Cfg().rampKey).c_str() : TR("выключена", "off"));
+    Entry& on = Add(e, TR("Клавиша рампы", "Ramp key"), YesNo(cfg.rampKeyOn));
+    on.step = [](int) {
+        Cfg().rampKeyOn = !Cfg().rampKeyOn;
+        g_bindRamp = false;
+        flow::SaveConnectSettings();
+    };
+    on.hint = TR("Включает и выключает клавишу: пункт «Поставить рампу» работает всегда.", "Turns the key on and off: \"Put a ramp\" here always works.");
+    Entry& key = Add(e, TR("Назначить клавишу", "Ramp key: set"), g_bindRamp ? TR("нажмите клавишу...", "press a key...") : KeyLabel(cfg.rampKey));
+    key.valueColour = g_bindRamp ? sa::kGold : sa::kText;
+    key.enter = [] { g_bindRamp = !g_bindRamp; };
+    key.hint = TR("Enter, затем клавиша. Esc: отмена, Backspace: без клавиши.", "Enter, then a key. Esc: cancel, Backspace: no key.");
     Entry& m = Add(e, TR("Модель", "Model"), RampName(std::clamp(cfg.rampModel, 0, fm::kRampModels - 1)));
     m.step = [](int d) {
         Cfg().rampModel = ((Cfg().rampModel + d) % fm::kRampModels + fm::kRampModels) % fm::kRampModels;
@@ -782,6 +820,19 @@ void CloseModMenu() { g_open = false; }
 
 bool ModMenuKey(int vk, bool repeat, bool busy) {
     auto& cfg = Cfg();
+    if (g_bindRamp) {  // the ramps page waits for the ramp's key: this one is it (a modifier alone is not)
+        if (!g_open) return g_bindRamp = false, false;
+        if (repeat || vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == VK_LSHIFT || vk == VK_RSHIFT ||
+            vk == VK_LCONTROL || vk == VK_LMENU)
+            return true;
+        g_bindRamp = false;
+        if (vk == VK_ESCAPE) return true;
+        if (vk == VK_BACK) cfg.rampKey = 0;
+        else if (vk == cfg.modMenuKey) return Say(TR("Эта клавиша открывает Mod Menu.", "That key opens the Mod Menu.")), true;
+        else cfg.rampKey = vk;
+        flow::SaveConnectSettings();
+        return true;
+    }
     if (!repeat && !busy && vk == cfg.modMenuKey) {
         if (g_open) return g_open = false, true;
         if (Refused(Access())) return Net().Online();  // offline the key is the game's
@@ -789,7 +840,7 @@ bool ModMenuKey(int vk, bool repeat, bool busy) {
         if (g_stack.empty()) Push(P_ROOT);
         return true;
     }
-    if (!repeat && !busy && vk == cfg.rampKey && !g_open) {
+    if (!repeat && !busy && cfg.rampKeyOn && cfg.rampKey && vk == cfg.rampKey && !g_open) {
         if (!Net().Online()) return false;
         if (!Net().Freeroam() || Access() != fm::Access::Open) return Refused(Access()), false;
         std::string error;

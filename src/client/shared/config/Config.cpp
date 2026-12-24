@@ -144,6 +144,7 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     animsKey = ini.GetInt("keys", "anims", animsKey);
     modMenuKey = ini.GetInt("keys", "mod_menu", modMenuKey);
     rampKey = ini.GetInt("keys", "ramp", rampKey);
+    rampKeyOn = ini.GetBool("freeroam", "ramp_key_enabled", rampKeyOn);
     rampCooldown = std::clamp(ini.GetInt("freeroam", "ramp_cooldown", rampCooldown), 1, 30);
     rampLifetime = std::clamp(ini.GetInt("freeroam", "ramp_lifetime", rampLifetime), 10, 300);
     rampModel = std::max(ini.GetInt("freeroam", "ramp_model", rampModel), 0);  // past the list: its first (ModMenu)

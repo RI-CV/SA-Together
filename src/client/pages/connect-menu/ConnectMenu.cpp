@@ -486,7 +486,7 @@ void PageExperimental(sa::Page& p) {
     changed |= p.Bar("pedden", TR("Плотность пешеходов", "People's density"), Format("%d%%", Percent(cfg.pedDensity)), cfg.pedDensity, 0.25f, 2.0f);
     changed |= p.Bar("carden", TR("Плотность машин", "Cars' density"), Format("%d%%", Percent(cfg.carDensity)), cfg.carDensity, 0.25f, 2.0f);
     p.Section(TR("Появление", "Appearance"));
-    changed |= p.Bar("spawndist", TR("Дистанция появления машин и людей", "Distance cars and people appear at"), Format("x%.2f", cfg.spawnDistance), cfg.spawnDistance, 0.75f, 1.5f);
+    changed |= p.Bar("spawndist", TR("Дальность машин (появление и прорисовка)", "Distance of vehicles (appear and draw)"), Format("x%.2f", cfg.spawnDistance), cfg.spawnDistance, 0.75f, 1.5f);
     if (changed) flow::SaveConnectSettings();
 }
 

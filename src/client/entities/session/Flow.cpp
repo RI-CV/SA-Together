@@ -429,6 +429,7 @@ void SaveConnectSettings() {
     ini.SetInt("keys", "anims", cfg.animsKey);
     ini.SetInt("keys", "mod_menu", cfg.modMenuKey);
     ini.SetInt("keys", "ramp", cfg.rampKey);
+    ini.SetInt("freeroam", "ramp_key_enabled", cfg.rampKeyOn);
     ini.SetInt("freeroam", "ramp_cooldown", cfg.rampCooldown);
     ini.SetInt("freeroam", "ramp_lifetime", cfg.rampLifetime);
     ini.SetInt("freeroam", "ramp_model", cfg.rampModel);

@@ -538,6 +538,33 @@ constexpr Place kPlaces[] = {
     {PLACE_UNUSED, 1, 2.4f, 33.1f, 1199.8f, 0.0f},            // the Shamal's cabin
     {PLACE_UNUSED, 18, 1302.5f, -1.8f, 1001.0f, 90.0f},       // a warehouse
     {PLACE_UNUSED, 1, 1412.6f, -1.8f, 1000.9f, 90.0f},        // another warehouse
+    // Added after the first lists (their names follow in the same order, in widgets/mod-menu). Each place is where the game's
+    // own door (the ENEX of data\maps) would put the player, 0.9 m above the door's z: no door of the map leads to the unused.
+    {PLACE_UNUSED, 12, 2324.4f, -1147.5f, 1050.6f, 0.0f},     // 45 the big safe house (SVLABIG)
+    {PLACE_UNUSED, 17, 377.1f, -192.4f, 1000.5f, 0.0f},       // 46 Rusty Brown's Ring Donuts (FDDONUT)
+    {PLACE_UNUSED, 7, 315.8f, -142.4f, 999.6f, 0.0f},         // 47 the two-floor Ammu-Nation (AMMUN4)
+    {PLACE_UNUSED, 3, 1494.4f, 1305.6f, 1093.2f, 0.0f},       // 48 the bike school (BIKESCH)
+    {PLACE_UNUSED, 3, 940.9f, -17.0f, 1001.1f, 0.0f},         // 49 brothel 1 (BROTHL1)
+    {PLACE_UNUSED, 3, 964.1f, -53.2f, 1001.1f, 90.0f},        // 50 brothel 2 (BROTHL2)
+    {PLACE_UNUSED, 6, 744.5f, 1437.7f, 1102.6f, 0.0f},        // 51 brothel 3 (BROTHEL)
+    {PLACE_UNUSED, 4, -27.3f, -29.3f, 1003.4f, 0.0f},         // 52 a 24/7 (X711S2)
+    {PLACE_UNUSED, 6, -26.7f, -55.7f, 1003.4f, 0.0f},         // 53 a 24/7 (X7_11S)
+    {PLACE_UNUSED, 10, 6.1f, -29.3f, 1003.4f, 0.0f},          // 54 a 24/7 (X711S3)
+    {PLACE_UNUSED, 16, -25.1f, -139.1f, 1003.4f, 0.0f},       // 55 a 24/7 (X7_11C)
+    {PLACE_UNUSED, 17, -25.9f, -185.9f, 1003.4f, 0.0f},       // 56 a 24/7 (X7_11D)
+    {PLACE_UNUSED, 18, -30.9f, -89.6f, 1003.4f, 0.0f},        // 57 a 24/7 (X7_11B)
+    {PLACE_UNUSED, 16, -1396.5f, 1245.8f, 1043.5f, 0.0f},     // 58 the sumo stadium (stadint.ipl, no door: over the ring)
+    {PLACE_INTERIOR, 4, -1320.9f, -602.4f, 1063.5f, 123.0f},  // 59 the dirt track stadium (DIRBIKE)
+    {PLACE_MISSION, 3, 516.3f, -16.6f, 1001.4f, 0.0f},        // 60 OG Loc's house (OGLOCS)
+    {PLACE_MISSION, 1, 2138.6f, 1599.5f, 1008.3f, 270.0f},    // 61 Caligula's vault (MAFCAS2)
+    {PLACE_MISSION, 1, 2268.7f, 1647.5f, 1084.1f, 270.0f},    // 62 Caligula's second vault (MAFCAS2)
+    {PLACE_MISSION, 1, 244.4f, 305.0f, 999.1f, 270.0f},       // 63 Denise's house (GF1)
+    {PLACE_MISSION, 2, 271.9f, 306.6f, 999.2f, 134.0f},       // 64 Katie's house (GF2)
+    {PLACE_MISSION, 3, 291.3f, 310.0f, 999.1f, 90.0f},        // 65 Helena's house (GF3)
+    {PLACE_MISSION, 4, 302.2f, 300.7f, 999.1f, 0.0f},         // 66 Michelle's house (GF4)
+    {PLACE_MISSION, 5, 322.2f, 302.5f, 999.1f, 0.0f},         // 67 Barbara's house (GF5)
+    {PLACE_MISSION, 6, 344.9f, 305.0f, 999.1f, 270.0f},       // 68 Millie's house (GF6)
+    {PLACE_MISSION, 6, 442.0f, -52.2f, 999.6f, 180.0f},       // 69 Saint Mark's Bistro (REST2)
 };
 constexpr int kPlaceCount = (int)(sizeof(kPlaces) / sizeof(kPlaces[0]));
 // A place the teleport takes: an interior 0..18 (the game has those), inside the map's square, above the sea's bed

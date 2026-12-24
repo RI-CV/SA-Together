@@ -109,6 +109,7 @@ struct ClientConfig {
     int animsKey = 0;                 // on the animations
     int modMenuKey = 0x75;            // F6: the Mod Menu of the Freeroam mode (widgets/mod-menu)
     int rampKey = 0x4A;               // J: a ramp ahead of our vehicle, the Freeroam mode's too
+    bool rampKeyOn = true;            // the ramp key works (the Mod Menu's ramps page has the switch)
     // Any key above may be a side button of the mouse, VK_XBUTTON1 (back) or VK_XBUTTON2 (forward): Input::FeedSideButtons
 
     // [freeroam]: the player's own choices in the Mod Menu
