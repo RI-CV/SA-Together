@@ -48,7 +48,7 @@ constexpr int kMaxAmmo = 9999;
 constexpr int kStars = 6;
 
 // One player's vehicles from the menu, oldest first: over the cap the oldest one nobody sits in goes (the game's pool
-// holds 110 vehicles, with traffic and the other players' copies in it).
+// holds 255 vehicles, with traffic and the other players' copies in it).
 struct SpawnLedger {
     enum class Verdict { Ok, Cooldown, AllBusy };
     std::vector<int> handles;
