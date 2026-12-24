@@ -37,7 +37,7 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 Función jugable nueva en el Taller. Solo cambia el cliente (`coop.asi`); el protocolo sigue en 68.
 
 ### Novedades y cambios
-- **Ajustar una pieza** (Mod Menú › Taller, al final): los alerones, faldones, techos, capós, faros y tomas de aire que añade el Taller se pueden mover (±50 cm en tres ejes), girar (tres ejes) y cambiar de tamaño (50-200 %). Las flechas cambian cada valor, con paso pequeño (1 cm, 1°, 1 %) o grande (5 cm, 15°, 10 %); Enter repone esa fila y «Restablecer todo», la pieza entera. En las parejas, la otra mitad se ajusta en espejo.
+- **Ajustar una pieza** (Mod Menú › Taller, al final): los alerones, faldones, techos, capós, faros y tomas de aire que añade el Taller se pueden mover (±125 cm en tres ejes), girar (tres ejes) y cambiar de tamaño (20-500 %). Las flechas cambian cada valor, con paso pequeño (1 cm, 1°, 1 %) o grande (5 cm, 15°, 10 %); Enter repone esa fila y «Restablecer todo», la pieza entera. En las parejas, la otra mitad se ajusta en espejo.
 - El ajuste se conserva al reparar el auto y se olvida al quitar la pieza o cambiarla por otra.
 - No se ajustan las que sustituyen piezas del auto (ruedas, parachoques, escapes) ni las que no tienen modelo (nitro, hidráulica, altavoces).
 

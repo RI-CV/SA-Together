@@ -524,8 +524,10 @@ static void PartAdjust() {
             CHECK(cp::With(m, (cp::Value)v, cp::Shown({}, (cp::Value)v)).None());
         }
     cp::Adjust edge;
-    for (int i = 0; i < 60; ++i) edge = cp::Stepped(edge, cp::MOVE_Z, 1, false), edge = cp::Stepped(edge, cp::SIZE, -1, false);
-    CHECK(cp::Shown(edge, cp::MOVE_Z) == 50 && cp::Shown(edge, cp::SIZE) == 50);
+    for (int i = 0; i < 130; ++i) edge = cp::Stepped(edge, cp::MOVE_Z, 1, false), edge = cp::Stepped(edge, cp::SIZE, -1, false);
+    CHECK(cp::Shown(edge, cp::MOVE_Z) == 125 && cp::Shown(edge, cp::SIZE) == 20);
+    for (int i = 0; i < 60; ++i) edge = cp::Stepped(edge, cp::SIZE, 1, true);
+    CHECK(cp::Shown(edge, cp::SIZE) == 500);
     CHECK(cp::Shown(cp::Stepped(cp::With({}, cp::TURN_Z, 180), cp::TURN_Z, 1, false), cp::TURN_Z) == -179);
     CHECK(cp::Shown(cp::Stepped(cp::With({}, cp::TURN_Z, -179), cp::TURN_Z, -1, false), cp::TURN_Z) == 180);
     std::printf("workshop: a part moved, turned and resized, its pair mirrored: ok\n");

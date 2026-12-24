@@ -8,9 +8,9 @@
 
 namespace coop::carparts {
 
-constexpr float kMaxMove = 0.5f;                     // metres along each axis
+constexpr float kMaxMove = 1.25f;                    // metres along each axis
 constexpr float kMaxTurn = 180.0f;                   // degrees about each axis
-constexpr float kMinSize = 0.5f, kMaxSize = 2.0f;
+constexpr float kMinSize = 0.2f, kMaxSize = 5.0f;
 
 struct Adjust {
     float move[3] = {0, 0, 0};
