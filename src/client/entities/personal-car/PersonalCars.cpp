@@ -668,6 +668,8 @@ void StepComing() {
         int spawned = -1;
         Cmd(0x00A5).I(model).F(pos.x).F(pos.y).F(pos.z).Out(&spawned).Run();  // CREATE_CAR
         if (CVehicle* v = GetVehicle(spawned)) {
+            // CREATE_CAR makes it of the outside world (area 0): inside a stadium only its shadow is drawn
+            if (me->AreaCode() != 0) v->AreaCode() = me->AreaCode();
             if (KindOf(model) != KIND_BOAT) KeepUnderRoof(v, pos);
             Cmd(0x0175).I(spawned).F(heading * 57.29578f).Run();  // SET_CAR_HEADING
             Cmd(0x01C3).I(spawned).Run();                         // MARK_CAR_AS_NO_LONGER_NEEDED: an ordinary one

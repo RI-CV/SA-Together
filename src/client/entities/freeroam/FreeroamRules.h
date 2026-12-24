@@ -520,7 +520,7 @@ constexpr Place kPlaces[] = {
     {PLACE_INTERIOR, 15, 2214.4f, -1150.5f, 1025.8f, 270.0f}, // the Jefferson motel
     {PLACE_INTERIOR, 14, -1464.5f, 1557.7f, 1052.5f, 0.0f},   // the Kickstart stadium
     {PLACE_INTERIOR, 15, -1398.1f, 937.6f, 1036.5f, 0.0f},    // the Blood Bowl stadium
-    {PLACE_INTERIOR, 7, -1398.1f, -217.0f, 1051.1f, 0.0f},    // the 8-Track stadium
+    {PLACE_INTERIOR, 7, -1266.6f, -216.3f, 1050.6f, 123.0f},  // the 8-Track stadium (where its own door puts the player: one surface, the track's, 1049.8)
     {PLACE_INTERIOR, 3, -2029.8f, -106.7f, 1035.2f, 180.0f},  // the driving school
     // story missions' interiors
     {PLACE_MISSION, 2, 2543.5f, -1308.4f, 1026.7f, 90.0f},    // Big Smoke's crack palace
@@ -576,7 +576,7 @@ struct VehicleZone {
 };
 constexpr VehicleZone kVehicleZones[] = {
     {4, -1420.0f, -690.0f, 150.0f},   // Dirt Track
-    {7, -1405.0f, -255.0f, 140.0f},   // 8-Track
+    {7, -1380.0f, -240.0f, 150.0f},   // 8-Track
     {14, -1420.0f, 1605.0f, 120.0f},  // Kickstart
     {15, -1405.0f, 1000.0f, 170.0f},  // Blood Bowl
     {16, -1396.5f, 1245.8f, 150.0f},  // the sumo's
