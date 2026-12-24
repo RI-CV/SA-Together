@@ -182,9 +182,10 @@ bool PartHasPlace(CVehicle* v, int part) {
     if (kind >= 15 && kind <= 17) return true;  // nitro, hydraulics, the stereo (CVehicle::AddUpgradeSpecial 0x6D30E0)
     void* car = ModelInfoOf(Field<int16_t>(v, 0x22));
     void* clump = Field<void*>(v, 0x18);  // CEntity::m_pRwClump
-    if (!car || !clump || kind >= 18) return false;
+    if (!car || !clump) return false;
     auto has = [clump](int id) { return Call<0x4C53C0, void*>(clump, id) != nullptr; };  // CClumpModelInfo::GetFrameFromId
     if (flags & 0x100) return has(kind) && (kind != 2 || (has(5) && has(4) && has(7)));
+    if (kind >= 18) return false;  // past the record's places (a frame's id above goes further: the exhaust's is 19)
     auto* structure = Field<uint8_t*>(car, 0x5C);  // CVehicleModelInfo::m_pVehicleStruct
     return structure && has(Field<int32_t>(structure, 0xB4 + kind * 0x20 + 0x1C));
 }
