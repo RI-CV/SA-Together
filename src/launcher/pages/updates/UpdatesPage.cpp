@@ -31,10 +31,18 @@ constexpr const char* kSaferSince = "2.0.3";
 constexpr Colour kSaferBack = 0xFFE0B030, kSaferText = 0xFF1C1C1C;
 constexpr Colour kOlderBack = colour::kError, kOlderText = colour::kWhite;
 constexpr Colour kLatestBack = 0xFF4CB860, kLatestText = 0xFF0E1E10;  // the newest one, always green whatever its age
+constexpr Colour kPreBack = 0xFF9B5FD6, kPreText = 0xFF140A22;  // a test (pre2.1.0): purple, not a version
 constexpr Style kMark{Face::Text, 16.0f, false, 1.25f};  // the text font: the menu's capitals were too wide for Russian
 
 // The mark right of a version's name in its row: green on the newest, else yellow or red by its age
-void SafetyMark(Painter& g, const std::string& version, bool latest, float x, float y) {
+void SafetyMark(Painter& g, const std::string& version, bool latest, bool pre, float x, float y) {
+    if (pre) {
+        const std::wstring text = L"pre";
+        const float h = g.LineHeight(kMark) + 4, w = g.Width(kMark, text) + 20;
+        g.Fill(x, y, w, h, kPreBack);
+        g.Text(kMark, x + 10, y + 2, text, kPreText);
+        return;
+    }
     const bool safer = release::Compare(version, kSaferSince) >= 0;
     std::wstring text = latest  ? TR(L"Последняя версия", L"Latest version")
                         : safer ? TR(L"Надёжнее", L"Safer")
@@ -292,7 +300,7 @@ private:
 
         int chosen = -1, latest = -1;
         for (int i = 0; i < count; ++i)
-            if (latest < 0 || release::Compare(all[i].version, all[latest].version) > 0) latest = i;
+            if (!all[i].pre && (latest < 0 || release::Compare(all[i].version, all[latest].version) > 0)) latest = i;
         ui.Within({0, top, kRowX + kRowW, view});
         for (int i = 0; i < count; ++i) {
             const release::Release& r = all[i];
@@ -301,7 +309,7 @@ private:
             // the date in the small letters at the row's end: in the item's size it left no room for the mark
             if (ui.Row(name, L"", kRowX, y, kRowW)) chosen = i;
             const float small = g.LineHeight(style::kSmall);
-            SafetyMark(g, r.version, i == latest, ui.ItemWidth(name) + kRowX + 18, y + (row - g.LineHeight(kMark) - 4) / 2);
+            SafetyMark(g, r.version, i == latest, r.pre, ui.ItemWidth(name) + kRowX + 18, y + (row - g.LineHeight(kMark) - 4) / 2);
             const bool lit = ui.Focus() == (m_open >= 0 && i > m_open ? i + 2 : i);
             g.Text(style::kSmall, kRowX + kRowW - 60, y + (row - small) / 2, Day(r.date), lit ? colour::kSelected : colour::kNormal,
                    Edge::Bold, Align::Right);
@@ -309,7 +317,12 @@ private:
             const std::string& have = game::Current().mod;
             int than = have.empty() || have == "?" ? 1 : release::Compare(r.version, have);
             std::wstring put = than > 0 ? TR(L"Установить", L"Install") : than < 0 ? TR(L"Вернуть эту версию", L"Go back to this version") : TR(L"Переустановить", L"Install again");
-            if (ui.Link(put, kLeft, top + linkY - m_at) && !update::Working()) Put(r, than);
+            if (r.pre) {  // a test is installed by hand: its zip, unsigned, is not the launcher's to put
+                put = TR(L"Скачать архив (ручная установка)", L"Download the zip (manual install)");
+                if (ui.Link(put, kLeft, top + linkY - m_at) && !r.zipUrl.empty()) shell::Open(Utf8ToWide(r.zipUrl));
+            } else if (ui.Link(put, kLeft, top + linkY - m_at) && !update::Working()) {
+                Put(r, than);
+            }
             if (ui.Link(TR(L"Подробно на GitHub", L"Details on GitHub"), kLeft + g.Width(style::kSmall, put) + 40, top + linkY - m_at)) shell::Open(Utf8ToWide(r.url));
             m_notes.Draw(g, y + row + links, top, bottom);
         }

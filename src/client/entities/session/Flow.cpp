@@ -238,7 +238,7 @@ bool StartServerProcess(const std::wstring& worldPath, bool newGame) {
     cmd += cfg.partnerTeleport ? L" --partner-teleport 1" : L" --partner-teleport 0";
     cmd += cfg.sharedLife ? L" --shared-life 1" : L" --shared-life 0";
     cmd += cfg.partnerCheats ? L" --partner-cheats 1" : L" --partner-cheats 0";
-    cmd += cfg.vehicleSpawner ? L" --vehicle-spawner 1" : L" --vehicle-spawner 0";
+    cmd += cfg.freeroam ? L" --freeroam 1" : L" --freeroam 0";
     cmd += L" --max " + std::to_wstring(cfg.maxPlayers);
 
     if (!g_serverJob) {
@@ -405,7 +405,8 @@ void SaveConnectSettings() {
     ini.SetInt("connect", "partner_teleport", cfg.partnerTeleport);
     ini.SetInt("connect", "shared_life", cfg.sharedLife);
     ini.SetInt("connect", "partner_cheats", cfg.partnerCheats);
-    ini.SetInt("connect", "vehicle_spawner", cfg.vehicleSpawner);
+    ini.SetInt("connect", "freeroam", cfg.freeroam);
+    ini.RemoveKey("connect", "vehicle_spawner");  // 2.0.4's, freeroam's now (coopini::MoveSpawnerToFreeroam)
     ini.SetInt("connect", "max_players", cfg.maxPlayers);
     ini.Set("connect", "last_host", cfg.lastHost);
     ini.Set("connect", "last_join", cfg.lastJoin);
@@ -426,6 +427,12 @@ void SaveConnectSettings() {
     ini.SetInt("keys", "vehicles", cfg.vehiclesKey);
     ini.SetInt("keys", "emote_wheel", cfg.wheelKey);
     ini.SetInt("keys", "anims", cfg.animsKey);
+    ini.SetInt("keys", "mod_menu", cfg.modMenuKey);
+    ini.SetInt("keys", "ramp", cfg.rampKey);
+    ini.SetInt("freeroam", "ramp_key_enabled", cfg.rampKeyOn);
+    ini.SetInt("freeroam", "ramp_cooldown", cfg.rampCooldown);
+    ini.SetInt("freeroam", "ramp_lifetime", cfg.rampLifetime);
+    ini.SetInt("freeroam", "ramp_model", cfg.rampModel);
     ini.Set("game", "menu_opacity", Format("%.2f", cfg.menuOpacity));
     ini.SetInt("game", "party_hud", cfg.partyHud);
     ini.SetInt("game", "partner_vehicles", cfg.partnerCars);
@@ -433,6 +440,9 @@ void SaveConnectSettings() {
     ini.SetInt("game", "project2dfx_enabled", cfg.project2dfx);
     ini.Set("game", "project2dfx_draw_distance", Format("%.1f", cfg.project2dfxDrawDistance));
     ini.Set("game", "project2dfx_corona_distance", Format("%.1f", cfg.project2dfxCoronaDistance));
+    ini.Set("game", "ped_density", Format("%.2f", cfg.pedDensity));
+    ini.Set("game", "car_density", Format("%.2f", cfg.carDensity));
+    ini.Set("game", "spawn_distance", Format("%.2f", cfg.spawnDistance));
     ini.Set("game", "voice", cfg.voice);
     ini.SetInt("voice", "push_to_talk_key", cfg.voiceKey);
     ini.SetInt("voice", "enabled", cfg.voiceEnabled);

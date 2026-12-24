@@ -76,6 +76,15 @@ std::string VersionOf(const std::string& tag) {
     return v.find_first_not_of("0123456789.") == std::string::npos && v.find('.') != std::string::npos ? v : "";
 }
 
+// "pre2.1.0" -> "2.1.0-pre", "pre2.1.0-2" -> "2.1.0-pre2": a test's version; empty when the tag is not one
+std::string TestVersionOf(const std::string& tag) {
+    if (tag.rfind("pre", 0) != 0) return "";
+    std::string v = tag.substr(3), n;
+    if (size_t dash = v.find('-'); dash != std::string::npos) n = v.substr(dash + 1), v.resize(dash);
+    if (n.find_first_not_of("0123456789") != std::string::npos) return "";
+    return v.find_first_not_of("0123456789.") == std::string::npos && v.find('.') != std::string::npos ? v + "-pre" + n : "";
+}
+
 // The archive of the mod: SA-Together-v1.5.2.zip; the first release, v1.0, named its own another way
 bool IsPackage(const std::string& asset, const std::string& tag) {
     return asset == "SA-Together-" + tag + ".zip" || (tag == "v1.0" && asset.ends_with(".zip"));
@@ -91,9 +100,10 @@ bool Parse(const std::string& json, std::vector<Release>& out) {
     nlohmann::json doc = nlohmann::json::parse(json, nullptr, false);
     if (!doc.is_array()) return false;
     for (const auto& r : doc) {
-        if (!r.is_object() || Flag(r, "draft") || Flag(r, "prerelease")) continue;
+        if (!r.is_object() || Flag(r, "draft")) continue;
         Release rel;
-        rel.version = VersionOf(Text(r, "tag_name"));
+        rel.pre = Flag(r, "prerelease");
+        rel.version = rel.pre ? TestVersionOf(Text(r, "tag_name")) : VersionOf(Text(r, "tag_name"));  // another pre-release: none
         rel.date = Text(r, "published_at").substr(0, 10);
         rel.url = Text(r, "html_url");
         ReadNotes(Text(r, "body"), rel);

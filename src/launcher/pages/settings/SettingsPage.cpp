@@ -71,14 +71,17 @@ std::vector<std::wstring> Microphones() {
     return out;
 }
 
-// the mod's keys: [keys] chat, enter_as_passenger, player_list, skins and the voice's push_to_talk_key
+// the mod's keys: [keys] chat, enter_as_passenger, player_list, skins, the voice's push_to_talk_key, and the Freeroam
+// mode's (2.1.0) mod_menu and ramp
 struct KeyEntry {
     const char* section;
     const char* key;
     int def;
 };
 const KeyEntry kKeys[] = {{"keys", "chat", 'T'}, {"keys", "enter_as_passenger", 'G'}, {"keys", "player_list", 0},
-                          {"keys", "skins", 0}, {"voice", "push_to_talk_key", 'B'}};
+                          {"keys", "skins", 0}, {"voice", "push_to_talk_key", 'B'}, {"keys", "mod_menu", VK_F6},
+                          {"keys", "ramp", 'J'}};
+constexpr int kKeyRows = (int)(sizeof(kKeys) / sizeof(kKeys[0]));
 
 class Settings : public ui::Page {
 public:
@@ -200,8 +203,9 @@ private:
         }
         case Section::Keys: {
             const wchar_t* labels[] = {TR(L"Чат", L"Chat"), TR(L"Пассажиром", L"As a passenger"), TR(L"Игроки", L"Players"),
-                                       TR(L"Скины", L"Skins"), TR(L"Голос", L"Voice")};
-            for (int i = 0; i < 5; ++i) {
+                                       TR(L"Скины", L"Skins"), TR(L"Голос", L"Voice"), TR(L"Мод-меню (Freeroam)", L"Mod Menu (Freeroam)"),
+                                       TR(L"Рампа перед машиной", L"Ramp ahead of the car")};
+            for (int i = 0; i < kKeyRows; ++i) {
                 int key = coopcfg::GetInt(kKeys[i].section, kKeys[i].key, kKeys[i].def);
                 out.push_back({labels[i], KeyName(key), Kind::Key, 0, key});
             }
@@ -356,6 +360,9 @@ private:
         else if (m_section == Section::Game && focus == 4) text = TR(L"«Как в игре»: разрешение берётся из настроек самой игры.", L"«The game's»: the resolution comes from the game's own settings.");
         else if (m_section == Section::Voice && focus == 4) text = TR(L"Чем дальше напарник, тем тише его голос. При «До 60 м» дальше 60 метров и в другом помещении его не слышно.", L"The farther a partner, the quieter the voice. With «Up to 60 m» nothing is heard farther away or in another interior.");
         else if (m_section == Section::Voice && focus == 2) text = TR(L"«Держать клавишу»: микрофон включён, пока клавиша нажата. «Нажать клавишу»: первое нажатие включает его, второе выключает.", L"«Hold the key»: the microphone is on while the key is down. «Press the key»: the first press turns it on, the next one off.");
+        else if (m_section == Section::Keys && focus >= 6)
+            text = TR(L"Работают, когда хост включил режим Freeroam. F9 не меняется, Delete оставит действие без клавиши.",
+                      L"They work while the host has Freeroam mode on. F9 stays as it is, Delete leaves an action without a key.");
         else if (m_section == Section::Keys) text = TR(L"F9 открывает окно SA:Together, эта клавиша не меняется. Delete оставит действие без клавиши.", L"F9 opens the SA:Together window and stays as it is. Delete leaves an action without a key.");
         else if (m_section == Section::Launcher && focus == 4) text = TR(L"Друзья в Discord видят, что вы играете в SA:Together, миссию и ник хоста.", L"Friends in Discord see that you play SA:Together, the mission and the host's nickname.");
         else if (m_section == Section::Launcher && focus == 5) text = TR(L"Хост зовёт друга приглашением Steam, и его игра входит сама. Steam при этом показывает в профиле игру «Spacewar».", L"The host invites a friend from Steam, and the friend's game joins by itself. Steam shows the game «Spacewar» in the profile meanwhile.");

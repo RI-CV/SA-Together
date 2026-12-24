@@ -33,6 +33,7 @@
 #include "shared/ui/input/Input.h"
 #include "shared/ui/renderer/Renderer.h"
 #include "widgets/anims-menu/EmoteWheel.h"
+#include "widgets/mod-menu/ModMenu.h"
 #include "widgets/overlay/Overlay.h"
 #include "widgets/party/Party.h"
 #include "widgets/vehicles-menu/VehiclesMenu.h"
@@ -198,9 +199,10 @@ void RenderOverlay() {
     g.SetHidden(clean || (g_interfaceHidden && !ui::TheChat().IsOpen()));  // typed into after T: seen
     ui::TheChat().Render();
     g.SetHidden(clean || g_interfaceHidden);
-    ui::RenderParty();
+    if (!ui::ModMenuOpen()) ui::RenderParty();  // the menu takes the left of the screen
     ui::RenderOverlay();  // after the chat: the contest's board on top hides the ends of its longest lines
     g.SetHidden(clean);   // the windows a key opens are drawn under F7 too
+    ui::RenderModMenu();
     ui::RenderEmoteWheel();
     ui::RenderVehicleQuestion();
     ui::RenderConnectMenu();
@@ -497,6 +499,7 @@ void RequestScreenshot(const std::string& bmpPath, bool withOverlay, int scale, 
 void ShowConnectMenu(bool show) { ui::SetConnectMenuVisible(show); }
 bool ConnectMenuVisible() { return ui::IsConnectMenuVisible(); }
 bool InterfaceHidden() { return g_interfaceHidden; }
+void SetInterfaceHidden(bool hidden) { g_interfaceHidden = hidden; }
 
 // The game's cheat codes with a T after their first letter (the letter codes and the phrases of the same hashes, all
 // checked against CCheat::m_aCheatHashKeys): the chat key T in the middle of one is the code's (issue #69)
@@ -601,6 +604,8 @@ bool OnKeyDown(int vk, bool repeat) {
         return true;  // its plate takes the keys
     }
     if (ui::TheChat().IsOpen()) return true;
+    // the Mod Menu's keys (its arrows repeat as they are held), the free camera's: before the game's
+    if (ui::ModMenuKey(vk, repeat, typingCheat || game::MenuActive())) return true;
     if (repeat) return false;
     if (vk == VK_ESCAPE && CutsceneSkipDecline()) return true;  // "watch on", not the pause menu
     if ((vk == 'Y' || vk == 'N') && !game::MenuActive() && ui::AnswerCall(vk == 'Y')) return true;  // a call, a request

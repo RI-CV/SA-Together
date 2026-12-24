@@ -33,11 +33,13 @@ struct ClientConfig {
     bool partnerTeleport = true;  // host: the partners may use /tp and /tphere
     bool sharedLife = false;      // host: a partner's death fails the host's story mission
     bool partnerCheats = true;    // host: cheat codes work (0 bans everyone's, the host's too)
-    bool vehicleSpawner = false;  // host: every player may call any vehicle (the F5 window)
+    // host: the Freeroam mode (2.1.0, in place of 2.0.4's vehicle_spawner): the Mod Menu for every player, also in a story
+    // mission, and any vehicle called (the F5 window)
+    bool freeroam = false;
     int modCheck = 2;             // host: a partner without our modloader vehicles and textures 2: does not get in, 1: is
                                   // told what it lacks, 0: no check
     bool reconnect = true;        // a lost connection: the game gets back in by itself
-    int maxPlayers = 2;           // host: how many play, 2 to 4
+    int maxPlayers = 2;           // host: how many play, 2 to 8 (proto::kMaxPlayers; past 4 only games of 2.1.0 and later join)
     bool lobbyPublic = false;     // host: [lobby] public, the game is in the launcher's list of open games (features/lobby)
     bool directFriends = false;   // host: [lobby] direct_friends, a trusted friend's request is let in without a question
     bool publicSession = false;   // partner: [connect] from_list, this game was joined from the public list
@@ -71,7 +73,9 @@ struct ClientConfig {
     int livingWorld = 2;              // ambient life of the random people (features/living-world): 0 off, 1 low, 2 medium, 3 high
 
     float menuOpacity = 1.0f;         // how solid the mod's windows are: 0.25 to 1, the background only
-    bool project2dfx = true;          // features/project2dfx: the distant lights at night and the longer view
+    bool project2dfx = false;         // features/project2dfx (Experimental in F9): the distant lights at night and the longer view; off until asked
+    float pedDensity = 1.0f, carDensity = 1.0f;  // Experimental: 0.25 to 2, our taste on top of the people's and the cars' density
+    float spawnDistance = 1.0f;  // Experimental: 0.75 to 1.5, how far the cars and the people appear (features/spawn-distance), 1 the game's
     float project2dfxDrawDistance = 2.0f;    // 1 to 4: the view's length (objects' distance and far clip), 1 the game's
     float project2dfxCoronaDistance = 2.5f;  // 1 to 4: how far the distant lights are seen, 2.5 Project2DFX's own
 
@@ -103,7 +107,15 @@ struct ClientConfig {
     int vehiclesKey = 0;              // on the vehicles
     int wheelKey = 0x79;              // F10: the emote wheel
     int animsKey = 0;                 // on the animations
+    int modMenuKey = 0x75;            // F6: the Mod Menu of the Freeroam mode (widgets/mod-menu)
+    int rampKey = 0x4A;               // J: a ramp ahead of our vehicle, the Freeroam mode's too
+    bool rampKeyOn = true;            // the ramp key works (the Mod Menu's ramps page has the switch)
     // Any key above may be a side button of the mouse, VK_XBUTTON1 (back) or VK_XBUTTON2 (forward): Input::FeedSideButtons
+
+    // [freeroam]: the player's own choices in the Mod Menu
+    int rampCooldown = 3;             // seconds from one ramp to the next, 1 to 30
+    int rampLifetime = 30;            // seconds a ramp stays before it goes by itself, 10 to 300
+    int rampModel = 0;                // which ramp (freeroam::kRamps)
 
     // [wheel]
     std::array<int, 8> wheel{1, 6, 14, 11, 10, 18, 2, 301};  // slot1-slot8: the emotes' numbers (/anims), clockwise from the top

@@ -52,6 +52,7 @@ void RequestScreenshot(const std::string& bmpPath, bool withOverlay = false, int
 void ShowConnectMenu(bool show);
 bool ConnectMenuVisible();
 bool InterfaceHidden();  // F7: the game's HUD and our chat and labels are not drawn (the windows a key opens are)
+void SetInterfaceHidden(bool hidden);  // as F7 does (the Mod Menu's free camera)
 
 // Game flow
 bool LoadSaveFile(const std::wstring& path);   // loads an arbitrary save file (from menu or in game)

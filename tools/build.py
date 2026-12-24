@@ -232,7 +232,7 @@ def compile_target(t, debug, pool, compdb):
 def file_version():
     """COOP_VERSION_STR of Version.h as the four numbers of a version resource: "1.0.0" -> "1,0,0,0"."""
     text = (ROOT / "src" / "common" / "config" / "version" / "Version.h").read_text(encoding="utf-8")
-    nums = re.search(r'#define\s+COOP_VERSION_STR\s+"([\d.]+)"', text).group(1).split(".")
+    nums = re.search(r'#define\s+COOP_VERSION_STR\s+"([\d.]+)(?:-\w+)?"', text).group(1).split(".")
     return ",".join((nums + ["0"] * 4)[:4])
 
 

@@ -245,7 +245,7 @@ int PartnerRank(uint8_t id);
 // (in its activity, aboard its vehicle) the leader's own place
 int PlaceRank(uint8_t id, uint8_t leader = 0xFF);
 // from someone facing heading, `apart` away: the first partner at its right hand, the second at its left, the third behind
-// it (leader: who that is, when it may be a partner)
+// it, the next ones behind at the right and the left, then farther out (leader: who that is, when it may be a partner)
 game::CVector PartnerSide(float heading, uint8_t id, float apart, uint8_t leader = 0xFF);
 // distance to the nearest remote player in the same interior (huge when there is none), and who it is
 float RemoteDistance(const game::CVector& p, int8_t area, uint8_t* who = nullptr);

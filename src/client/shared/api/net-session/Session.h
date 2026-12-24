@@ -48,7 +48,8 @@ public:
     bool FriendlyFire() const { return Online() && m_friendlyFire; }  // the host let the players hurt each other
     bool PartnerTeleport() const { return m_partnerTeleport; }  // the host let its partners use /tp and /tphere
     bool SharedLife() const { return Online() && m_sharedLife; }  // a partner's death fails the host's story mission
-    bool VehicleSpawner() const { return m_vehicleSpawner; }  // any vehicle may be called (the F5 window)
+    // the Freeroam mode, the host's choice: the Mod Menu for everyone and any vehicle called (the F5 window)
+    bool Freeroam() const { return m_freeroam; }
     bool PartnerCheats() const { return m_partnerCheats; }  // the host let the players use cheat codes (0.3.6: off is off for the host too)
     // the host plays on a phone (its server says so): its world comes as no PC save (entities/session Flow, host-vars)
     bool PhoneHost() const { return Online() && m_phoneHost; }
@@ -61,9 +62,9 @@ public:
 
     void Send(uint8_t channel, const Writer& w) { m_net.Send(channel, w); }
     void SendChat(const std::string& text);
-    // The host turns calling any vehicle on or off in the game (F9): VehicleSpawner changes when the server's
-    // S_VEHICLE_SPAWNER comes back, for everyone at once. Nothing for a partner
-    void SetVehicleSpawner(bool on);
+    // The host turns the Freeroam mode on or off in the game (F9): Freeroam changes when the server's S_FREEROAM comes
+    // back, for everyone at once. Nothing for a partner
+    void SetFreeroam(bool on);
 
     void SetHandler(uint8_t msgId, Handler h) { m_handlers[msgId] = h; }
 
@@ -102,7 +103,7 @@ private:
     bool m_partnerTeleport = true;
     bool m_sharedLife = false;
     bool m_partnerCheats = true;
-    bool m_vehicleSpawner = false;
+    bool m_freeroam = false;
     bool m_phoneHost = false;
     bool m_fileRelay = false;
     std::string m_inviteCode;

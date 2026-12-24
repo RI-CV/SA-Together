@@ -43,7 +43,7 @@ bool g_captured = false;  // the keys and the mouse are taken: from the first fr
 bool g_autoShown = false;
 enum { TAB_JOIN, TAB_HOST, TAB_GAMES, TAB_COUNT };  // the last: the list of open games, or a link's request (features/lobby)
 int g_tab = TAB_JOIN;
-int g_settings = -1;  // the settings' page open instead: 0 the keys, 1 the voice, 2 the game, 3 the graphics; -1 none
+int g_settings = -1;  // the settings' page open instead: 0 the keys, 1 the voice, 2 the game, 3 the graphics, 4 the experimental; -1 none
 MenuTab g_view = MenuTab::Home;  // the tab of the game open instead; Home: the players, or joining and hosting
 std::string g_viewWhy;           // why that one cannot be used now
 uint64_t g_animsMs = 0;          // when its key opened the window on the animations
@@ -155,11 +155,11 @@ void JoinTyped() {
 
 // the keys of the keys page, in its order
 int* const* BoundKeys() {
-    static int* const keys[] = {&Cfg().chatKey, &Cfg().voiceKey, &Cfg().passengerKey, &Cfg().wheelKey,
-                                &Cfg().playerListKey, &Cfg().skinsKey, &Cfg().animsKey, &Cfg().vehiclesKey};
+    static int* const keys[] = {&Cfg().chatKey, &Cfg().voiceKey, &Cfg().passengerKey, &Cfg().wheelKey, &Cfg().modMenuKey,
+                                &Cfg().rampKey, &Cfg().playerListKey, &Cfg().skinsKey, &Cfg().animsKey, &Cfg().vehiclesKey};
     return keys;
 }
-constexpr int kBoundKeys = 8, kTabKeys = 4;  // from the second on: those that open this window on a tab
+constexpr int kBoundKeys = 10, kTabKeys = 6;  // from kTabKeys on: those that open this window on a tab
 
 // a letter or a digit as on the key cap whatever the layout ("Е" for T in a Russian one), the rest by Windows' names
 std::string KeyName(int vk) {
@@ -336,7 +336,8 @@ void OpenTab(int tab) {
 
 void PageKeys(sa::Page& p) {
     const char* names[kBoundKeys] = {TR("Чат", "Chat"), TR("Микрофон", "Microphone"), TR("Сесть пассажиром", "Enter as a passenger"),
-                                     TR("Колесо эмоций", "Emote wheel"), TR("Игроки", "Players"), TR("Скины", "Skins"),
+                                     TR("Колесо эмоций", "Emote wheel"), TR("Мод-меню (Freeroam)", "Mod Menu (Freeroam)"),
+                                     TR("Рампа перед машиной", "Ramp ahead of the car"), TR("Игроки", "Players"), TR("Скины", "Skins"),
                                      TR("Анимации", "Animations"), TR("Транспорт", "Vehicles")};
     bool any = false;
     for (int i = 0; i < kBoundKeys; ++i) {
@@ -469,15 +470,29 @@ void PageGame(sa::Page& p) {
     if (changed) flow::SaveConnectSettings();
 }
 
-void PageGraphics(sa::Page& p) {
+// Experimental: what may bring bugs or instability, off or at the game's own values until the player asks
+void PageExperimental(sa::Page& p) {
     auto& cfg = Cfg();
     bool changed = false, off = !cfg.project2dfx;
+    p.Note(TR("Эти настройки могут вызвать сбои или нестабильность игры. По умолчанию всё выключено.",
+              "These settings may bring bugs or an unstable game. Everything is off by default."), sa::kQuiet, FONT_NORMAL);
     p.Section(TR("Даль и огни", "Distance and lights"));
     changed |= p.Switch("Project2DFX", cfg.project2dfx, TR("включено", "on"), TR("выключено", "off"));  // a name: the same in every language
     changed |= p.Bar("p2dfxdraw", TR("Дальность обзора", "View distance"), Format("x%.1f", cfg.project2dfxDrawDistance),
                      cfg.project2dfxDrawDistance, 1.0f, 4.0f, off);
     changed |= p.Bar("p2dfxlights", TR("Дальность огней", "Lights' reach"), Format("x%.1f", cfg.project2dfxCoronaDistance),
                      cfg.project2dfxCoronaDistance, 1.0f, 4.0f, off);
+    p.Section(TR("Плотность", "Density"));
+    changed |= p.Bar("pedden", TR("Плотность пешеходов", "People's density"), Format("%d%%", Percent(cfg.pedDensity)), cfg.pedDensity, 0.25f, 2.0f);
+    changed |= p.Bar("carden", TR("Плотность машин", "Cars' density"), Format("%d%%", Percent(cfg.carDensity)), cfg.carDensity, 0.25f, 2.0f);
+    p.Section(TR("Появление", "Appearance"));
+    changed |= p.Bar("spawndist", TR("Дальность машин (появление и прорисовка)", "Distance of vehicles (appear and draw)"), Format("x%.2f", cfg.spawnDistance), cfg.spawnDistance, 0.75f, 1.5f);
+    if (changed) flow::SaveConnectSettings();
+}
+
+void PageGraphics(sa::Page& p) {
+    auto& cfg = Cfg();
+    bool changed = false;
     p.Section(TR("Окна мода", "The mod's windows"));
     changed |= p.Bar("opacity", TR("Непрозрачность окон", "Window opacity"), Format("%d%%", Percent(cfg.menuOpacity)), cfg.menuOpacity, 0.25f, 1.0f);
     if (changed) flow::SaveConnectSettings();
@@ -843,8 +858,14 @@ void PageHost(sa::Page& p) {
     }
     if (int d = p.Choice(TR("Игроков", "Players"), std::to_string(cfg.maxPlayers)))
         cfg.maxPlayers = 2 + (cfg.maxPlayers - 2 + d + proto::kMaxPlayers - 1) % (proto::kMaxPlayers - 1);
+    p.Hint(TR("От 2 до 8. Больше 4 могут войти только игроки с SA:Together 2.1.0 и новее.",
+              "2 to 8. Past 4 only players with SA:Together 2.1.0 or later get in."));
 
     const char *yes = TR("да", "yes"), *no = TR("нет", "no"), *allowed = TR("разрешены", "allowed"), *banned = TR("запрещены", "not allowed");
+    // in place of 2.0.4's "Any vehicle can be called": that and the Mod Menu, for everyone, in story missions too
+    p.Switch(TR("Режим Freeroam", "Freeroam mode"), cfg.freeroam, yes, no);
+    p.Hint(TR("Мод-меню у всех игроков, и в миссиях истории: транспорт, рампы, телепорт, оружие, статистика, читы.",
+              "The Mod Menu for every player, in story missions too: vehicles, ramps, teleport, weapons, stats, cheats."));
     // the list of open games (features/lobby): strangers ask, the host lets them in with Y
     p.Switch(TR("В списке игр", "In the games list"), cfg.lobbyPublic, yes, no);
     p.Hint(TR("Игру увидят все. Войдёт только тот, кого вы примете.", "Everybody sees the game. Only those you let in join."));
@@ -864,7 +885,6 @@ void PageHost(sa::Page& p) {
         p.Switch(TR("Урон по напарнику", "Friendly fire"), cfg.friendlyFire, yes, no);
         p.Switch(TR("Общая жизнь", "Shared life"), cfg.sharedLife, yes, no);
         p.Hint(TR("Если напарник погибнет, сюжетная миссия хоста провалится.", "If a partner dies, the host's story mission fails."));
-        p.Switch(TR("Можно вызвать любой транспорт", "Any vehicle can be called"), cfg.vehicleSpawner, yes, no);
         p.Switch(TR("/tp, /tphere и /goto напарников", "Partners' /tp, /tphere and /goto"), cfg.partnerTeleport, allowed, banned);
         p.Switch(TR("Чит-коды", "Cheat codes"), cfg.partnerCheats, allowed, banned);
         p.Hint(TR("Запрет действует и на вас.", "The ban holds for you too."));
@@ -928,11 +948,11 @@ void RenderConnectMenu() {
     const char* tabs[TAB_COUNT] = {TR("Подключиться", "Join a game"), TR("Создать игру", "Host a game"), TR("Открытые игры", "Open games")};
     const std::pair<const char*, MenuTab> views[] = {{TR("Скины", "Skins"), MenuTab::Skins}, {TR("Анимации", "Animations"), MenuTab::Anims},
                                                      {TR("Транспорт", "Vehicles"), MenuTab::Vehicles}};
-    const char* parts[] = {TR("Клавиши", "Keys"), TR("Голос", "Voice"), TR("Игра", "Game"), TR("Графика", "Graphics")};
+    const char* parts[] = {TR("Клавиши", "Keys"), TR("Голос", "Voice"), TR("Игра", "Game"), TR("Графика", "Graphics"), TR("Эксперименты", "Experimental")};
     const char *session = TR("Сеанс", "Session"), *players = TR("Игроки", "Players"), *leave = TR("Отключиться", "Disconnect"),
                *alone = TR("Одиночная игра", "Single player");
     float column = 0;
-    for (const char* t : {tabs[0], tabs[1], tabs[2], views[0].first, views[1].first, views[2].first, parts[0], parts[1], parts[2], parts[3],
+    for (const char* t : {tabs[0], tabs[1], tabs[2], views[0].first, views[1].first, views[2].first, parts[0], parts[1], parts[2], parts[3], parts[4],
                           session, players, leave, alone})
         column = std::max(column, g.TextWidth(FONT_MENU, t));
 
@@ -980,7 +1000,7 @@ void RenderConnectMenu() {
     cy += 22 * s;
     g.Text(FONT_MENU_SMALL, cx, cy, TR("Настройки", "Settings"), sa::kQuiet);
     cy += g.LineHeight(FONT_MENU_SMALL) + 4 * s;
-    for (int i = 0; i < 4; ++i, cy += ih)
+    for (int i = 0; i < 5; ++i, cy += ih)
         if (sa::Item(cx, cy, column, ih, parts[i], g_settings == i) && g_settings != i) {
             if (g_tab == TAB_GAMES) OpenTab(TAB_JOIN);  // a request goes with its page
             ShowView(MenuTab::Home);
@@ -1001,6 +1021,7 @@ void RenderConnectMenu() {
     else if (g_settings == 1) PageVoice(page);
     else if (g_settings == 2) PageGame(page);
     else if (g_settings == 3) PageGraphics(page);
+    else if (g_settings == 4) PageExperimental(page);
     else if (!g_viewWhy.empty()) page.Note(g_viewWhy, sa::kName, FONT_NORMAL);
     else if (g_view == MenuTab::Skins) RenderSkinsView(page);
     else if (g_view == MenuTab::Anims) RenderAnimsView(page);

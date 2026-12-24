@@ -1272,6 +1272,25 @@ void __fastcall HookAddUpgrade(game::CVehicle* v, void* edx, int model, int kind
     g_origAddUpgrade(v, edx, model, kind);
 }
 
+// CVehicle::AddVehicleUpgrade (0x6E3290) above HookAddUpgrade: it writes the part on the car's list of 15 (+0x43A) even
+// where AddUpgrade left it off, and a part that replaces one of the car's own (wheels, exhausts, bumpers) never reaches
+// AddUpgrade: CVehicle::GetReplacementUpgrade (0x6D3A50) runs RwFrameForAllObjects on the car's frame of its kind untested
+// (0x7F120E reading 0x90 of a null frame; 22.12, the Mod Menu's bumpers on a ZR-350). Ghost parts filled the list and
+// every part after them stayed off. A part without its place, or whose linked half has none, is left off whole.
+using AddVehicleUpgradeFn = int(__fastcall*)(game::CVehicle*, void*, int);
+AddVehicleUpgradeFn g_origAddVehicleUpgrade = nullptr;
+int __fastcall HookAddVehicleUpgrade(game::CVehicle* v, void* edx, int model) {
+    int other = model >= 0 ? (int)game::CallMethod<0x4C74D0, int16_t>((void*)0xB4E6D8, model) : -1;  // FindOtherUpgrade
+    if (!game::PartHasPlace(v, model) || (other >= 0 && !game::PartHasPlace(v, other))) {
+        static int told = 0;
+        if (told++ < 10)
+            LOGW("A car part (model %d, linked %d) has no place on car model %d: left off (the game would have crashed)", model,
+                 other, v ? (int)game::Field<int16_t>(v, 0x22) : -1);
+        return -1;
+    }
+    return g_origAddVehicleUpgrade(v, edx, model);
+}
+
 // CVehicleAnimGroup::ComputeAnimDoorOffsets (0x6E3D10) remembers where a door's animation leaves a ped, from the last
 // frame of that animation of the car's group, and reads the animation untested ([assoc+0x10]+4 at 0x6E3D9F). A group
 // whose animation block is not in memory (a van's, a bike's: CAnimBlendAssocGroup::DestroyAssociations leaves it none)
@@ -1455,6 +1474,8 @@ namespace {
 // 500 tasks ran out, CTask::operator new (0x61A5A0) gave null and a script command's task setup wrote through it
 // (gta_sa+0x650311, and 0x601482 in ClearTasks: the brother's laptop, v1.1.0). 128 bytes a task, 68 an event.
 constexpr int kTaskPoolSize = 4000, kEventPoolSize = 1000;
+// The pools of peds and vehicles, 2.5 times (140 and 110): the traffic of the player holds the copies of the others' too.
+constexpr int kPedPoolSize = 350, kVehiclePoolSize = 275;
 
 void EnlargePool(uintptr_t push, int32_t was, int32_t now, const char* what) {
     uint8_t expected[5] = {0x68};
@@ -1471,6 +1492,8 @@ void EnlargePool(uintptr_t push, int32_t was, int32_t now, const char* what) {
 void EnlargeTaskAndEventPools() {
     EnlargePool(0x55113E, 500, kTaskPoolSize, "Task");    // push 500 ("Task")
     EnlargePool(0x551176, 200, kEventPoolSize, "Event");  // push 200 ("Event")
+    EnlargePool(0x550FF1, 140, kPedPoolSize, "Ped");           // push 140 (CPools::ms_pPedPool)
+    EnlargePool(0x551029, 110, kVehiclePoolSize, "Vehicle");   // push 110 (CPools::ms_pVehiclePool)
 }
 }  // namespace
 
@@ -1587,6 +1610,7 @@ void Apply() {
     mem::HookFn(0x4CF190, &HookForAllFrames, &g_origForAllFrames, "CAnimBlendClumpData::ForAllFrames");
     mem::HookFn(0x46B270, &HookBrainStart, &g_origBrainStart, "CScriptsForBrains::StartNewStreamedScriptBrain");
     mem::HookFn(0x6DFA20, &HookAddUpgrade, &g_origAddUpgrade, "CVehicle::AddUpgrade");
+    mem::HookFn(0x6E3290, &HookAddVehicleUpgrade, &g_origAddVehicleUpgrade, "CVehicle::AddVehicleUpgrade");
     mem::HookFn(0x6E3D10, &HookDoorOffsets, &g_origDoorOffsets, "CVehicleAnimGroup::ComputeAnimDoorOffsets");
     mem::HookFn(0x463CF0, (ReadArrayFn)(void*)&CoopReadArrayStub, &g_origReadArray, "CRunningScript::ReadArrayInformation");
     mem::HookFn(0x54FF90, &HookGetPed, &g_origGetPed, "CPools::GetPed");

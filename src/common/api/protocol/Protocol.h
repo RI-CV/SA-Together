@@ -13,7 +13,10 @@
 
 namespace coop::proto {
 
-constexpr int kMaxPlayers = 4;  // the host chooses 2 to 4 creating the game (the copies take turns in CWorld::Players[1])
+// the host chooses 2 to 8 creating the game (the copies take turns in CWorld::Players[1]). Games before 2.1.0 hold 4: their
+// Hello says no number (Hello::slots), and a server for more players refuses them at the door (protocol 68 all the same)
+constexpr int kMaxPlayers = 8;
+constexpr int kOldMaxPlayers = 4;
 constexpr uint8_t kServerId = 255;
 constexpr size_t kMaxChatLen = 160;
 constexpr size_t kWorldChunk = 16 * 1024;
@@ -47,7 +50,9 @@ enum MsgId : uint8_t {
     C_GAME_ID = 12,          // host: u32 game it plays (0 = unknown save): the partners' profiles are per game
     C_MODS = 13,             // host: bytes its modloader mods (features/mod-check; opaque for the server). Older servers
                              // drop it, their partners join with no check
-    C_VEHICLE_SPAWNER = 14,  // host: u8 any vehicle may be called now (F9, in the game). Servers before 1.1.0 drop it
+    // host: u8 the Freeroam mode is on now (F9, in the game): the Mod Menu and calling any vehicle (2.1.0; up to 2.0.4 the
+    // same u8 turned on calling any vehicle only, so an older partner keeps that part). Servers before 1.1.0 drop it
+    C_FREEROAM = 14,
 
     // ---- server -> client ----
     S_WELCOME = 20,          // see Welcome
@@ -68,7 +73,7 @@ enum MsgId : uint8_t {
     S_WORLD_NEWGAME = 35,    // to a partner: start a new game and join the host where the prologue left it
     S_WORLD_WAIT = 36,       // to a partner: the host plays a new game's prologue, keep waiting
     S_KEX = 37,              // the server's half of the connection's key exchange (api/net/Kex.h, protocol 68), plain
-    S_VEHICLE_SPAWNER = 38,  // u8 the host's C_VEHICLE_SPAWNER, to everyone, the host too (one joining later has it in
+    S_FREEROAM = 38,         // u8 the host's C_FREEROAM, to everyone, the host too (one joining later has it in
                              // S_WELCOME). Clients before 1.1.0 drop it and keep what their S_WELCOME said
     S_MODS = 39,             // bytes the host's C_MODS: to a partner right after its S_WELCOME, to all when it changes (37 up to 1.5.2)
 
@@ -119,7 +124,9 @@ enum MsgId : uint8_t {
     G_OBJ_DAMAGE = 105,       // reliable: the partner hit a mirror object, its owner applies it
     G_FIRE = 106,             // reliable: a fire started (a script's on a car marked) / went out
     G_ZONE = 107,             // reliable: gang densities of a territory
-    G_CHEAT = 108,            // reliable: a cheat that changes the shared world
+    G_CHEAT = 108,            // reliable: a cheat that changes the shared world: u8 id, u8 on. Since 2.1.0 also the host's
+                              // world state in the Freeroam mode: u8 0xFF (no cheat's id: older games drop it), then
+                              // freeroam::GlobalState (its global cheats, the gravity, the stopped clock)
     G_ENEX = 109,             // reliable: entrances the host's scripts opened or closed
 
     G_WORLD_STATE = 110,      // time, weather, gravity... (host -> all)
@@ -244,7 +251,7 @@ enum MsgId : uint8_t {
                               // u8 1 on (0 off), u8 kind, u16 id, u16 car, vec3 offset, i32 heading, f32 range, i32 weapon
     G_MARK_COLOUR = 173,      // reliable: str the colour the sender chose for its own mark on the others' radar (white, red,
                               // green, blue, yellow, RRGGBB; empty: the allies' blue), on a change and every 15 s
-    G_CONTEST = 174,          // reliable: a side activity as a contest of 2 to 4: u8 op (1 call, 2 accept, 3 decline, 4
+    G_CONTEST = 174,          // reliable: a side activity as a contest of 2 to 8: u8 op (1 call, 2 accept, 3 decline, 4
                               // state, 5 cancel, 6 joined), u8 to (a player, 255 all), u8 activity, i32 variant (the race),
                               // the sender's run: u8 state (0 not started, 1 playing, 2 done), u8 ok, i32 value, i32 place;
                               // u8 why (decline, cancel; joined: the player who joined), u8 the contest's caller (since
@@ -321,6 +328,9 @@ enum MsgId : uint8_t {
     G_BAR_SCENE = 197,        // reliable: who runs a bar's scene (features/living-world BarLife, LivingSync.h): u8 op, u16 bar,
                               // u8 room, then the op's. A game without a handler builds its own scene as before (it never says
                               // HELLO, and the others keep theirs local while it is in the session)
+    G_FREEROAM = 198,         // reliable: the Freeroam mode's Mod Menu (client entities/freeroam/FreeroamRules.h): u8 op, then
+                              // the op's (a ramp of the sender's, a heal or stars from the host). A game without a handler
+                              // shows no ramp: no new protocol version (2.1.0)
 
     G_VOICE = 200,            // unreliable: voice frame
     G_LAST = 255,
@@ -346,6 +356,9 @@ struct Hello {
     // 0.3.4 a flag asked for the role, and on a server with a reserved host any client had it while that player was away.
     std::string hostToken;
     uint32_t exeSize = 0;
+    // how many players the client's game holds (2.1.0: 8). At the end, where an older server stops reading; an older
+    // client says none: kOldMaxPlayers
+    uint8_t slots = (uint8_t)kMaxPlayers;
 
     void Write(Writer& w) const {
         w.U32(protocol);
@@ -354,6 +367,7 @@ struct Hello {
         w.Str(password, 64);
         w.Str(hostToken, 32);
         w.U32(exeSize);
+        w.U8(slots);
     }
     bool Read(Reader& r) {
         protocol = r.U32();
@@ -362,6 +376,7 @@ struct Hello {
         password = r.Str(64);
         hostToken = r.Str(32);
         exeSize = r.U32();
+        slots = r.Ok() && r.Remaining() ? r.U8() : (uint8_t)kOldMaxPlayers;
         return r.Ok();
     }
 };
@@ -386,7 +401,9 @@ struct Welcome {
     // its own with the host's story in it (G_HOST_VARS)
     bool phoneHost = false;
     bool fileRelay = false;  // the server sends G_SKIN_FILES to its addressee only and counts it apart (older ones: no)
-    bool vehicleSpawner = false;  // every player may call any vehicle (the F5 window's second tab; the host's choice)
+    // the Freeroam mode (the host's choice): the Mod Menu for everyone, also in a story mission, and any vehicle called.
+    // The byte that up to 2.0.4 said "any vehicle may be called" (the F5 window's second tab): an older game reads that
+    bool freeroam = false;
     std::vector<PlayerEntry> players;  // already connected players (excluding you)
 
     void Write(Writer& w) const {
@@ -408,7 +425,7 @@ struct Welcome {
         w.Bool(partnerCheats);
         w.Bool(phoneHost);
         w.Bool(fileRelay);
-        w.Bool(vehicleSpawner);
+        w.Bool(freeroam);
     }
     bool Read(Reader& r) {
         yourId = r.U8();
@@ -432,7 +449,7 @@ struct Welcome {
         partnerCheats = r.Remaining() ? r.Bool() : true;
         phoneHost = r.Remaining() ? r.Bool() : false;
         fileRelay = r.Remaining() ? r.Bool() : false;
-        vehicleSpawner = r.Remaining() ? r.Bool() : false;
+        freeroam = r.Remaining() ? r.Bool() : false;
         return r.Ok();
     }
 };

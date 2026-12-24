@@ -3,7 +3,7 @@
 //   coop-server.exe [--port N] [--name "..."] [--password X] [--world <save file> | --new-game] [--host <nick>]
 //                   [--host-token <the starting game's own word: who shows it in its hello is the host>]
 //                   [--friendly-fire 0|1] [--partner-teleport 0|1] [--shared-life 0|1] [--partner-cheats 0|1]
-//                   [--vehicle-spawner 0|1]
+//                   [--freeroam 0|1] (--vehicle-spawner 0|1 up to 2.0.4: the same)
 //                   [--config server.ini]
 //                   [--data <dir>]
 #include <windows.h>
@@ -43,7 +43,7 @@ static void WriteDefaultConfig(const std::wstring& path) {
         "port = 7788\r\n"
         "; Оставьте пустым, если пароль не нужен.\r\n"
         "password =\r\n"
-        "; Сколько игроков в игре: от 2 до 4.\r\n"
+        "; Сколько игроков в игре: от 2 до 8. Больше 4 могут войти только игроки с версией 2.1.0 и новее.\r\n"
         "max_players = 2\r\n"
         "; Ник игрока, который всегда будет хостом. Если пусто, хостом становится тот, кто зашёл первым.\r\n"
         "host =\r\n"
@@ -56,8 +56,8 @@ static void WriteDefaultConfig(const std::wstring& path) {
         "shared_life = 0\r\n"
         "; Поставьте 0, чтобы чит-коды не работали ни у кого, и у хоста тоже.\r\n"
         "partner_cheats = 1\r\n"
-        "; Поставьте 1, чтобы игроки могли вызвать любой транспорт (F9, «Транспорт», вкладка «Весь транспорт»).\r\n"
-        "vehicle_spawner = 0\r\n"
+        "; Режим Freeroam: поставьте 1, чтобы всем игрокам открылось мод-меню (и в миссиях истории) и вызов любого транспорта.\r\n"
+        "freeroam = 0\r\n"
         "; Игра через интернет (UPnP, код приглашения, пробивка NAT). Если поставить 0, останется только локальная сеть.\r\n"
         "internet = 1\r\n"
         "; Ретранслятор на случай, если друг не может подключиться по коду. Если пусто, берётся встроенный (если он есть в сборке).\r\n"
@@ -159,7 +159,8 @@ int wmain(int argc, wchar_t** argv) {
     cfg.partnerTeleport = ini.GetBool("server", "partner_teleport", true);
     cfg.sharedLife = ini.GetBool("server", "shared_life", false);
     cfg.partnerCheats = ini.GetBool("server", "partner_cheats", true);
-    cfg.vehicleSpawner = ini.GetBool("server", "vehicle_spawner", false);
+    // up to 2.0.4 the key was vehicle_spawner (any vehicle called): a server.ini of then keeps its choice
+    cfg.freeroam = ini.GetBool("server", "freeroam", ini.GetBool("server", "vehicle_spawner", false));
     cfg.internet = ini.GetBool("server", "internet", true);
     cfg.turn = Trim(ini.Get("server", "turn", ""));
     if (cfg.turn.empty()) cfg.turn = server::kBuiltInTurn;  // the build's own relay, when it has one
@@ -181,7 +182,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--partner-teleport") cfg.partnerTeleport = next() == "1";
         else if (a == L"--shared-life") cfg.sharedLife = next() == "1";
         else if (a == L"--partner-cheats") cfg.partnerCheats = next() == "1";
-        else if (a == L"--vehicle-spawner") cfg.vehicleSpawner = next() == "1";
+        else if (a == L"--freeroam" || a == L"--vehicle-spawner") cfg.freeroam = next() == "1";
         else if (a == L"--config" || a == L"--data") ++i;
     }
 

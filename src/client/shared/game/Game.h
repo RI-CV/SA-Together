@@ -533,6 +533,10 @@ bool IsValidModel(int model);
 bool IsVehicleModel(int model);
 bool IsPedModel(int model);
 bool IsObjectModel(int model);  // known here and neither a ped nor a vehicle: what CREATE_OBJECT and pickups can use
+// A loaded car part has a place on that car: the frame its kind hangs on (CVehicle::AddVehicleUpgrade 0x6E3290). Nitro,
+// hydraulics and the stereo need none. Without it the game crashes reading a null frame (RwFrameForAllObjects for a part
+// that replaces one of the car's own, RwFrameAddChild for one added to it).
+bool PartHasPlace(CVehicle* v, int part);
 // A weapon type this game has: its own (up to the parachute, 46), or past them one of a limit adjuster's weapon table.
 bool WeaponInTable(int type);
 // What this game's save loader can hold: its pools and the loops of its block loaders where its code has them (a limit

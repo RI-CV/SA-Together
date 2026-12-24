@@ -70,6 +70,10 @@ void Fetch() {
 
 State Status() { return g_state; }
 const std::vector<Release>& All() { return g_all; }
-const Release* Latest() { return g_all.empty() ? nullptr : &g_all.front(); }
+const Release* Latest() {  // a test is never the newest
+    for (const Release& r : g_all)
+        if (!r.pre) return &r;
+    return nullptr;
+}
 
 }  // namespace coop::launcher::release

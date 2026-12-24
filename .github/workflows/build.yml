@@ -1,4 +1,6 @@
 # Builds SA:Together on every push and pull request and keeps the archive as an artifact.
+# A tag like pre2.1.0 (or pre2.1.0-2 for a second try) publishes a pre-release for testing, not a version: the game says
+# 2.1.0-pre (2.1.0-pre2 for pre2.1.0-2), it needs no signature and the launchers skip it (tools/release_notes.py takes the notes of 2.1.0).
 # A tag like v1.0.1 also publishes the archive as a GitHub release, SA-Together-v1.0.1.zip (and sa_together.exe alone, the
 # installer that can be run from anywhere), with the version's own section
 # of HISTORIAL.md as its text (tools/release_notes.py; no section, no release: the Reglamento there asks for it first).
@@ -7,7 +9,7 @@ name: build
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+    tags: ["v*", "pre[0-9]*"]
   pull_request:
   workflow_dispatch:
 
@@ -34,6 +36,16 @@ jobs:
         shell: pwsh
         run: ./tools/get-toolchain.ps1
 
+      - name: Put the pre-release's name in the version
+        if: startsWith(github.ref, 'refs/tags/pre')
+        shell: pwsh
+        run: |
+          $t = '${{ github.ref_name }}' -replace '^pre', ''
+          $v = $t -replace '-.*$', ''
+          $n = if ($t -match '-(\d+)$') { $Matches[1] } else { '' }
+          $f = 'src/common/config/version/Version.h'
+          (Get-Content $f -Raw) -replace '(#define COOP_VERSION_STR ")[\d.]+"', "`${1}$v-pre$n`"" | Set-Content $f -NoNewline
+
       - name: Check the layers (Feature-Sliced Design)
         run: python tools/fsd_check.py
 
@@ -58,21 +70,22 @@ jobs:
             dist/sa_together.exe
 
       - name: Name the archive and write the notes of the release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/pre')
         shell: pwsh
         run: |
           Copy-Item dist/SA-Together.zip "dist/SA-Together-${{ github.ref_name }}.zip"
           python tools/release_notes.py ${{ github.ref_name }} dist/release-notes.md
 
       - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/pre')
         uses: softprops/action-gh-release@v2
         with:
-          name: SA:Together ${{ github.ref_name }}
+          name: SA:Together ${{ startsWith(github.ref_name, 'pre') && format('prueba {0}', github.ref_name) || github.ref_name }}
           files: |
             dist/SA-Together-${{ github.ref_name }}.zip
             dist/sa_together.exe
           body_path: dist/release-notes.md
           # a draft until tools/sign_release.py adds the signed list and publishes it: the launchers install nothing
           # unsigned, and a draft is not in their list
-          draft: true
+          draft: ${{ !startsWith(github.ref_name, 'pre') }}
+          prerelease: ${{ startsWith(github.ref_name, 'pre') }}
