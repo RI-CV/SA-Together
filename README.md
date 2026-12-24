@@ -47,7 +47,8 @@ las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
   compartido (`SharedWanted`) entre compañeros cercanos.
 - Interfaz propia en español: F9 reúne en una sola ventana, con el estilo de los menús del juego, los jugadores, las skins, las animaciones y los vehículos; teletransportes `/tpm` y `/tpq`, autos personales y aeronaves con
   helipuertos y hangares (`PersonalCars`).
-- Modo Freeroam con Mod Menú (F6): vehículos, taller, rampas, teletransporte, cámara, mundo y trucos, activado por el host.
+- Modo Freeroam con Mod Menú (F6): vehículos, taller, rampas, teletransporte, cámara, mundo y trucos, activado por el host. Ver
+  [Modo Freeroam](#modo-freeroam-y-mod-menú).
 - Desafíos multijugador de 2 a 4 jugadores (`Contest`), además de actividades, carreras, skins propias y rueda de gestos.
 - Sistema ambiental `living-world`: peatones con accesorios y rutinas, fauna urbana y vida en los bares (`BarLife`),
   incluidos vehículos que los jugadores pueden robar. Desde la 2.0.4 todos ven los mismos accesorios y la misma escena de
@@ -57,7 +58,8 @@ las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
 - Lanzador e instalador `sa_together.exe` en español, inglés y ruso, con el estilo de los menús del juego: instala el
   mod desde cero, crea partidas o se une a ellas, muestra las skins en 3D, gestiona los mods y avisa de los que chocan,
   y cambia a cualquier versión publicada en GitHub.
-- Project2DFX integrado: luces lejanas de noche y mayor distancia de visión, ajustables en F9 y sin plugins externos.
+- Pestaña "Experimental" en F9, Ajustes: Project2DFX integrado (luces lejanas de noche y mayor distancia de visión, sin plugins
+  externos), densidad de peatones y autos, y distancia de los vehículos.
 
 ### Tecnología
 
@@ -194,6 +196,21 @@ permite.
   <img src="docs/images/fork/placa.jpg" width="49%" alt="El Sultan personal con la placa BOTA">
   <img src="docs/images/fork/vehiculo-abierto.jpg" width="49%" alt="El Sultan de un jugador que salió, abierto para todos en Grove Street">
 </p>
+
+### Modo Freeroam y Mod Menú
+
+El host lo activa al crear la partida o en F9, bajo la lista de jugadores. Con el modo activado, cada jugador abre su
+Mod Menú con F6 y lo maneja con las flechas, Enter y Retroceso, también durante las misiones de la historia:
+
+- **Vehículos:** pide cualquiera por categoría, hasta 3 a la vez por jugador. También funciona dentro de los cinco estadios
+  (Dirt Track, 8-Track, Kickstart, Blood Bowl y sumo), pero no en los demás interiores.
+- **Taller:** piezas, colores y vinilos para cualquier auto. Los demás jugadores los ven.
+- **Rampas:** delante del vehículo, con J o desde el menú. Ahí se eligen el modelo, la espera y la duración, se cambia la
+  tecla y se puede apagar.
+- **Teletransporte:** 69 lugares del mapa, interiores, interiores de misiones y escenarios que el juego no usa, o hasta otro
+  jugador. Si no hay suelo seguro, vuelves a donde estabas.
+- **Cámara:** ver a otro jugador cercano o mover una cámara libre.
+- **Jugador, mundo y trucos:** cada uno cambia lo suyo; el clima, la hora y los trucos globales solo los cambia el host.
 
 ### Aeronaves personales
 
@@ -388,6 +405,22 @@ alguien de la partida tiene la 2.0.3, cada uno ve sus propios bares, como antes.
 situaciones concurridas o durante misiones e interiores, y se puede apagar o ajustar en F9. Los modelos y animaciones
 se incluyen en `assets/living/`; su procedencia y atribución se detallan en «Código de terceros».
 
+### Ajustes experimentales
+
+F9, Ajustes, Experimental reúne opciones que pueden causar errores o inestabilidad. De fábrica no cambian nada. Cada
+jugador tiene los suyos y no necesitan el modo Freeroam. Se guardan en `coop.ini`, sección `[game]`:
+
+| Ajuste | Valores | Clave |
+|---|---|---|
+| Project2DFX | apagado de fábrica; quien actualiza conserva el valor que tenía guardado | `project2dfx_enabled` |
+| Densidad de peatones y de autos | 25–200 % | `ped_density`, `car_density` |
+| Distancia de vehículos (aparición y dibujo) | ×0,75–×1,5 | `spawn_distance` |
+
+Con los jugadores juntos, la gente y el tráfico los crea el juego del host y todos ven los mismos, así que ahí manda la
+densidad del host. La de un compañero cuenta cuando está lejos de él.
+
+Si notas bajones de rendimiento o cierres, vuelve a dejarlos en 100 % y ×1,00.
+
 ### Luces lejanas y distancia de visión (Project2DFX integrado)
 
 SA:Together trae integrado lo que hace Project2DFX, sin instalar `SALodLights.asi` ni Open Limit Adjuster. De noche se
@@ -395,7 +428,7 @@ ven a lo lejos las farolas, las ventanas, los puentes y las pistas de la ciudad,
 Los objetos también se ven desde más lejos: hasta ×1,5, el máximo seguro sin ampliar las listas del motor. El
 horizonte y la niebla quedan los del juego: alargarlos hacía parpadear los modelos lejanos vistos desde el aire. Para
 que los modelos lejanos quepan, la memoria de streaming del juego sube de 50 a 256 MB (si otro mod ya puso más, se
-respeta), y en las vistas más cargadas la distancia se frena sola. En F9, Ajustes, Gráficos, hay un interruptor y dos deslizadores, "Distancia de visión" y
+respeta), y en las vistas más cargadas la distancia se frena sola. En F9, Ajustes, Experimental, hay un interruptor (apagado de fábrica) y dos deslizadores, "Distancia de visión" y
 "Alcance de las luces" (de 1,0 a 4,0). Se guardan en `coop.ini` [game] como `project2dfx_enabled`,
 `project2dfx_draw_distance` y `project2dfx_corona_distance`. Si ya tienes instalado Project2DFX o SALodLights, el
 módulo propio se apaga solo para no duplicar el efecto, y el lanzador te propone desactivar el externo.
@@ -552,8 +585,9 @@ A mano: descarga `SA-Together-vX.Y.Z.zip` de [Releases](https://github.com/RI-CV
 sobre los archivos anteriores. No hace falta volver a ejecutar `install.bat`. Tu configuración y el progreso de los
 compañeros se conservan.
 
-Todos los jugadores de una partida deben tener versiones compatibles: la 2.0.x usa el protocolo 68 y **no se conecta
-con las versiones 1.x** ni con otros mods cooperativos. El historial de cada versión está en [HISTORIAL.md](HISTORIAL.md).
+Todos los jugadores de una partida deben tener versiones compatibles: la 2.0.x y la 2.1.0 usan el protocolo 68 y **no se conecta
+con las versiones 1.x** ni con otros mods cooperativos. Una 2.0.x puede jugar con la 2.1.0 en partidas de hasta 4 jugadores; en una de más, el
+servidor la rechaza y pide actualizar. El historial de cada versión está en [HISTORIAL.md](HISTORIAL.md).
 
 ## Cómo jugar
 
@@ -593,6 +627,7 @@ amigo ve que el servidor no responde, incluso en una red doméstica. Si un antiv
 |---|---|
 | F9 | la ventana de SA:Together: partida, jugadores (dinero, regalar dinero y armas, volumen de voz, estadísticas, /tp y /tphere con un clic), skins, animaciones, vehículos y ajustes |
 | F6 | Mod Menú del modo Freeroam (solo con Freeroam activado por el host): flechas, Enter y Retroceso |
+| J | poner una rampa delante del vehículo (solo en modo Freeroam); se cambia o se apaga en el Mod Menú, Rampas |
 | T | chat: Enter envía un mensaje, Esc cierra el chat |
 | B | chat de voz mientras se mantiene la tecla (el modo se elige en la ventana F9) |
 | G | subir como pasajero al auto más cercano, por la puerta más cercana |

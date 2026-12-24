@@ -39,7 +39,7 @@ coincide con el código, el código manda.
 | Hooks | [MinHook](https://github.com/TsudaKageyu/minhook) y redirección de llamadas `call rel32` |
 | Interfaz | Renderizador 2D propio sobre `IDirect3DDevice9`, con fuentes rasterizadas por GDI |
 | Voz | WinMM, 16 kHz mono, IMA ADPCM |
-| Jugadores | 2 a 4 (`proto::kMaxPlayers = 4`) |
+| Jugadores | 2 a 8 (`proto::kMaxPlayers = 8`) |
 | Puerto por defecto | 7788, UDP y TCP (`kDefaultPort`) |
 | Versión del protocolo | `kProtocolVersion` en `src/common/config/version/Version.h` |
 
@@ -278,7 +278,7 @@ servidor rechaza a un cliente de otra versión durante el handshake.
 ejecuta.
 
 **Configuración.** `server.ini` y los argumentos de línea de comandos (que tienen prioridad): nombre, puerto,
-contraseña, `max_players` (2 a 4), host reservado, mensaje de bienvenida, `friendly_fire`, `partner_teleport`,
+contraseña, `max_players` (2 a 8), host reservado, mensaje de bienvenida, `friendly_fire`, `partner_teleport`,
 `shared_life`, `partner_cheats`, `vehicle_spawner`, `internet` y `turn`.
 
 **Jugadores.** Hay `kMaxPlayers + 1` espacios: el último solo recibe una conexión hasta su `C_HELLO`, para que un

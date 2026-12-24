@@ -554,7 +554,7 @@ constexpr Place kPlaces[] = {
     {PLACE_UNUSED, 17, -25.9f, -185.9f, 1003.4f, 0.0f},       // 56 a 24/7 (X7_11D)
     {PLACE_UNUSED, 18, -30.9f, -89.6f, 1003.4f, 0.0f},        // 57 a 24/7 (X7_11B)
     {PLACE_UNUSED, 16, -1396.5f, 1245.8f, 1039.3f, 0.0f},     // 58 the sumo stadium (no door: the ring's platform, its collision top 1038.4)
-    {PLACE_INTERIOR, 4, -1330.0f, -610.0f, 1056.4f, 123.0f},  // 59 the dirt track stadium (its road, 1055.5: the door's own z, 1062.6, is 7 m over it)
+    {PLACE_INTERIOR, 4, -1320.9f, -602.4f, 1056.0f, 123.0f},  // 59 the dirt track stadium (DIRBIKE's place, on its road: ground 1055.0, the door's z is 7 m over it)
     {PLACE_MISSION, 3, 516.3f, -16.6f, 1001.4f, 0.0f},        // 60 OG Loc's house (OGLOCS)
     {PLACE_MISSION, 1, 2138.6f, 1599.5f, 1008.3f, 270.0f},    // 61 Caligula's vault (MAFCAS2)
     {PLACE_MISSION, 1, 2268.7f, 1647.5f, 1084.1f, 270.0f},    // 62 Caligula's second vault (MAFCAS2)
