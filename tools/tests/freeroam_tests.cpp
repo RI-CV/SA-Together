@@ -544,8 +544,8 @@ static void PartAdjust() {
             CHECK(cp::With(m, (cp::Value)v, cp::Shown({}, (cp::Value)v)).None());
         }
     cp::Adjust edge;
-    for (int i = 0; i < 130; ++i) edge = cp::Stepped(edge, cp::MOVE_Z, 1, false), edge = cp::Stepped(edge, cp::SIZE, -1, false);
-    CHECK(cp::Shown(edge, cp::MOVE_Z) == 125 && cp::Shown(edge, cp::SIZE) == 20);
+    for (int i = 0; i < 260; ++i) edge = cp::Stepped(edge, cp::MOVE_Z, 1, false), edge = cp::Stepped(edge, cp::SIZE, -1, false);
+    CHECK(cp::Shown(edge, cp::MOVE_Z) == 250 && cp::Shown(edge, cp::SIZE) == 20);
     for (int i = 0; i < 60; ++i) edge = cp::Stepped(edge, cp::SIZE, 1, true);
     CHECK(cp::Shown(edge, cp::SIZE) == 500);
     CHECK(cp::Shown(cp::Stepped(cp::With({}, cp::TURN_Z, 180), cp::TURN_Z, 1, false), cp::TURN_Z) == -179);
@@ -554,7 +554,7 @@ static void PartAdjust() {
     int16_t on[cp::kCarParts];
     std::fill(std::begin(on), std::end(on), (int16_t)-1);
     on[0] = 1138, on[3] = 1026;
-    cp::Adjust spoiler = cp::With(cp::With({}, cp::MOVE_Z, 125), cp::TURN_X, -37), skirt = cp::With(cp::With({}, cp::MOVE_X, -8), cp::SIZE, 133);
+    cp::Adjust spoiler = cp::With(cp::With({}, cp::MOVE_Z, 250), cp::TURN_X, -37), skirt = cp::With(cp::With({}, cp::MOVE_X, -8), cp::SIZE, 133);
     const cp::Adjusted all{{1138, spoiler}, {1026, skirt}};
     Writer w(proto::G_VEH_STATUS);
     cp::WriteAdjusted(w, all);
@@ -568,7 +568,7 @@ static void PartAdjust() {
     // kept with a personal vehicle (vehicles.ini)
     on[3] = 1026;
     std::string text = cp::AdjustedText(560, all);
-    CHECK(text == "560;1026 -8 0 0 0 0 0 133;1138 0 0 125 -37 0 0 100" && cp::AdjustedText(560, {}).empty());
+    CHECK(text == "560;1026 -8 0 0 0 0 0 133;1138 0 0 250 -37 0 0 100" && cp::AdjustedText(560, {}).empty());
     CHECK(cp::AdjustedFrom(text, 560, on) == all);
     CHECK(cp::AdjustedFrom(text, 562, on).empty() && cp::AdjustedFrom("", 560, on).empty());  // another car in its place
     on[3] = -1;
