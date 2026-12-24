@@ -545,6 +545,16 @@ static void PartAdjust() {
     on[3] = -1;
     rd = ReaderOf(w, 1);
     CHECK(cp::ReadAdjusted(rd, on, got) && got.size() == 1 && got.count(1138));
+    // kept with a personal vehicle (vehicles.ini)
+    on[3] = 1026;
+    std::string text = cp::AdjustedText(560, all);
+    CHECK(text == "560;1026 -8 0 0 0 0 0 133;1138 0 0 125 -37 0 0 100" && cp::AdjustedText(560, {}).empty());
+    CHECK(cp::AdjustedFrom(text, 560, on) == all);
+    CHECK(cp::AdjustedFrom(text, 562, on).empty() && cp::AdjustedFrom("", 560, on).empty());  // another car in its place
+    on[3] = -1;
+    CHECK(cp::AdjustedFrom(text, 560, on).size() == 1);
+    CHECK(cp::AdjustedFrom("560;1138 1 2;x;;1138 0 0 99999 0 0 0 100", 560, on)[1138].move[2] == cp::kMaxMove);
+    CHECK(cp::AdjustedFrom("560;1138 1 2 3 4 5 6;nonsense", 560, on).empty());
     got = all;
     Reader older(w.Data(), 0);  // a game before 2.2.0 drives it: what was there stays, but for a part taken off
     CHECK(cp::ReadAdjusted(older, on, got) && got.size() == 1 && got[1138] == spoiler);

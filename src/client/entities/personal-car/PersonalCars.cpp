@@ -15,6 +15,7 @@
 #include "common/lib/ini/Ini.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
+#include "entities/car-parts/CarParts.h"
 #include "entities/freeroam/FreeroamRules.h"
 #include "entities/mission/Mission.h"
 #include "entities/player/Players.h"
@@ -39,7 +40,7 @@ struct Slot {
     std::array<uint8_t, kRecordSize> record{};
     std::string plate;
     float health = 1000.0f;
-    VehicleLook look;  // its damage and tyres: the record has none
+    VehicleLook look;  // its damage, its tyres and its parts' adjustments: the record has none
     uint16_t Model() const { return Ref<uint16_t>((uintptr_t)record.data() + 0x12); }
 };
 Slot g_slots[kSlots];
@@ -283,6 +284,9 @@ void Load() {
         s.health = std::clamp(ini.GetFloat(sec, "health", 1000.0f), 0.0f, 10000.0f);
         if (!Unhex(ini.Get(sec, "damage"), s.look.damage, sizeof(s.look.damage))) memset(s.look.damage, 0, sizeof(s.look.damage));
         if (!Unhex(ini.Get(sec, "tyres"), s.look.bikeTyres, 2)) memset(s.look.bikeTyres, 0, 2);
+        int16_t parts[carparts::kCarParts];
+        memcpy(parts, s.record.data() + 0x14, sizeof(parts));
+        s.look.adjusted = carparts::AdjustedFrom(ini.Get(sec, "adjusted"), s.Model(), parts);
         g_slots[i] = s;
     }
     // the first version kept an aircraft in any place
@@ -310,6 +314,8 @@ void Save() {
         ini.Set(sec, "record", Hex(s.record.data(), kRecordSize));
         ini.Set(sec, "damage", Hex(s.look.damage, sizeof(s.look.damage)));
         ini.Set(sec, "tyres", Hex(s.look.bikeTyres, 2));
+        std::string adjusted = carparts::AdjustedText(s.Model(), s.look.adjusted);
+        if (!adjusted.empty() || !ini.Get(sec, "adjusted").empty()) ini.Set(sec, "adjusted", adjusted);
     }
     if (!ini.Save(FilePath())) LOGW("Personal vehicles: vehicles.ini could not be written");
 }
@@ -350,7 +356,7 @@ void Capture(CVehicle* v, Slot& s) {
     VehicleLook look = LookOf(v);
     float health = v->Health();
     if (rec == s.record && !memcmp(look.damage, s.look.damage, sizeof(look.damage)) &&
-        !memcmp(look.bikeTyres, s.look.bikeTyres, 2) && std::fabs(health - s.health) < 1.0f)
+        !memcmp(look.bikeTyres, s.look.bikeTyres, 2) && look.adjusted == s.look.adjusted && std::fabs(health - s.health) < 1.0f)
         return;
     s.record = rec, s.look = look, s.health = health;
     g_dirty = true;
@@ -626,6 +632,7 @@ void Arrive(CVehicle* v, const Slot& s, const CVector& pos, float heading) {
     Cmd(0x0175).I(h).F(heading * 57.29578f).Run();  // SET_CAR_HEADING
     SetCreatedBy(v, kByMission);
     v->Health() = std::max(s.health, 300.0f);  // under 250 it burns and blows up as it comes
+    carparts::Show(v, s.look.adjusted);
     ShowDamage(v, s.look);
     SetPlate(v, s.plate);
 }
@@ -1675,7 +1682,9 @@ bool Recover(int slot, std::string& error) {
     Slot& s = g_slots[slot];
     s.destroyed = false;
     s.health = 1000.0f;
-    s.look = VehicleLook();  // whole again
+    auto adjusted = std::move(s.look.adjusted);
+    s.look = VehicleLook();  // whole again, its parts as they were fitted
+    s.look.adjusted = std::move(adjusted);
     Save();
     LOGI("Personal vehicle %d bought back", slot + 1);
     return true;

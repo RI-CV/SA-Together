@@ -205,8 +205,8 @@ Mod Menú con F6 y lo maneja con las flechas, Enter y Retroceso, también durant
 - **Vehículos:** pide cualquiera por categoría, hasta 3 a la vez por jugador. También funciona dentro de los cinco estadios
   (Dirt Track, 8-Track, Kickstart, Blood Bowl y sumo), pero no en los demás interiores.
 - **Taller:** piezas, colores y vinilos para cualquier auto. Los demás jugadores los ven. Los alerones, faldones, techos,
-  capós, faros y tomas de aire se pueden mover, girar y cambiar de tamaño para que encajen, y los demás también lo ven;
-  ese ajuste todavía no se guarda.
+  capós, faros y tomas de aire se pueden mover, girar y cambiar de tamaño para que encajen, y los demás también lo ven.
+  En un vehículo personal, el ajuste se guarda con él.
 - **Rampas:** delante del vehículo, con J o desde el menú. Ahí se eligen el modelo, la espera y la duración, se cambia la
   tecla y se puede apagar.
 - **Teletransporte:** 69 lugares del mapa, interiores, interiores de misiones y escenarios que el juego no usa, o hasta otro

@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <sstream>
+#include <string>
 
 #include "common/lib/buffer/Buffer.h"
 
@@ -97,6 +99,37 @@ inline bool ReadAdjusted(Reader& r, const int16_t (&on)[kCarParts], Adjusted& al
     }
     KeepOn(all, on);
     return true;
+}
+
+// As a personal vehicle's line of vehicles.ini: the car's model, then each part with its values as the menu shows them,
+// "560;1138 0 10 30 20 0 0 150;1026 ...". The model: a game before 2.2.0 leaves the line as it was and may put another car
+// in the place
+inline std::string AdjustedText(int model, const Adjusted& all) {
+    if (all.empty()) return {};
+    std::string s = std::to_string(model);
+    for (const auto& [part, a] : all) {
+        s += ';' + std::to_string(part);
+        for (int v = 0; v < VALUES; ++v) s += ' ' + std::to_string(Shown(a, (Value)v));
+    }
+    return s;
+}
+inline Adjusted AdjustedFrom(const std::string& text, int model, const int16_t (&on)[kCarParts]) {
+    Adjusted all;
+    std::istringstream line(text);
+    std::string one;
+    if (!std::getline(line, one, ';') || one != std::to_string(model)) return all;
+    while (std::getline(line, one, ';')) {
+        std::istringstream values(one);
+        int part = 0, shown[VALUES];
+        values >> part;
+        for (int& v : shown) values >> v;
+        if (!values) continue;  // written by hand, not whole: that part as the game puts it
+        Adjust a;
+        for (int v = 0; v < VALUES; ++v) a = With(a, (Value)v, shown[v]);
+        if (!a.None()) all[part] = a;
+    }
+    KeepOn(all, on);
+    return all;
 }
 
 // A frame's place in its parent as RenderWare keeps it: a point p of the part is at p.x * axis[0] + p.y * axis[1] +
