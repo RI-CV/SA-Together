@@ -879,6 +879,7 @@ const Pair kTexts[] = {
     {"The host turned /tp, /tphere and /goto off for partners.",
      "El host desactivó /tp, /tphere y /goto para los compañeros."},
     {"Leave the building first.", "Primero sal del edificio."},
+    {"There is no room for the vehicle beside you.", "No hay sitio para el vehículo a tu lado."},
     {"Get out first: you are not driving, or it is a train.", "Primero baja: no conduces tú, o es un tren."},
     {"You cannot go anywhere right now.", "Ahora no puedes ir a ninguna parte."},
     {"There is no ground there.", "Ahí no hay suelo."},

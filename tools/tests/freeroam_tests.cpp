@@ -350,6 +350,10 @@ static void Teleports() {
     g.Step(0, true, cj.z - 1, cj.z, cj.area);
     CHECK(g.Step(100, true, cj.z - 1, cj.z, cj.area) == fm::TeleportGuard::Do::Nothing);
     CHECK(g.Step(700, true, cj.z - 1, cj.z, cj.area) == fm::TeleportGuard::Do::Finish && g.Now() == fm::TeleportGuard::Phase::Done);
+    // the stadiums are the interiors a vehicle comes into: by place and number, the motel (15 as well) and the street are not
+    CHECK(fm::VehicleInterior(14, -1464.5f, 1557.7f) && fm::VehicleInterior(15, -1398.1f, 937.6f) && fm::VehicleInterior(7, -1398.1f, -217.0f));
+    CHECK(fm::VehicleInterior(4, -1320.9f, -602.4f) && fm::VehicleInterior(16, -1396.5f, 1245.8f));
+    CHECK(!fm::VehicleInterior(15, 2214.4f, -1150.5f) && !fm::VehicleInterior(3, 2496.0f, -1693.9f) && !fm::VehicleInterior(0, -1405.0f, 1000.0f));
     std::printf("teleports: %d places, interior ids checked, back to the last safe spot: ok\n", fm::kPlaceCount);
 }
 

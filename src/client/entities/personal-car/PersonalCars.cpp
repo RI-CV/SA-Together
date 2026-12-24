@@ -409,7 +409,8 @@ bool Hindered(CPlayerPed* me) {
            GetPad(0)->DisablePlayerControls || Ref<uint8_t>(0xA444A8) /* CTheScripts::bMiniGameInProgress */;
 }
 
-bool MayCall(std::string& error, bool& quiet) {
+// `driveIn`: the free spawner's vehicle, which may come into an interior made to be driven in (freeroam::kVehicleZones)
+bool MayCall(std::string& error, bool& quiet, bool driveIn = false) {
     quiet = false;
     CPlayerPed* me = core::IsPlayerReady() ? FindPlayerPed(0) : nullptr;
     if (!me) return false;
@@ -419,7 +420,8 @@ bool MayCall(std::string& error, bool& quiet) {
         quiet = true;
         return false;
     }
-    if (me->AreaCode() != 0) {
+    CVector at = me->GetPosition();
+    if (me->AreaCode() != 0 && !(driveIn && freeroam::VehicleInterior(me->AreaCode(), at.x, at.y))) {
         error = TR("Сначала выйдите из здания.", "Leave the building first.");
         return false;
     }
@@ -649,8 +651,12 @@ void StepComing() {
         float radius = RadiusOf(model);
         bool boat = KindOf(model) == KIND_BOAT;
         CVector from = me->GetPosition();
-        bool found = boat ? OnWater(from, pos, heading)
-                          : (g_coming.model >= 0 && Beside(me, radius, pos, heading)) || OnStreet(from, radius, pos, heading);
+        bool inside = me->AreaCode() != 0;  // a stadium: no street, no water there, only beside the player
+        bool found = inside ? !boat && g_coming.model >= 0 && Beside(me, radius, pos, heading)
+                            : boat ? OnWater(from, pos, heading)
+                                   : (g_coming.model >= 0 && Beside(me, radius, pos, heading)) || OnStreet(from, radius, pos, heading);
+        if (!found && inside)
+            return Fail(TR("Рядом нет места для транспорта.", "There is no room for the vehicle beside you."));
         if (!found)
             return Fail(boat ? TR("Рядом нет воды.", "There is no water nearby.") : TR("Рядом нет свободной улицы.", "There is no free street nearby."));
     }
@@ -1780,7 +1786,7 @@ const std::vector<Model>& Models() {
 
 bool Spawn(int model, std::string& error, bool& quiet) {
     quiet = false;
-    if (!SpawnerAllowed() || !IsVehicleModel(model) || !MayCall(error, quiet)) return false;
+    if (!SpawnerAllowed() || !IsVehicleModel(model) || !MayCall(error, quiet, true)) return false;
     if (g_coming.slot >= 0 || g_coming.model >= 0) {
         error = TR("Транспорт уже в пути.", "A vehicle is on its way already.");
         return false;

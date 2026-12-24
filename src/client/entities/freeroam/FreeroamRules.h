@@ -566,6 +566,26 @@ constexpr Place kPlaces[] = {
     {PLACE_MISSION, 6, 344.9f, 305.0f, 999.1f, 270.0f},       // 68 Millie's house (GF6)
 };
 constexpr int kPlaceCount = (int)(sizeof(kPlaces) / sizeof(kPlaces[0]));
+
+// The interiors made to be driven in: the stadiums (Dirt Track, 8-Track, Kickstart, Blood Bowl, the sumo's), each a circle
+// over the objects of data\maps\interior\stadint.ipl. Interior numbers are shared with other buildings (15 is the Jefferson
+// motel's too), so the place counts as much as the number. The free spawner brings its vehicle in there.
+struct VehicleZone {
+    int8_t area;
+    float x, y, radius;
+};
+constexpr VehicleZone kVehicleZones[] = {
+    {4, -1420.0f, -690.0f, 150.0f},   // Dirt Track
+    {7, -1405.0f, -255.0f, 140.0f},   // 8-Track
+    {14, -1420.0f, 1605.0f, 120.0f},  // Kickstart
+    {15, -1405.0f, 1000.0f, 170.0f},  // Blood Bowl
+    {16, -1396.5f, 1245.8f, 150.0f},  // the sumo's
+};
+inline bool VehicleInterior(int area, float x, float y) {
+    for (const VehicleZone& z : kVehicleZones)
+        if (z.area == area && std::hypot(x - z.x, y - z.y) <= z.radius) return true;
+    return false;
+}
 // A place the teleport takes: an interior 0..18 (the game has those), inside the map's square, above the sea's bed
 inline bool ValidPlace(const Place& p) {
     return p.group < PLACE_GROUPS && p.area >= 0 && p.area <= 18 && std::fabs(p.x) <= 3000.0f && std::fabs(p.y) <= 3000.0f &&
