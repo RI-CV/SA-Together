@@ -1,0 +1,18 @@
+#pragma once
+// The parts of a car moved, turned and resized (PartAdjust.h), in this game: only what is drawn, the car's collision stays.
+// For the parts the game adds to a car (spoilers, skirts, scoops, vents: each hangs on a frame of its own); not for those
+// that take the place of one of the car's own (wheels, exhausts, bumpers) nor for the ones with no model on the car
+// (nitro, hydraulics, the stereo).
+#include "entities/car-parts/PartAdjust.h"
+#include "shared/game/Game.h"
+
+namespace coop::carparts {
+
+bool Adjustable(game::CVehicle* v, int part);  // that part is on the car and can be moved
+Adjust Get(game::CVehicle* v, int part);
+// `part` is the one on the car's list (the left half of a pair; its right half follows, mirrored). Kept while the car
+// lives: the game making the part again finds it. False when the part cannot be moved.
+bool Set(game::CVehicle* v, int part, const Adjust& a);
+void Forget(game::CVehicle* v, int part);  // the part goes: put on again it stands where the game puts it
+
+}  // namespace coop::carparts

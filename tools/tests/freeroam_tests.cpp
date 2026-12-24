@@ -13,6 +13,7 @@
 #include "common/config/version/Version.h"
 #include "common/config/coop-ini/DefaultIni.h"
 #include "common/lib/ini/Ini.h"
+#include "entities/car-parts/PartAdjust.h"
 #include "entities/freeroam/FreeroamRules.h"
 
 using namespace coop;
@@ -464,6 +465,53 @@ static void PerPlayer() {
     std::printf("per player: heal and stars from the host, density, spectator, free camera, stats, weapons: ok\n");
 }
 
+// a part moved, turned and resized on its car (2.2.0): the limits, and a pair's right half the mirror image of its left one
+static void PartAdjust() {
+    namespace cp = coop::carparts;
+    cp::Adjust wild;
+    wild.move[0] = 9.0f, wild.move[1] = NAN, wild.move[2] = -9.0f;
+    wild.turn[0] = 999.0f, wild.turn[2] = -INFINITY;
+    wild.size = 50.0f;
+    cp::Adjust safe = wild.Safe();
+    CHECK(safe.move[0] == cp::kMaxMove && safe.move[1] == 0.0f && safe.move[2] == -cp::kMaxMove);
+    CHECK(safe.turn[0] == cp::kMaxTurn && safe.turn[2] == 0.0f && safe.size == cp::kMaxSize);
+    wild.size = NAN;
+    CHECK(wild.Safe().size == 1.0f && cp::Adjust{}.None() && !safe.None());
+
+    auto at = [](const cp::Pose& p, const float (&v)[3], int i) {
+        return v[0] * p.axis[0][i] + v[1] * p.axis[1][i] + v[2] * p.axis[2][i] + p.pos[i];
+    };
+    cp::Pose left;  // hangs turned, as some places of the game's cars do
+    const float hang[3] = {10, -20, 35};
+    for (auto& axis : left.axis) cp::Turn(axis, hang);
+    left.pos[0] = -0.9f, left.pos[1] = 0.3f, left.pos[2] = -0.2f;
+    cp::Pose same = cp::Place(left, {});
+    CHECK(!std::memcmp(&same, &left, sizeof same));  // not moved: exactly where the game had it
+    cp::Pose right = left;  // the mirror image through x = 0, of a shape that is itself mirrored (its own x turned round)
+    right.pos[0] = -left.pos[0];
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c) right.axis[r][c] = left.axis[r][c] * ((r == 0) != (c == 0) ? -1.0f : 1.0f);
+    cp::Adjust a;
+    a.move[0] = -0.1f, a.move[1] = 0.2f, a.move[2] = 0.05f;
+    a.turn[0] = 15, a.turn[1] = -25, a.turn[2] = 40;
+    a.size = 1.5f;
+    CHECK(a.Mirrored().Mirrored() == a);
+    cp::Pose l = cp::Place(left, a), r = cp::Place(right, a.Mirrored());
+    const float points[][3] = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.3f, -0.7f, 0.2f}};
+    for (const auto& v : points) {
+        const float other[3] = {-v[0], v[1], v[2]};
+        CHECK(std::fabs(at(l, v, 0) + at(r, other, 0)) < 1e-5f);
+        CHECK(std::fabs(at(l, v, 1) - at(r, other, 1)) < 1e-5f && std::fabs(at(l, v, 2) - at(r, other, 2)) < 1e-5f);
+    }
+    for (int i = 0; i < 3; ++i) {  // its size on every axis, still square
+        const float* u = l.axis[i];
+        const float* w = l.axis[(i + 1) % 3];
+        CHECK(std::fabs(std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]) - 1.5f) < 1e-5f);
+        CHECK(std::fabs(u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) < 1e-5f);
+    }
+    std::printf("workshop: a part moved, turned and resized, its pair mirrored: ok\n");
+}
+
 int main(int argc, char** argv) {
     std::filesystem::path dir = argc > 1 ? argv[1] : ".";
     MenuAccess();
@@ -474,6 +522,7 @@ int main(int argc, char** argv) {
     Ramps();
     Teleports();
     Tuning();
+    PartAdjust();
     PerPlayer();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

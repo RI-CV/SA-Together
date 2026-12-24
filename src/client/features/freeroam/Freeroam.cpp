@@ -16,6 +16,7 @@
 #include "common/api/protocol/Protocol.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
+#include "entities/car-parts/CarParts.h"
 #include "entities/freeroam/FreeroamState.h"
 #include "entities/player/Players.h"
 #include "entities/profile/Profile.h"
@@ -444,6 +445,7 @@ bool RemovePart(int group, std::string& error) {
     int part = Fitted(v, group);
     if (part < 0) return error = TR("Этой детали на машине нет.", "The car has no such part."), false;
     for (; part >= 0; part = Fitted(v, group)) {  // a group can hold parts of two kinds: a front and a back bullbar
+        carparts::Forget(v, part);
         Cmd(0x06E8).I(GetVehicleRef(v)).I(part).Run();  // REMOVE_VEHICLE_MOD
         // nitro, hydraulics and the stereo stay on the list (RemoveVehicleUpgrade returns early for them): as Vehicles' copies
         for (int s = 0; s < 15; ++s)
