@@ -13,6 +13,7 @@
 #include "common/config/version/Version.h"
 #include "common/config/coop-ini/DefaultIni.h"
 #include "common/lib/ini/Ini.h"
+#include "entities/car-parts/PartAdjust.h"
 #include "entities/freeroam/FreeroamRules.h"
 
 using namespace coop;
@@ -408,6 +409,10 @@ static void Tuning() {
         CHECK(n >= 0 && n < fm::kCarColours && p >= 0 && p < fm::kCarColours);
     }
     CHECK(fm::StepColour(126, 1) == 0 && fm::StepColour(0, -1) == 126);
+    CHECK(fm::StepPaintjob(-1, 1) == 0 && fm::StepPaintjob(2, 1) == -1 && fm::StepPaintjob(-1, -1) == 2 && fm::StepPaintjob(0, -1) == -1);
+    CHECK(fm::DirtLevel(-1.0f) == 0 && fm::DirtLevel(NAN) == 0 && fm::DirtLevel(7.9f) == 7 && fm::DirtLevel(1e9f) == 15);
+    CHECK(fm::CleanPercent(0) == 100 && fm::CleanPercent(fm::kMaxDirt) == 0);
+    for (int d = 1; d <= fm::kMaxDirt; ++d) CHECK(fm::CleanPercent(d) < fm::CleanPercent(d - 1) && fm::DirtLevel((float)d) == d);
     std::printf("tuning: 194 parts (171 to pick, 23 right halves) in %d groups, named, safe ids only: ok\n", (int)fm::PART_GROUPS);
 }
 
@@ -464,6 +469,184 @@ static void PerPlayer() {
     std::printf("per player: heal and stars from the host, density, spectator, free camera, stats, weapons: ok\n");
 }
 
+// a part moved, turned and resized on its car (2.2.0): the limits, and a pair's right half the mirror image of its left one
+static void PartAdjust() {
+    namespace cp = coop::carparts;
+    cp::Adjust wild;
+    wild.move[0] = 9.0f, wild.move[1] = NAN, wild.move[2] = -9.0f;
+    wild.turn[0] = 999.0f, wild.turn[2] = -INFINITY;
+    wild.size[0] = 50.0f, wild.size[1] = NAN, wild.size[2] = 0.0f;
+    cp::Adjust safe = wild.Safe();
+    CHECK(safe.move[0] == cp::kMaxMove && safe.move[1] == 0.0f && safe.move[2] == -cp::kMaxMove);
+    CHECK(safe.turn[0] == cp::kMaxTurn && safe.turn[2] == 0.0f);
+    CHECK(safe.size[0] == cp::kMaxSize && safe.size[1] == 1.0f && safe.size[2] == cp::kMinSize && cp::Adjust{}.None() && !safe.None());
+
+    auto at = [](const cp::Pose& p, const float (&v)[3], int i) {
+        return v[0] * p.axis[0][i] + v[1] * p.axis[1][i] + v[2] * p.axis[2][i] + p.pos[i];
+    };
+    cp::Pose left;  // hangs turned, as some places of the game's cars do
+    const float hang[3] = {10, -20, 35};
+    for (auto& axis : left.axis) cp::Turn(axis, hang);
+    left.pos[0] = -0.9f, left.pos[1] = 0.3f, left.pos[2] = -0.2f;
+    cp::Pose same = cp::Place(left, {});
+    CHECK(!std::memcmp(&same, &left, sizeof same));  // not moved: exactly where the game had it
+    cp::Pose right = left;  // the mirror image through x = 0, of a shape that is itself mirrored (its own x turned round)
+    right.pos[0] = -left.pos[0];
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c) right.axis[r][c] = left.axis[r][c] * ((r == 0) != (c == 0) ? -1.0f : 1.0f);
+    cp::Adjust a;
+    a.move[0] = -0.1f, a.move[1] = 0.2f, a.move[2] = 0.05f;
+    a.turn[0] = 15, a.turn[1] = -25, a.turn[2] = 40;
+    std::fill(std::begin(a.size), std::end(a.size), 1.5f);
+    CHECK(a.Mirrored().Mirrored() == a);
+    cp::Pose l = cp::Place(left, a), r = cp::Place(right, a.Mirrored());
+    const float points[][3] = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.3f, -0.7f, 0.2f}};
+    for (const auto& v : points) {
+        const float other[3] = {-v[0], v[1], v[2]};
+        CHECK(std::fabs(at(l, v, 0) + at(r, other, 0)) < 1e-5f);
+        CHECK(std::fabs(at(l, v, 1) - at(r, other, 1)) < 1e-5f && std::fabs(at(l, v, 2) - at(r, other, 2)) < 1e-5f);
+    }
+    cp::Adjust wide = a;  // stretched another way on each axis: the pair still is one
+    wide.size[0] = 3.0f, wide.size[1] = 0.5f, wide.size[2] = 1.2f;
+    cp::Pose wl = cp::Place(left, wide), wr = cp::Place(right, wide.Mirrored());
+    for (const auto& v : points) {
+        const float other[3] = {-v[0], v[1], v[2]};
+        CHECK(std::fabs(at(wl, v, 0) + at(wr, other, 0)) < 1e-5f);
+        CHECK(std::fabs(at(wl, v, 1) - at(wr, other, 1)) < 1e-5f && std::fabs(at(wl, v, 2) - at(wr, other, 2)) < 1e-5f);
+    }
+    cp::Adjust only;  // not turned: along the car's axes, whichever way the part hangs
+    only.size[1] = 2.0f;
+    cp::Pose longer = cp::Place(left, only);
+    for (const auto& v : points)
+        for (int i = 0; i < 3; ++i)
+            CHECK(std::fabs((at(longer, v, i) - left.pos[i]) - (at(left, v, i) - left.pos[i]) * (i == 1 ? 2.0f : 1.0f)) < 1e-5f);
+    // a wheel, stretched: however far it rolled its outline is the same, and steered it is the same shape turned
+    cp::Adjust oval;
+    oval.size[0] = 3.0f, oval.size[1] = 2.0f, oval.size[2] = 0.5f;
+    for (float steer : {0.0f, 30.0f, -35.0f, 180.0f, 205.0f})
+        for (float roll : {0.0f, 40.0f, 90.0f, 250.0f}) {
+            cp::Pose w;
+            const float turned[3] = {roll, 0, steer};
+            for (auto& axis : w.axis) cp::Turn(axis, turned);
+            cp::Pose o = cp::Place(w, oval, {0, 0, 0}, true);
+            float c = std::cos(steer * 3.14159265f / 180), s = std::sin(steer * 3.14159265f / 180);
+            for (int i = 0; i < 8; ++i) {  // points of its rim
+                float t = i * 0.785398f;
+                const float rim[3] = {0, std::cos(t), std::sin(t)}, axle[3] = {1, 0, 0};
+                float along = -at(o, rim, 0) * s + at(o, rim, 1) * c;
+                CHECK(std::fabs(at(o, rim, 0) * c + at(o, rim, 1) * s) < 1e-5f);  // in the wheel's own plane
+                CHECK(std::fabs(along * along / 4.0f + at(o, rim, 2) * at(o, rim, 2) / 0.25f - 1.0f) < 1e-4f);
+                CHECK(std::fabs(at(o, axle, 0) - 3.0f * c) < 1e-5f && std::fabs(at(o, axle, 1) - 3.0f * s) < 1e-5f);
+            }
+        }
+    for (int i = 0; i < 3; ++i) {  // its size on every axis, still square
+        const float* u = l.axis[i];
+        const float* w = l.axis[(i + 1) % 3];
+        CHECK(std::fabs(std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]) - 1.5f) < 1e-5f);
+        CHECK(std::fabs(u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) < 1e-5f);
+    }
+    // a part between the car's frame and its drawing: placed from a frame turned, sized and moved, it comes where it should
+    cp::Pose wheel;
+    const float rolled[3] = {130, 0, 25};
+    for (auto& axis : wheel.axis) {
+        cp::Turn(axis, rolled);
+        for (float& v : axis) v *= 0.8f;
+    }
+    wheel.pos[0] = 0.8f, wheel.pos[1] = 1.4f, wheel.pos[2] = -0.3f;
+    cp::Pose child, want = cp::Place(wheel, a), flat;
+    CHECK(cp::ChildAt(want, wheel, child));
+    cp::Pose back = cp::Within(child, wheel);
+    for (int i = 0; i < 3; ++i) {
+        CHECK(std::fabs(back.pos[i] - want.pos[i]) < 1e-5f);
+        for (int j = 0; j < 3; ++j) CHECK(std::fabs(back.axis[i][j] - want.axis[i][j]) < 1e-5f);
+    }
+    const float middle[3] = {0.4f, -2.1f, 0.1f};  // turned and grown about its middle: only the move moves that
+    cp::Pose grown = cp::Place(wheel, a, middle);
+    for (int i = 0; i < 3; ++i) CHECK(std::fabs(at(grown, middle, i) - at(wheel, middle, i) - a.move[i]) < 1e-5f);
+    for (auto& axis : flat.axis) axis[2] = 0.0f;
+    CHECK(!cp::ChildAt(want, flat, child));
+    // the menu's rows: whole steps, there and back to exactly nothing, the limits, a turn all the way round
+    for (int v = 0; v < cp::VALUES; ++v)
+        for (bool big : {false, true}) {
+            cp::Adjust m;
+            for (int i = 0; i < 4; ++i) m = cp::Stepped(m, (cp::Value)v, 1, big);
+            CHECK(!m.None() && cp::Shown(m, (cp::Value)v) > cp::Shown({}, (cp::Value)v));
+            for (int i = 0; i < 4; ++i) m = cp::Stepped(m, (cp::Value)v, -1, big);
+            CHECK(m.None());
+            for (int i = 0; i < 400; ++i) {
+                m = cp::Stepped(m, (cp::Value)v, i % 7 ? 1 : -1, big);
+                CHECK(m == m.Safe());
+            }
+            CHECK(cp::With(m, (cp::Value)v, cp::Shown({}, (cp::Value)v)).None());
+        }
+    cp::Adjust edge;
+    for (int i = 0; i < 260; ++i) edge = cp::Stepped(edge, cp::MOVE_Z, 1, false), edge = cp::Stepped(edge, cp::SIZE_X, -1, false);
+    CHECK(cp::Shown(edge, cp::MOVE_Z) == 250 && cp::Shown(edge, cp::SIZE_X) == 20 && cp::Shown(edge, cp::SIZE_Y) == 100);
+    for (int i = 0; i < 60; ++i) edge = cp::Stepped(edge, cp::SIZE_X, 1, true);
+    CHECK(cp::Shown(edge, cp::SIZE_X) == 500 && cp::Shown(edge, cp::SIZE_Z) == 100);
+    auto sizes = [](const cp::Adjust& s, int x, int y, int z) {
+        return cp::Shown(s, cp::SIZE_X) == x && cp::Shown(s, cp::SIZE_Y) == y && cp::Shown(s, cp::SIZE_Z) == z;
+    };
+    CHECK(cp::Resized(edge, 1, true) == edge && sizes(cp::Resized(edge, -1, true), 490, 90, 90));  // all at once, the stretch kept
+    cp::Adjust whole = cp::With({}, cp::SIZE_Y, 130);
+    for (int i = 0; i < 50; ++i) whole = cp::Resized(whole, 1, true);
+    CHECK(sizes(whole, 470, 500, 470));
+    for (int i = 0; i < 500; ++i) whole = cp::Resized(whole, -1, false);
+    CHECK(sizes(whole, 20, 50, 20));
+    CHECK(cp::Shown(cp::Stepped(cp::With({}, cp::TURN_Z, 180), cp::TURN_Z, 1, false), cp::TURN_Z) == -179);
+    CHECK(cp::Shown(cp::Stepped(cp::With({}, cp::TURN_Z, -179), cp::TURN_Z, -1, false), cp::TURN_Z) == 180);
+    // to the other games: at the end of the car's look, only for parts on the car, in the limits
+    int16_t on[cp::kCarParts];
+    std::fill(std::begin(on), std::end(on), (int16_t)-1);
+    on[0] = 1138, on[3] = 1026;
+    cp::Adjust spoiler = cp::With(cp::With({}, cp::MOVE_Z, 250), cp::TURN_X, -37), skirt = cp::With(cp::With({}, cp::MOVE_X, -8), cp::SIZE_X, 133);
+    skirt = cp::With(skirt, cp::SIZE_Z, 45);
+    const cp::Adjusted all{{1138, spoiler}, {1026, skirt}};
+    Writer w(proto::G_VEH_STATUS);
+    cp::WriteAdjusted(w, all);
+    CHECK(w.Size() == 1 + 1 + 2 * 20);
+    cp::Adjusted got;
+    Reader rd = ReaderOf(w, 1);
+    CHECK(cp::ReadAdjusted(rd, on, got) && got == all && rd.Remaining() == 0);  // exactly the owner's, to the last bit
+    on[3] = -1;
+    rd = ReaderOf(w, 1);
+    CHECK(cp::ReadAdjusted(rd, on, got) && got.size() == 1 && got.count(1138));
+    // kept with a personal vehicle (vehicles.ini)
+    on[3] = 1026;
+    std::string text = cp::AdjustedText(560, all);
+    CHECK(text == "560;1026 -8 0 0 0 0 0 133 100 45;1138 0 0 250 -37 0 0 100 100 100" && cp::AdjustedText(560, {}).empty());
+    CHECK(cp::AdjustedFrom(text, 560, on) == all);
+    CHECK(cp::AdjustedFrom(text, 562, on).empty() && cp::AdjustedFrom("", 560, on).empty());  // another car in its place
+    on[3] = -1;
+    CHECK(cp::AdjustedFrom(text, 560, on).size() == 1);
+    CHECK(cp::AdjustedFrom("560;1138 1 2;x;;1138 0 0 99999 0 0 0 100", 560, on)[1138].move[2] == cp::kMaxMove);
+    CHECK(cp::AdjustedFrom("560;1138 1 2 3 4 5 6;nonsense", 560, on).empty());
+    on[3] = 1026;  // kept before a part could be stretched: its one size is all three
+    cp::Adjusted first = cp::AdjustedFrom("560;1026 0 97 12 -2 0 0 113;1138 -203 -68 0 0 0 0 94", 560, on);
+    CHECK(first.size() == 2 && sizes(first[1026], 113, 113, 113) && sizes(first[1138], 94, 94, 94) && cp::Shown(first[1138], cp::MOVE_X) == -203);
+    CHECK(cp::AdjustedFrom(cp::AdjustedText(560, first), 560, on) == first);
+    on[3] = -1;
+    got = all;
+    Reader older(w.Data(), 0);  // a game before 2.2.0 drives it: what was there stays, but for a part taken off
+    CHECK(cp::ReadAdjusted(older, on, got) && got.size() == 1 && got[1138] == spoiler);
+    for (size_t cut = 2; cut < w.Size(); ++cut) {
+        Reader shorter(w.Data() + 1, cut - 1);
+        CHECK(!cp::ReadAdjusted(shorter, on, got) && got.empty());
+    }
+    Writer none(proto::G_VEH_STATUS), many(proto::G_VEH_STATUS), far(proto::G_VEH_STATUS);
+    cp::WriteAdjusted(none, {});
+    rd = ReaderOf(none, 1);
+    CHECK(none.Size() == 2 && cp::ReadAdjusted(rd, on, got) && got.empty());
+    many.U8(cp::kCarParts + 1);
+    rd = ReaderOf(many, 1);
+    CHECK(!cp::ReadAdjusted(rd, on, got));
+    far.U8(1), far.U16(1138);
+    for (int v = 0; v < cp::VALUES; ++v) far.I16(v % 2 ? 32767 : -32768);
+    rd = ReaderOf(far, 1);
+    CHECK(cp::ReadAdjusted(rd, on, got) && got.size() == 1 && got[1138] == got[1138].Safe() && got[1138].size[0] == cp::kMinSize && got[1138].size[1] == cp::kMaxSize);
+    std::printf("workshop: a part moved, turned and resized, its pair mirrored: ok\n");
+}
+
 int main(int argc, char** argv) {
     std::filesystem::path dir = argc > 1 ? argv[1] : ".";
     MenuAccess();
@@ -474,6 +657,7 @@ int main(int argc, char** argv) {
     Ramps();
     Teleports();
     Tuning();
+    PartAdjust();
     PerPlayer();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

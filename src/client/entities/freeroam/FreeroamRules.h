@@ -477,6 +477,11 @@ inline bool ShowPart(int part, bool standard, int vehicleSubClass, int vehicleMo
 }
 constexpr int kCarColours = 127;  // the game's colour table, 0..126
 inline int StepColour(int c, int step) { return ((c + step) % kCarColours + kCarColours) % kCarColours; }
+constexpr int kPaintjobs = 3;  // what the menu offers: -1 none, 0..2
+inline int StepPaintjob(int p, int step) { return ((p + 1 + step) % (kPaintjobs + 1) + kPaintjobs + 1) % (kPaintjobs + 1) - 1; }
+constexpr int kMaxDirt = 15;  // the game's levels of dirt on a car, 0 clean; the menu shows them as cleanliness
+inline int DirtLevel(float dirt) { return dirt > 0.0f ? (int)std::min(dirt, (float)kMaxDirt) : 0; }
+inline int CleanPercent(int dirt) { return ((kMaxDirt - dirt) * 100 + kMaxDirt / 2) / kMaxDirt; }
 
 // ---------------------------------------------------------------- teleports to places
 

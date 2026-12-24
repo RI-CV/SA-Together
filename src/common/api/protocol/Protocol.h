@@ -105,7 +105,7 @@ enum MsgId : uint8_t {
     G_VEH_REMOVE = 81,        // reliable: u16 netId, u8 1: the copy of another player's car cleared it off its spot (kept by none)
     G_VEH_SYNC = 82,          // unreliable
     G_VEH_OWNER = 83,         // ownership change request/announce
-    G_VEH_STATUS = 84,        // reliable: damage, colours, mods, locks, siren
+    G_VEH_STATUS = 84,        // reliable: damage, colours, mods, locks, siren; at its end (2.2.0) the parts moved in the workshop and the dirt
     G_VEH_HANDOVER = 85,      // reliable: u16 netId, u8 to: the owner gives its car away (its peds go before it)
     G_VEH_SCRIPT_FREE = 86,   // reliable: u16 netId: a script of this game let go of its car (a mirror here)
     G_PED_CREATE = 90,

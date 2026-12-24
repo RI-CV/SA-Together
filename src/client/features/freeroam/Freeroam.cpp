@@ -16,10 +16,13 @@
 #include "common/api/protocol/Protocol.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
+#include "entities/car-dirt/CarDirt.h"
+#include "entities/car-parts/CarParts.h"
 #include "entities/freeroam/FreeroamState.h"
 #include "entities/player/Players.h"
 #include "entities/profile/Profile.h"
 #include "entities/session/Flow.h"
+#include "entities/vehicle/Vehicles.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/config/Config.h"
 #include "shared/game/Game.h"
@@ -428,12 +431,15 @@ bool FitPart(int part, std::string& error) {
                           "This car has no place for that part: it was left off so the game does not crash."),
                false;
     }
+    std::vector<uint16_t> had(v->Upgrades(), v->Upgrades() + 15);
     int dummy = 0;
     Cmd(0x06E7).I(h).I(part).Out(&dummy).Run();  // ADD_VEHICLE_MOD
     if (!PartOn(part)) {  // its linked half has no place (app/patches), or the list of 15 is full
         LOGW("Freeroam: part %d did not go on car model %d", part, (int)v->ModelIndex());
         return error = TR("Деталь не встала на эту машину.", "The part did not go on this car."), false;
     }
+    for (uint16_t old : had)  // the one it took the place of goes with its adjustment, as one taken off
+        if (old != 0xFFFF && !PartOn(old)) carparts::Forget(v, old);
     LOGD("Freeroam: part %d on car model %d", part, (int)v->ModelIndex());
     return true;
 }
@@ -444,11 +450,32 @@ bool RemovePart(int group, std::string& error) {
     int part = Fitted(v, group);
     if (part < 0) return error = TR("Этой детали на машине нет.", "The car has no such part."), false;
     for (; part >= 0; part = Fitted(v, group)) {  // a group can hold parts of two kinds: a front and a back bullbar
+        carparts::Forget(v, part);
         Cmd(0x06E8).I(GetVehicleRef(v)).I(part).Run();  // REMOVE_VEHICLE_MOD
         // nitro, hydraulics and the stereo stay on the list (RemoveVehicleUpgrade returns early for them): as Vehicles' copies
         for (int s = 0; s < 15; ++s)
             if (v->Upgrades()[s] == (uint16_t)part) v->Upgrades()[s] = 0xFFFF;
     }
+    return true;
+}
+
+std::vector<int> AdjustableParts() {
+    std::vector<int> parts;
+    std::string error;
+    if (!Tunable(error)) return parts;
+    CVehicle* v = Driven(Me());
+    for (int s = 0; s < 15; ++s)
+        if (int part = v->Upgrades()[s]; part != 0xFFFF && freeroam::GroupOf(part) >= 0 && carparts::Adjustable(v, part)) parts.push_back(part);
+    return parts;
+}
+
+carparts::Adjust PartAdjust(int part) { return carparts::Get(Driven(Me()), part); }
+int PartOutwards(int part) { return carparts::Outwards(Driven(Me()), part); }
+
+bool AdjustPart(int part, const carparts::Adjust& a, std::string& error) {
+    if (!Tunable(error)) return false;
+    if (!PartOn(part) || !carparts::Set(Driven(Me()), part, a))
+        return error = TR("Этой детали на машине нет.", "The car has no such part."), false;
     return true;
 }
 
@@ -469,11 +496,30 @@ bool SetCarColour(int which, int colour, std::string& error) {
     return true;
 }
 
+int Paintjob() {
+    CVehicle* v = Driven(Me());
+    return v ? PaintjobOf(v) : -1;
+}
+
 bool SetPaintjob(int index, std::string& error) {
     if (!Tunable(error)) return false;
-    if (index < 0 || index > 2) return false;
+    if (index == -1) return TakePaintjobOff(Driven(Me())), true;
+    if (index < 0 || index >= freeroam::kPaintjobs) return false;
     // CVehicle::SetRemap reads the model's paintjob at that index: a car without one stays as it is
     Cmd(0x06ED).I(GetVehicleRef(Driven(Me()))).I(index).Run();  // GIVE_VEHICLE_PAINTJOB
+    return true;
+}
+
+int CarDirt() {
+    CVehicle* v = Driven(Me());
+    return v ? freeroam::DirtLevel(v->Dirt()) : 0;
+}
+
+bool DirtShows() { return cardirt::Shows(Driven(Me())); }
+
+bool SetCarDirt(int level, std::string& error) {
+    if (!Tunable(error)) return false;
+    ShowDirt(Driven(Me()), std::clamp(level, 0, freeroam::kMaxDirt));
     return true;
 }
 

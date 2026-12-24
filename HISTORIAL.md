@@ -32,6 +32,30 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 7. **Firma (desde 2.0.3):** en el PC del mantenedor, `py -3 tools/sign_release.py vX.Y.Z` descarga el zip del borrador, firma la lista de sus archivos (Ed25519) con la clave privada de `%USERPROFILE%\SA-Together-firma\release-signing.key`, sube `SA-Together-vX.Y.Z.sig` y, si se confirma, publica la release. Sin `.sig` el lanzador no instala la versión. La clave privada nunca se sube a GitHub, ni a un secreto de la CI, ni se comparte; guardar una copia fuera del PC (memoria USB o gestor de contraseñas). Las releases anteriores a 2.0.3 se pueden firmar igual para que sigan instalándose desde el lanzador.
 8. **Versiones de prueba (`preX.Y.Z`):** para probar un cambio antes de publicarlo, `git tag -a pre2.1.0 -m "Prueba de la 2.1.0"` y `git push origin pre2.1.0` (si hace falta repetir: `pre2.1.0-2`, `pre2.1.0-3`). La CI las publica solas como **pre-release** (no borrador), "SA:Together prueba pre2.1.0", con el zip y `sa_together.exe`; el juego dice `2.1.0-pre` (`2.1.0-pre2` para `pre2.1.0-2`) en F9, los registros y `crash.log`. No cuentan como versión: no se firman, el lanzador las lista con una etiqueta morada «pre» pero no las instala (ni como última versión ni como actualización) y se instalan a mano (extraer el zip sobre el juego). Sus notas son las de la sección `## X.Y.Z` de este archivo, que debe existir. Al publicar la definitiva (`vX.Y.Z`), las pruebas se conservan.
 
+## 2.2.0 — 2026-12-24 (MINOR; etiqueta `v2.2.0`)
+
+Sube `MINOR`: el Taller del Mod Menú permite ajustar cada pieza, quitar los vinilos y elegir la limpieza del auto. Cambia el cliente (`coop.asi`); el servidor y el lanzador solo cambian de número. El protocolo sigue en 68: se juega con la 2.1.x y con las 2.0.x (estas, en partidas de hasta 4 jugadores).
+
+### Novedades y cambios
+- **Ajustar una pieza** (Mod Menú › Taller, al final): todas las piezas del Taller que se ven en el auto (alerones, faldones, techos, capós, faros, tomas de aire, defensas, ruedas, escapes y parachoques) se pueden mover (±250 cm en tres ejes), girar (tres ejes) y estirar por separado a lo ancho, a lo largo y a lo alto (20-500 %); «Tamaño completo» cambia las tres medidas a la vez. Las flechas cambian cada valor, con paso pequeño (1 cm, 1°, 1 %) o grande (5 cm, 15°, 10 %); Enter repone esa fila y «Restablecer todo», la pieza entera. En las parejas, la otra mitad se ajusta en espejo; las cuatro ruedas cambian a la vez y mantienen su sitio, inclinación y forma al rodar.
+- El ajuste se conserva al reparar el auto y se olvida al quitar la pieza o cambiarla por otra.
+- **Los demás jugadores ven el ajuste**, en vivo y al entrar a la partida, y sigue al auto cuando lo conduce otro. Viaja al final de `G_VEH_STATUS` (el aspecto del auto), donde una versión anterior deja de leer: quien tenga la 2.1.x o la 2.0.x juega igual y ve la pieza en su sitio normal. Si conduce el auto, el ajuste se conserva para los demás.
+- **Los vehículos personales guardan el ajuste** en `coop\vehicles.ini` (clave `adjusted`): vuelve al sacar el vehículo, en otra sesión y al recuperarlo tras destruirse.
+- No se ajustan el nitro, la hidráulica ni los altavoces: no tienen dibujo en el auto.
+- **Quitar el vinilo** (Taller, «Vinilo»): antes de los tres vinilos está «sin vinilo», que deja la pintura normal. La fila empieza en el que lleva el auto. Los demás jugadores también lo ven quitado.
+- **Limpieza** (Taller): del 100 % (limpio) al 0 % (cubierto de suciedad), en los 16 niveles del juego; Enter lava el auto. Al andar por tierra se vuelve a ensuciar y la lluvia lo limpia. Todos los jugadores ven el mismo nivel (viaja al final de `G_VEH_STATUS`) y los vehículos personales lo guardan (clave `dirt`).
+
+### Problemas conocidos resueltos
+- **Escapes:** desde la 2.1.0 no se podía poner ninguno, ni en el Mod Menú ni en los talleres del juego: la comprobación de si el auto tiene sitio para una pieza rechazaba todos los escapes. Vuelven a ponerse en los autos que lo tienen.
+- **La suciedad de los autos se ve:** el juego lleva la cuenta de lo sucio que está cada auto, pero no la dibujaba: todos se veían igual, con la mancha completa. Ahora cada uno muestra la suya, también los del tráfico, así que muchos se verán más limpios que antes.
+- **Mod Menú:** la ayuda del pie se salía del panel cuando era larga. Ahora ocupa hasta dos líneas dentro de él.
+
+### Problemas conocidos
+- Solo se guarda en los vehículos personales: un auto dejado en el garaje de un escondite vuelve con sus piezas en el sitio normal, porque el registro del juego no tiene lugar para el ajuste.
+- Es solo visual: no cambia las colisiones ni la altura del auto (unas ruedas más grandes se hunden en el suelo y en la carrocería), y el humo del escape sale de donde salía. Sin probar con autos de mods.
+- La suciedad no se nota en los autos que admiten vinilos (Sultan, Elegy y otros) ni en vehículos sin la textura de suciedad del juego: ahí la fila «Limpieza» aparece desactivada.
+- Un jugador con la 2.1.x o la 2.0.x sigue viendo el vinilo que se quitó.
+
 ## 2.1.1 — 2026-12-24 (PATCH; etiqueta `v2.1.1`)
 
 Sube `PATCH`: corrige un cierre del juego y un límite que no se aplicaba. **Conviene actualizar desde la 2.1.0.** Cambia el cliente (`coop.asi`); el servidor y el lanzador solo cambian de número. El protocolo sigue en 68: se juega con la 2.1.0 y con las 2.0.x (estas, en partidas de hasta 4 jugadores).

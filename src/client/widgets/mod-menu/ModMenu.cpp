@@ -38,7 +38,7 @@ namespace fm = coop::freeroam;
 
 enum PageId {
     P_ROOT, P_VEHICLES, P_MODELS, P_WORKSHOP, P_RAMPS, P_TELEPORT, P_PLACES, P_PLAYERS, P_PLAYER, P_ME, P_STATS, P_WEAPONS,
-    P_WEAPON_GROUP, P_CAMERA, P_WORLD, P_CHEATS
+    P_WEAPON_GROUP, P_CAMERA, P_WORLD, P_CHEATS, P_ADJUST
 };
 
 struct Entry {
@@ -68,6 +68,7 @@ uint64_t g_noticeUntil = 0;
 // the choices a row keeps until Enter
 int g_weather = 1, g_hour = 12, g_minute = 0, g_stars = 0, g_paint = 0, g_weaponMode = 0, g_weaponAmmo = 1;
 bool g_hideHud = true;
+bool g_bigStep = false;  // a part's adjustment: 5 cm, 15 degrees, 10 % at a time, else one
 int g_partPick[fm::PART_GROUPS];
 int g_tunedModel = -1;
 constexpr int kAmmoSteps[] = {100, 500, fm::kMaxAmmo};
@@ -403,6 +404,7 @@ const char* PageTitle(const Level& l) {
         case P_CAMERA: return TR("Камера", "Camera");
         case P_WORLD: return TR("Мир и обстановка", "World and ambience");
         case P_CHEATS: return TR("Читы", "Cheats");
+        case P_ADJUST: return PartGroupName(fm::GroupOf(l.arg));
         default: return TR("Мод-меню", "Mod Menu");
     }
 }
@@ -484,16 +486,29 @@ void BuildWorkshop(Entries& e) {
     if (model != g_tunedModel) {  // another car: the choices start from its own parts
         g_tunedModel = model;
         for (int g = 0; g < fm::PART_GROUPS; ++g) g_partPick[g] = fr::FittedPart(g);
-        g_paint = 0;
+        g_paint = fr::Paintjob();
     }
     for (int which = 0; which < 2; ++which) {
         Entry& c = Add(e, which ? TR("Цвет 2", "Colour 2") : TR("Цвет 1", "Colour 1"), Format("%d", fr::CarColour(which)));
         c.step = [which](int d) { Do([&](std::string& err) { return fr::SetCarColour(which, fm::StepColour(fr::CarColour(which), d), err); }); };
     }
-    Entry& paint = Add(e, TR("Винил", "Paintjob"), Format("%d", g_paint + 1));
-    paint.step = [](int d) { g_paint = (g_paint + d + 3) % 3; };
-    paint.enter = [] { Do([](std::string& err) { return fr::SetPaintjob(g_paint, err); }); };
-    paint.hint = TR("Есть не у всех машин: у других ничего не меняется.", "Only some cars have them: the others stay as they are.");
+    Entry& paint = Add(e, TR("Винил", "Paintjob"), g_paint < 0 ? TR("без винила", "no paintjob") : Format("%d", g_paint + 1));
+    paint.valueColour = g_paint == fr::Paintjob() ? sa::kGood : sa::kText;  // as it is on the car
+    paint.step = [](int d) { g_paint = fm::StepPaintjob(g_paint, d); };
+    paint.enter = [] {
+        if (g_paint < 0) Do([](std::string& err) { return fr::SetPaintjob(-1, err); }, TR("Винил снят.", "The paintjob is off."));
+        else Do([](std::string& err) { return fr::SetPaintjob(g_paint, err); });
+    };
+    paint.hint = TR("Стрелки: выбрать, Enter: нанести (\"без винила\": снять). Есть не у всех машин.",
+                    "Arrows: pick one, Enter: put it on (\"no paintjob\": take it off). Only some cars have them.");
+    Entry& clean = Add(e, TR("Чистота", "Cleanliness"), Format("%d %%", fm::CleanPercent(fr::CarDirt())));
+    clean.enabled = fr::DirtShows();
+    clean.step = [](int d) { Do([d](std::string& err) { return fr::SetCarDirt(fr::CarDirt() - d, err); }); };
+    clean.enter = [] { Do([](std::string& err) { return fr::SetCarDirt(0, err); }, TR("Машина чистая.", "The car is clean.")); };
+    clean.hint = !clean.enabled ? TR("Краска этой машины не показывает грязь: так у машин с винилами.",
+                                     "This car's paint shows no dirt: the ones that take a paintjob are like that.")
+                                : TR("100 %: чистая. Enter: вымыть. В пути она снова пачкается.",
+                                     "100 %: clean. Enter: wash it. It gets dirty again on the road.");
     Header(e, TR("Детали (* с другой машины)", "Parts (* from another car)"));
     for (const fm::PartList& list : fm::Parts()) {
         int g = list.group;
@@ -519,6 +534,78 @@ void BuildWorkshop(Entries& e) {
         x.hint = car.empty() ? TR("Стрелки: выбрать деталь, Enter: поставить (\"нет\": снять).", "Arrows: pick a part, Enter: put it on (\"none\": take it off).")
                              : Format(TR("Для %s. Стрелки: выбрать, Enter: поставить.", "Made for the %s. Arrows: pick, Enter: put it on."), car.c_str());
     }
+    // at the end, so that a part put on or taken off moves no row above. Not what has no
+    // model on it (nitro, hydraulics, the stereo)
+    std::vector<int> parts = fr::AdjustableParts();
+    Header(e, TR("Подогнать деталь", "Adjust a part"));
+    if (parts.empty()) {
+        Entry& none = Add(e, TR("Нечего подгонять", "Nothing to adjust yet"));
+        none.enabled = false;
+        none.hint = TR("Поставьте деталь. Нитро, гидравлика и сабвуфер не видны снаружи.", "Put on a part. Nitro, hydraulics and the stereo have nothing to see.");
+    }
+    for (int part : parts) {
+        bool moved = !fr::PartAdjust(part).None();
+        Entry& x = Opens(e, PartGroupName(fm::GroupOf(part)), P_ADJUST, part, moved ? TR("подогнана", "adjusted") : "");
+        x.valueColour = sa::kGood;
+        x.hint = TR("Сдвинуть, повернуть и растянуть.", "Move it, turn it and stretch it.");
+    }
+}
+
+// a part of our car moved, turned and resized: each row a value, Enter puts it back
+void BuildAdjust(Entries& e, int part) {
+    namespace cp = coop::carparts;
+    std::vector<int> parts = fr::AdjustableParts();
+    if (std::find(parts.begin(), parts.end(), part) == parts.end()) {
+        Add(e, TR("Этой детали на машине нет.", "The car has no such part.")).enabled = false;
+        return;
+    }
+    cp::Adjust now = fr::PartAdjust(part);
+    int out = fr::PartOutwards(part);
+    bool wheels = fm::GroupOf(part) == fm::PART_WHEELS;
+    Entry& big = Add(e, TR("Шаг", "Step"), g_bigStep ? TR("крупный", "big") : TR("мелкий", "small"));
+    big.step = [](int) { g_bigStep = !g_bigStep; };
+    big.hint = TR("Мелкий: 1 см, 1° и 1 %. Крупный: 5 см, 15° и 10 %.", "Small: 1 cm, 1° and 1 %. Big: 5 cm, 15° and 10 %.");
+    std::string hint = wheels ? TR("Стрелки: изменить, Enter: как было. Все четыре колеса сразу.", "Arrows: change, Enter: as it was. All four wheels at once.")
+                       : out ? TR("Стрелки: изменить, Enter: как было. Вторая половина повторяет.", "Arrows: change, Enter: as it was. The other half follows.")
+                           : TR("Стрелки: изменить, Enter: как было.", "Arrows: change, Enter: as it was.");
+    // sign: which way the right arrow goes; a pair's sideways is outwards and its turns are its left half's
+    auto row = [&](const char* label, cp::Value v, const char* unit, int sign) {
+        int shown = cp::Shown(now, v), own = cp::Shown({}, v);
+        Entry& x = Add(e, label, v >= cp::SIZE_X || shown == 0 ? Format("%d%s", shown, unit) : Format("%+d%s", shown * sign, unit));
+        x.valueColour = shown == own ? sa::kText : sa::kGood;
+        x.step = [part, v, sign](int d) {
+            Do([&](std::string& err) { return fr::AdjustPart(part, cp::Stepped(fr::PartAdjust(part), v, d * sign, g_bigStep), err); });
+        };
+        x.enter = [part, v, own] {
+            Do([&](std::string& err) { return fr::AdjustPart(part, cp::With(fr::PartAdjust(part), v, own), err); });
+        };
+        x.hint = hint;
+    };
+    row(TR("Вперёд / назад", "Forward / back"), cp::MOVE_Y, TR(" см", " cm"), 1);
+    row(TR("Выше / ниже", "Up / down"), cp::MOVE_Z, TR(" см", " cm"), 1);
+    row(out ? TR("Наружу / внутрь", "Outwards / inwards") : TR("Вправо / влево", "Right / left"), cp::MOVE_X, TR(" см", " cm"), out ? out : 1);
+    if (!wheels) row(TR("Наклон вперёд / назад", "Tilt forward / back"), cp::TURN_X, "°", 1);  // a wheel rolls that way by itself
+    row(TR("Наклон вбок", "Tilt sideways"), cp::TURN_Y, "°", out ? out : 1);
+    row(TR("Поворот", "Turn"), cp::TURN_Z, "°", out ? out : 1);
+    row(TR("Ширина", "Width"), cp::SIZE_X, " %", 1);
+    row(TR("Длина", "Length"), cp::SIZE_Y, " %", 1);
+    row(TR("Высота", "Height"), cp::SIZE_Z, " %", 1);
+    int wide = cp::Shown(now, cp::SIZE_X), along = cp::Shown(now, cp::SIZE_Y), high = cp::Shown(now, cp::SIZE_Z);
+    bool even = wide == along && along == high;
+    Entry& size = Add(e, TR("Размер целиком", "Whole size"), even ? Format("%d %%", wide) : TR("растянута", "stretched"));
+    size.valueColour = even && wide == 100 ? sa::kText : sa::kGood;
+    size.step = [part](int d) {
+        Do([&](std::string& err) { return fr::AdjustPart(part, cp::Resized(fr::PartAdjust(part), d, g_bigStep), err); });
+    };
+    size.enter = [part] {
+        cp::Adjust a = fr::PartAdjust(part);
+        std::fill(std::begin(a.size), std::end(a.size), 1.0f);
+        Do([&](std::string& err) { return fr::AdjustPart(part, a, err); });
+    };
+    size.hint = hint;
+    Entry& reset = Add(e, TR("Вернуть всё как было", "Put it all back"));
+    reset.enabled = !now.None();
+    reset.enter = [part] { Do([part](std::string& err) { return fr::AdjustPart(part, {}, err); }, TR("Деталь на своём месте.", "The part is where it was.")); };
 }
 
 void BuildRamps(Entries& e) {
@@ -769,6 +856,7 @@ Entries Build(const Level& l) {
         case P_CAMERA: BuildCamera(e); break;
         case P_WORLD: BuildWorld(e); break;
         case P_CHEATS: BuildCheats(e); break;
+        case P_ADJUST: BuildAdjust(e, l.arg); break;
     }
     return e;
 }
@@ -887,6 +975,10 @@ void RenderModMenu() {
     while (g_stack.size() > 1 && g_stack.back().page == P_PLAYER && g_stack.back().arg != Net().MyId() &&
            !Net().Peers().count((uint8_t)g_stack.back().arg))
         g_stack.pop_back();
+    if (g_stack.back().page == P_ADJUST) {  // out of the car, or the part is off it: back to the workshop
+        std::vector<int> parts = fr::AdjustableParts();
+        if (std::find(parts.begin(), parts.end(), g_stack.back().arg) == parts.end()) g_stack.pop_back();
+    }
     auto& g = Gfx();
     float s = g.Scale(), H = g.Height();
     // between the chat (its lines end at about a third of the screen) and the radar (from three quarters down)
@@ -901,13 +993,14 @@ void RenderModMenu() {
     // the title: the page and where it is
     std::string title = PageTitle(l);
     FontId tf = FONT_MENU;
-    g.Text(tf, x + pad, cy, sa::Fit(title, w - 2 * pad - 60 * s, tf), sa::kLit);
+    title = sa::Fit(title, w - 2 * pad - 60 * s, tf);  // before Text: it may change the font
+    g.Text(tf, x + pad, cy, title, sa::kLit);
     g.Text(FONT_MENU_SMALL, x + w - pad, cy + 6 * s, TR("Freeroam", "Freeroam"), sa::kGold, TEXT_SHADOW | TEXT_RIGHT);
     cy += g.LineHeight(FONT_MENU) + 6 * s;
     g.Rect(x + pad, cy, w - 2 * pad, 1 * s, sa::kLine);
     cy += 6 * s;
     float rowH = g.LineHeight(FONT_SMALL) + 9 * s;
-    float footH = g.LineHeight(FONT_MENU_SMALL) * 2 + 16 * s;
+    float footH = g.LineHeight(FONT_SMALL) * 2 + g.LineHeight(FONT_MENU_SMALL) + 18 * s;
     int rows = std::max(3, (int)((bottom - footH - cy) / rowH));
     if (l.sel < l.top) l.top = l.sel;
     if (l.sel >= l.top + rows) l.top = l.sel - rows + 1;
@@ -918,7 +1011,8 @@ void RenderModMenu() {
         float ty = cy + (rowH - g.LineHeight(FONT_SMALL)) / 2;
         if (r.header) {
             FontId f = FONT_MENU_SMALL;
-            g.Text(f, x + pad, ty + 3 * s, sa::Fit(r.label, w - 2 * pad, f), sa::kQuiet);
+            std::string text = sa::Fit(r.label, w - 2 * pad, f);
+            g.Text(f, x + pad, ty + 3 * s, text, sa::kQuiet);
             cy += rowH;
             continue;
         }
@@ -953,11 +1047,13 @@ void RenderModMenu() {
     uint32_t colour = sa::kName;
     if (!g_notice.empty() && NowMs() < g_noticeUntil) line = g_notice, colour = g_noticeColour;
     else if (l.sel < (int)e.size()) line = e[l.sel].hint;
-    FontId nf = FONT_MENU_SMALL;
-    if (!line.empty()) g.Text(nf, x + pad, fy, sa::Fit(line, w - 2 * pad, nf), colour);
+    std::vector<std::wstring> lines = g.Wrap(FONT_SMALL, Widen(line), w - 2 * pad);
+    if (lines.size() > 2) lines[1] += L"...", lines.resize(2);
+    for (size_t i = 0; i < lines.size(); ++i) g.TextW(FONT_SMALL, x + pad, fy + i * g.LineHeight(FONT_SMALL), lines[i], colour);
     FontId kf = FONT_MENU_SMALL;
     std::string keys = Format(TR("Стрелки, Enter, Backspace: назад. %s: закрыть", "Arrows, Enter, Backspace: back. %s: close"), KeyLabel(Cfg().modMenuKey).c_str());
-    g.Text(kf, x + pad, fy + g.LineHeight(FONT_MENU_SMALL) + 4 * s, sa::Fit(keys, w - 2 * pad, kf), sa::kQuiet);
+    keys = sa::Fit(keys, w - 2 * pad, kf);
+    g.Text(kf, x + pad, bottom - g.LineHeight(kf) - 6 * s, keys, sa::kQuiet);
 }
 
 }  // namespace coop::ui

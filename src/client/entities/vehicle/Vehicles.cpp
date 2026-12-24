@@ -8,6 +8,7 @@
 #include "common/api/protocol/Protocol.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
+#include "entities/car-parts/CarParts.h"
 #include "entities/freeroam/FreeroamRules.h"
 #include "entities/mission/Mission.h"
 #include "entities/ped/Peds.h"
@@ -125,16 +126,34 @@ VehicleLook CaptureLook(CVehicle* v) {
     memcpy(l.colors, v->Colors(), 4);
     memcpy(l.upgrades, v->Upgrades(), sizeof(l.upgrades));
     l.lock = (uint8_t)v->DoorLock();
-    int pj = -1;
-    Cmd(0x0988).I(GetVehicleRef(v)).Out(&pj).Run();  // GET_CURRENT_VEHICLE_PAINTJOB
-    l.paintjob = (int8_t)pj;
+    l.adjusted = carparts::AllOf(v);
+    l.paintjob = (int8_t)PaintjobOf(v);
+    l.dirt = (int8_t)freeroam::DirtLevel(v->Dirt());
     return l;
 }
 }  // namespace
 
+int PaintjobOf(CVehicle* v) {
+    int pj = -1;
+    Cmd(0x0988).I(GetVehicleRef(v)).Out(&pj).Run();  // GET_CURRENT_VEHICLE_PAINTJOB
+    int16_t coming = Field<int16_t>(v, 0x59A);       // CVehicle::m_wRemapTxd: asked for; the one on it is at 0x598
+    void* mi = pj < 0 && coming != -1 ? ModelInfoOf(v->ModelIndex()) : nullptr;
+    for (int i = 0; mi && i < 4; ++i)
+        if (Field<int16_t>(mi, 0x2FA + i * 2) == coming) return i;  // CVehicleModelInfo's four paintjobs
+    return pj;
+}
+void TakePaintjobOff(CVehicle* v) {
+    CallMethod<0x6D0C00>(v, -1);        // CVehicle::SetRemap: lets go of its texture
+    Field<int16_t>(v, 0x59A) = -1;  // with none on yet it returns early, and the one asked for would still come
+}
+void ShowDirt(CVehicle* v, int level) {
+    if (level >= 0 && freeroam::DirtLevel(v->Dirt()) != level) v->Dirt() = (float)std::min(level, freeroam::kMaxDirt);
+}
+
 bool VehicleLook::operator==(const VehicleLook& o) const {
     return !memcmp(colors, o.colors, 4) && !memcmp(upgrades, o.upgrades, sizeof(upgrades)) && paintjob == o.paintjob &&
-           !memcmp(damage, o.damage, sizeof(damage)) && !memcmp(bikeTyres, o.bikeTyres, 2) && lock == o.lock;
+           !memcmp(damage, o.damage, sizeof(damage)) && !memcmp(bikeTyres, o.bikeTyres, 2) && lock == o.lock &&
+           adjusted == o.adjusted && dirt == o.dirt;
 }
 
 bool IsSyncableVehicle(CVehicle* v) { return !v->IsTrain(); }
@@ -309,6 +328,8 @@ void Vehicles::SendLook(NetVehicle& nv) {
     w.Raw(nv.look.damage, sizeof(nv.look.damage));
     w.Raw(nv.look.bikeTyres, 2);
     w.U8(nv.look.lock);
+    carparts::WriteAdjusted(w, nv.look.adjusted);
+    w.U8((uint8_t)nv.look.dirt);
     Net().Send(proto::CH_RELIABLE, w);
 }
 
@@ -323,6 +344,9 @@ void Vehicles::HandleStatus(uint8_t from, Reader& r) {
     l.lock = r.U8();
     NetVehicle* nv = Find(id);
     if (!r.Ok() || !nv || nv->owner != from) return;
+    l.adjusted = nv->look.adjusted;
+    if (!carparts::ReadAdjusted(r, l.upgrades, l.adjusted)) return;
+    l.dirt = r.Remaining() ? (int8_t)std::min<int>(r.U8(), freeroam::kMaxDirt) : nv->look.dirt;
     nv->look = l;
     nv->hasLook = true;
 }
@@ -332,6 +356,7 @@ void Vehicles::ApplyLook(NetVehicle& nv) {
     CVehicle* v = nv.veh;
     memcpy(v->Colors(), nv.look.colors, 4);
     int h = nv.handle;
+    carparts::Show(v, nv.look.adjusted);  // before the parts: one put on below goes straight to its place
     // The parts as a set, in whatever order they come. CVehicle::m_anUpgrades is a list in the order they went on
     // (AddVehicleUpgrade 0x6E3290: where the part it replaces was, else the first free place), and a phone sends them by
     // their place on the car (GET_CURRENT_CAR_MOD): compared place by place, every half second the copy of a phone's
@@ -360,11 +385,12 @@ void Vehicles::ApplyLook(NetVehicle& nv) {
         int dummy = 0;
         Cmd(0x06E7).I(h).I(want).Out(&dummy).Run();         // ADD_VEHICLE_MOD
     }
-    int pj = -1;
-    Cmd(0x0988).I(h).Out(&pj).Run();  // GET_CURRENT_VEHICLE_PAINTJOB
+    int pj = PaintjobOf(v);
+    if (nv.look.paintjob == -1 && pj >= 0) TakePaintjobOff(v);
     // CVehicle::SetRemap reads the model's four paintjobs at that index, unchecked
     if (nv.look.paintjob >= 0 && nv.look.paintjob < 4 && pj != nv.look.paintjob)
         Cmd(0x06ED).I(h).I(nv.look.paintjob).Run();  // GIVE_VEHICLE_PAINTJOB
+    ShowDirt(v, nv.look.dirt);
     // against the owner's damage last shown, not the live state: the rebuild itself rewrites some of it (a door that
     // cannot be damaged, CAutomobile::SetDoorDamage), and the copy was rebuilt twice a second with parts falling each time
     if (HasDamageManager(v) && (nv.damageOn != v || memcmp(nv.damageShown, nv.look.damage, sizeof(nv.damageShown)))) {
