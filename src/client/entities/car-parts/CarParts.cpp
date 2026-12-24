@@ -194,7 +194,7 @@ void HangAt(CVehicle* v, void* frame, void* car, int kind, bool second, const Ad
     if (second) own.pos[0] = SecondAt(car);
     Pose at = Within(own, base);
     bool other = kind == kWheels ? at.pos[0] > 0.0f : second && Paired(car);
-    if (ChildAt(Place(at, other ? a.Mirrored() : a, middle), base, child)) WritePose(frame, child);
+    if (ChildAt(Place(at, other ? a.Mirrored() : a, middle, kind == kWheels), base, child)) WritePose(frame, child);
 }
 
 void PutBack(const Drawn& d) {  // on the car's own frame, as the game has it

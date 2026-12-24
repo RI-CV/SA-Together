@@ -534,7 +534,7 @@ void BuildWorkshop(Entries& e) {
         bool moved = !fr::PartAdjust(part).None();
         Entry& x = Opens(e, PartGroupName(fm::GroupOf(part)), P_ADJUST, part, moved ? TR("подогнана", "adjusted") : "");
         x.valueColour = sa::kGood;
-        x.hint = TR("Сдвинуть, повернуть и изменить размер.", "Move it, turn it and change its size.");
+        x.hint = TR("Сдвинуть, повернуть и растянуть.", "Move it, turn it and stretch it.");
     }
 }
 
@@ -552,10 +552,13 @@ void BuildAdjust(Entries& e, int part) {
     Entry& big = Add(e, TR("Шаг", "Step"), g_bigStep ? TR("крупный", "big") : TR("мелкий", "small"));
     big.step = [](int) { g_bigStep = !g_bigStep; };
     big.hint = TR("Мелкий: 1 см, 1° и 1 %. Крупный: 5 см, 15° и 10 %.", "Small: 1 cm, 1° and 1 %. Big: 5 cm, 15° and 10 %.");
+    std::string hint = wheels ? TR("Стрелки: изменить, Enter: как было. Все четыре колеса сразу.", "Arrows: change, Enter: as it was. All four wheels at once.")
+                       : out ? TR("Стрелки: изменить, Enter: как было. Вторая половина повторяет.", "Arrows: change, Enter: as it was. The other half follows.")
+                           : TR("Стрелки: изменить, Enter: как было.", "Arrows: change, Enter: as it was.");
     // sign: which way the right arrow goes; a pair's sideways is outwards and its turns are its left half's
     auto row = [&](const char* label, cp::Value v, const char* unit, int sign) {
         int shown = cp::Shown(now, v), own = cp::Shown({}, v);
-        Entry& x = Add(e, label, v == cp::SIZE || shown == 0 ? Format("%d%s", shown, unit) : Format("%+d%s", shown * sign, unit));
+        Entry& x = Add(e, label, v >= cp::SIZE_X || shown == 0 ? Format("%d%s", shown, unit) : Format("%+d%s", shown * sign, unit));
         x.valueColour = shown == own ? sa::kText : sa::kGood;
         x.step = [part, v, sign](int d) {
             Do([&](std::string& err) { return fr::AdjustPart(part, cp::Stepped(fr::PartAdjust(part), v, d * sign, g_bigStep), err); });
@@ -563,9 +566,7 @@ void BuildAdjust(Entries& e, int part) {
         x.enter = [part, v, own] {
             Do([&](std::string& err) { return fr::AdjustPart(part, cp::With(fr::PartAdjust(part), v, own), err); });
         };
-        x.hint = wheels ? TR("Стрелки: изменить, Enter: как было. Все четыре колеса сразу.", "Arrows: change, Enter: as it was. All four wheels at once.")
-                 : out ? TR("Стрелки: изменить, Enter: как было. Вторая половина повторяет.", "Arrows: change, Enter: as it was. The other half follows.")
-                     : TR("Стрелки: изменить, Enter: как было.", "Arrows: change, Enter: as it was.");
+        x.hint = hint;
     };
     row(TR("Вперёд / назад", "Forward / back"), cp::MOVE_Y, TR(" см", " cm"), 1);
     row(TR("Выше / ниже", "Up / down"), cp::MOVE_Z, TR(" см", " cm"), 1);
@@ -573,7 +574,22 @@ void BuildAdjust(Entries& e, int part) {
     if (!wheels) row(TR("Наклон вперёд / назад", "Tilt forward / back"), cp::TURN_X, "°", 1);  // a wheel rolls that way by itself
     row(TR("Наклон вбок", "Tilt sideways"), cp::TURN_Y, "°", out ? out : 1);
     row(TR("Поворот", "Turn"), cp::TURN_Z, "°", out ? out : 1);
-    row(TR("Размер", "Size"), cp::SIZE, " %", 1);
+    row(TR("Ширина", "Width"), cp::SIZE_X, " %", 1);
+    row(TR("Длина", "Length"), cp::SIZE_Y, " %", 1);
+    row(TR("Высота", "Height"), cp::SIZE_Z, " %", 1);
+    int wide = cp::Shown(now, cp::SIZE_X), along = cp::Shown(now, cp::SIZE_Y), high = cp::Shown(now, cp::SIZE_Z);
+    bool even = wide == along && along == high;
+    Entry& size = Add(e, TR("Размер целиком", "Whole size"), even ? Format("%d %%", wide) : TR("растянута", "stretched"));
+    size.valueColour = even && wide == 100 ? sa::kText : sa::kGood;
+    size.step = [part](int d) {
+        Do([&](std::string& err) { return fr::AdjustPart(part, cp::Resized(fr::PartAdjust(part), d, g_bigStep), err); });
+    };
+    size.enter = [part] {
+        cp::Adjust a = fr::PartAdjust(part);
+        std::fill(std::begin(a.size), std::end(a.size), 1.0f);
+        Do([&](std::string& err) { return fr::AdjustPart(part, a, err); });
+    };
+    size.hint = hint;
     Entry& reset = Add(e, TR("Вернуть всё как было", "Put it all back"));
     reset.enabled = !now.None();
     reset.enter = [part] { Do([part](std::string& err) { return fr::AdjustPart(part, {}, err); }, TR("Деталь на своём месте.", "The part is where it was.")); };

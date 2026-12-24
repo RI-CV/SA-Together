@@ -1,6 +1,6 @@
 #pragma once
 // Where the player moved a part of its car (the Mod Menu's workshop, 2.2.0): how far from the place the game gives the part,
-// how it is turned and its size. In the car's axes (x to its right, y ahead, z up), about the part's own origin, so the
+// how it is turned and how far it is stretched each way. In the car's axes (x to its right, y ahead, z up), about the part's own origin, so the
 // two halves of a pair take the same numbers with the right one mirrored. No game code here: tools/tests/freeroam_tests.cpp
 // builds this file.
 #include <algorithm>
@@ -20,7 +20,7 @@ constexpr float kMinSize = 0.2f, kMaxSize = 5.0f;
 struct Adjust {
     float move[3] = {0, 0, 0};
     float turn[3] = {0, 0, 0};  // degrees about x (tilt), then y (roll), then z (heading)
-    float size = 1.0f;
+    float size[3] = {1, 1, 1};  // its width, length and height along the car's axes, stretched before it is turned
 
     bool operator==(const Adjust&) const = default;
     bool None() const { return *this == Adjust{}; }
@@ -31,8 +31,8 @@ struct Adjust {
         for (int i = 0; i < 3; ++i) {
             a.move[i] = in(move[i], -kMaxMove, kMaxMove, 0.0f);
             a.turn[i] = in(turn[i], -kMaxTurn, kMaxTurn, 0.0f);
+            a.size[i] = in(size[i], kMinSize, kMaxSize, 1.0f);
         }
-        a.size = in(size, kMinSize, kMaxSize, 1.0f);
         return a;
     }
     Adjust Mirrored() const {  // through the car's middle plane (x = 0): a turn about x stays, the other two change sides
@@ -45,15 +45,15 @@ struct Adjust {
 
 // The menu's rows: what an arrow changes, a small step or a big one (centimetres, degrees, percent), on whole steps so
 // that a value brought back is exactly the one it had
-enum Value { MOVE_X, MOVE_Y, MOVE_Z, TURN_X, TURN_Y, TURN_Z, SIZE, VALUES };
+enum Value { MOVE_X, MOVE_Y, MOVE_Z, TURN_X, TURN_Y, TURN_Z, SIZE_X, SIZE_Y, SIZE_Z, VALUES };
 inline int Shown(const Adjust& a, Value v) {  // cm, degrees, %
-    float f = v <= MOVE_Z ? a.move[v] * 100.0f : v <= TURN_Z ? a.turn[v - TURN_X] : a.size * 100.0f;
+    float f = v <= MOVE_Z ? a.move[v] * 100.0f : v <= TURN_Z ? a.turn[v - TURN_X] : a.size[v - SIZE_X] * 100.0f;
     return (int)std::lround(f);
 }
 inline Adjust With(Adjust a, Value v, int shown) {
     if (v <= MOVE_Z) a.move[v] = (float)shown / 100.0f;
     else if (v <= TURN_Z) a.turn[v - TURN_X] = (float)shown;
-    else a.size = (float)shown / 100.0f;
+    else a.size[v - SIZE_X] = (float)shown / 100.0f;
     return a.Safe();
 }
 inline Adjust Stepped(const Adjust& a, Value v, int direction, bool big) {
@@ -65,10 +65,21 @@ inline Adjust Stepped(const Adjust& a, Value v, int direction, bool big) {
     }
     return With(a, v, to);
 }
+// all three sizes at once, by as much each; it stops where the first of them does, so that the shape comes back the same
+inline Adjust Resized(const Adjust& a, int direction, bool big) {
+    int by = direction * (big ? 10 : 1);
+    for (int v = SIZE_X; v <= SIZE_Z; ++v) {
+        int shown = Shown(a, (Value)v);
+        by = std::clamp(by, std::min(0, (int)std::lround(kMinSize * 100) - shown), std::max(0, (int)std::lround(kMaxSize * 100) - shown));
+    }
+    Adjust b = a;
+    for (int v = SIZE_X; v <= SIZE_Z; ++v) b = With(b, (Value)v, Shown(a, (Value)v) + by);
+    return b;
+}
 
 // A car's adjusted parts, by the part its list has (the left half of a pair). They go to the other games at the end of the
 // car's look (G_VEH_STATUS), where one before 2.2.0 stops reading: u8 n, n x {u16 part, i16 cm x y z, i16 degrees x y z,
-// i16 %}, the menu's whole steps
+// i16 % x y z}, the menu's whole steps
 using Adjusted = std::map<int, Adjust>;
 constexpr int kCarParts = 15;  // CVehicle::m_anUpgrades
 inline void KeepOn(Adjusted& all, const int16_t (&on)[kCarParts]) {  // only the parts that are on the car
@@ -102,7 +113,7 @@ inline bool ReadAdjusted(Reader& r, const int16_t (&on)[kCarParts], Adjusted& al
 }
 
 // As a personal vehicle's line of vehicles.ini: the car's model, then each part with its values as the menu shows them,
-// "560;1138 0 10 30 20 0 0 150;1026 ...". The model: a game before 2.2.0 leaves the line as it was and may put another car
+// "560;1138 0 10 30 20 0 0 150 100 100;1026 ...". The model: a game before 2.2.0 leaves the line as it was and may put another car
 // in the place
 inline std::string AdjustedText(int model, const Adjusted& all) {
     if (all.empty()) return {};
@@ -122,8 +133,9 @@ inline Adjusted AdjustedFrom(const std::string& text, int model, const int16_t (
         std::istringstream values(one);
         int part = 0, shown[VALUES];
         values >> part;
-        for (int& v : shown) values >> v;
+        for (int v = 0; v <= SIZE_X; ++v) values >> shown[v];
         if (!values) continue;  // written by hand, not whole: that part as the game puts it
+        if (!(values >> shown[SIZE_Y] >> shown[SIZE_Z])) shown[SIZE_Y] = shown[SIZE_Z] = shown[SIZE_X];  // one size, as at first
         Adjust a;
         for (int v = 0; v < VALUES; ++v) a = With(a, (Value)v, shown[v]);
         if (!a.None()) all[part] = a;
@@ -150,12 +162,23 @@ inline void Turn(float (&v)[3], const float (&degrees)[3]) {
 }
 
 // `about`: the point of the part that stays where it is as the part turns and grows (its own origin; for a part whose origin
-// is far from what is drawn, as an exhaust's in the middle of the car, the middle of the drawing)
-inline Pose Place(const Pose& own, const Adjust& a, const float (&about)[3] = {0, 0, 0}) {
+// is far from what is drawn, as an exhaust's in the middle of the car, the middle of the drawing).
+// `wheel`: its width is along its axle (its own x) and its length across that, whichever way it steers; rolling changes
+// neither, so a stretched one keeps its outline
+inline Pose Place(const Pose& own, const Adjust& a, const float (&about)[3] = {0, 0, 0}, bool wheel = false) {
     Pose p = own;
+    float steer = wheel ? std::atan2(own.axis[0][1], own.axis[0][0]) : 0.0f, c = std::cos(steer), s = std::sin(steer);
     for (auto& axis : p.axis) {
+        if (wheel) {
+            float width = (axis[0] * c + axis[1] * s) * a.size[0], length = (axis[1] * c - axis[0] * s) * a.size[1];
+            axis[0] = width * c - length * s;
+            axis[1] = width * s + length * c;
+        } else {
+            axis[0] *= a.size[0];
+            axis[1] *= a.size[1];
+        }
+        axis[2] *= a.size[2];
         if (a.turn[0] != 0.0f || a.turn[1] != 0.0f || a.turn[2] != 0.0f) Turn(axis, a.turn);
-        for (float& v : axis) v *= a.size;
     }
     for (int i = 0; i < 3; ++i) {
         p.pos[i] += a.move[i];

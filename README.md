@@ -205,7 +205,7 @@ Mod Menú con F6 y lo maneja con las flechas, Enter y Retroceso, también durant
 - **Vehículos:** pide cualquiera por categoría, hasta 3 a la vez por jugador. También funciona dentro de los cinco estadios
   (Dirt Track, 8-Track, Kickstart, Blood Bowl y sumo), pero no en los demás interiores.
 - **Taller:** piezas, colores y vinilos para cualquier auto. Los demás jugadores los ven. Cada pieza puesta se puede mover,
-  girar y cambiar de tamaño para que encaje, y los demás también lo ven (menos el nitro, la hidráulica y los altavoces,
+  girar y estirar a lo ancho, largo y alto para que encaje, y los demás también lo ven (menos el nitro, la hidráulica y los altavoces,
   que no se ven por fuera).
   En un vehículo personal, el ajuste se guarda con él.
 - **Rampas:** delante del vehículo, con J o desde el menú. Ahí se eligen el modelo, la espera y la duración, se cambia la
