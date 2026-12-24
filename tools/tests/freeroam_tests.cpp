@@ -509,6 +509,26 @@ static void PartAdjust() {
         CHECK(std::fabs(std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]) - 1.5f) < 1e-5f);
         CHECK(std::fabs(u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) < 1e-5f);
     }
+    // a part between the car's frame and its drawing: placed from a frame turned, sized and moved, it comes where it should
+    cp::Pose wheel;
+    const float rolled[3] = {130, 0, 25};
+    for (auto& axis : wheel.axis) {
+        cp::Turn(axis, rolled);
+        for (float& v : axis) v *= 0.8f;
+    }
+    wheel.pos[0] = 0.8f, wheel.pos[1] = 1.4f, wheel.pos[2] = -0.3f;
+    cp::Pose child, want = cp::Place(wheel, a), flat;
+    CHECK(cp::ChildAt(want, wheel, child));
+    cp::Pose back = cp::Within(child, wheel);
+    for (int i = 0; i < 3; ++i) {
+        CHECK(std::fabs(back.pos[i] - want.pos[i]) < 1e-5f);
+        for (int j = 0; j < 3; ++j) CHECK(std::fabs(back.axis[i][j] - want.axis[i][j]) < 1e-5f);
+    }
+    const float middle[3] = {0.4f, -2.1f, 0.1f};  // turned and grown about its middle: only the move moves that
+    cp::Pose grown = cp::Place(wheel, a, middle);
+    for (int i = 0; i < 3; ++i) CHECK(std::fabs(at(grown, middle, i) - at(wheel, middle, i) - a.move[i]) < 1e-5f);
+    for (auto& axis : flat.axis) axis[2] = 0.0f;
+    CHECK(!cp::ChildAt(want, flat, child));
     // the menu's rows: whole steps, there and back to exactly nothing, the limits, a turn all the way round
     for (int v = 0; v < cp::VALUES; ++v)
         for (bool big : {false, true}) {

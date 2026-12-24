@@ -149,14 +149,47 @@ inline void Turn(float (&v)[3], const float (&degrees)[3]) {
     }
 }
 
-inline Pose Place(const Pose& own, const Adjust& a) {
+// `about`: the point of the part that stays where it is as the part turns and grows (its own origin; for a part whose origin
+// is far from what is drawn, as an exhaust's in the middle of the car, the middle of the drawing)
+inline Pose Place(const Pose& own, const Adjust& a, const float (&about)[3] = {0, 0, 0}) {
     Pose p = own;
     for (auto& axis : p.axis) {
         if (a.turn[0] != 0.0f || a.turn[1] != 0.0f || a.turn[2] != 0.0f) Turn(axis, a.turn);
         for (float& v : axis) v *= a.size;
     }
-    for (int i = 0; i < 3; ++i) p.pos[i] += a.move[i];
+    for (int i = 0; i < 3; ++i) {
+        p.pos[i] += a.move[i];
+        for (int r = 0; r < 3; ++r) p.pos[i] += about[r] * (own.axis[r][i] - p.axis[r][i]);
+    }
     return p;
+}
+
+// `child` hung in `parent`: where it is in the parent's own parent
+inline Pose Within(const Pose& child, const Pose& parent) {
+    Pose p;
+    auto turned = [&](const float (&v)[3], int i) { return v[0] * parent.axis[0][i] + v[1] * parent.axis[1][i] + v[2] * parent.axis[2][i]; };
+    for (int i = 0; i < 3; ++i) {
+        for (int row = 0; row < 3; ++row) p.axis[row][i] = turned(child.axis[row], i);
+        p.pos[i] = turned(child.pos, i) + parent.pos[i];
+    }
+    return p;
+}
+// the child that hung in `parent` comes to `at`; false for a parent with no room in it (a size of 0)
+inline bool ChildAt(const Pose& at, const Pose& parent, Pose& child) {
+    const auto& m = parent.axis;
+    float inv[3][3];
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            inv[c][r] = m[(r + 1) % 3][(c + 1) % 3] * m[(r + 2) % 3][(c + 2) % 3] - m[(r + 1) % 3][(c + 2) % 3] * m[(r + 2) % 3][(c + 1) % 3];
+    float det = m[0][0] * inv[0][0] + m[0][1] * inv[1][0] + m[0][2] * inv[2][0];
+    if (!(std::fabs(det) > 1e-6f)) return false;
+    Pose back;  // the parent undone
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c) back.axis[r][c] = inv[r][c] / det;
+    for (int i = 0; i < 3; ++i)
+        back.pos[i] = -(parent.pos[0] * back.axis[0][i] + parent.pos[1] * back.axis[1][i] + parent.pos[2] * back.axis[2][i]);
+    child = Within(at, back);
+    return true;
 }
 
 }  // namespace coop::carparts

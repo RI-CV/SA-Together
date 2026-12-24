@@ -521,14 +521,14 @@ void BuildWorkshop(Entries& e) {
         x.hint = car.empty() ? TR("Стрелки: выбрать деталь, Enter: поставить (\"нет\": снять).", "Arrows: pick a part, Enter: put it on (\"none\": take it off).")
                              : Format(TR("Для %s. Стрелки: выбрать, Enter: поставить.", "Made for the %s. Arrows: pick, Enter: put it on."), car.c_str());
     }
-    // at the end, so that a part put on or taken off moves no row above. Not the wheels, exhausts and bumpers (they take the
-    // place of the car's own) nor what has no model on it
+    // at the end, so that a part put on or taken off moves no row above. Not what has no
+    // model on it (nitro, hydraulics, the stereo)
     std::vector<int> parts = fr::AdjustableParts();
     Header(e, TR("Подогнать деталь", "Adjust a part"));
     if (parts.empty()) {
         Entry& none = Add(e, TR("Нечего подгонять", "Nothing to adjust yet"));
         none.enabled = false;
-        none.hint = TR("Поставьте спойлер, пороги, крышу, капот, фары или воздухозаборники.", "Put on a spoiler, skirts, a roof, a hood, lamps or vents.");
+        none.hint = TR("Поставьте деталь. Нитро, гидравлика и сабвуфер не видны снаружи.", "Put on a part. Nitro, hydraulics and the stereo have nothing to see.");
     }
     for (int part : parts) {
         bool moved = !fr::PartAdjust(part).None();
@@ -548,6 +548,7 @@ void BuildAdjust(Entries& e, int part) {
     }
     cp::Adjust now = fr::PartAdjust(part);
     int out = fr::PartOutwards(part);
+    bool wheels = fm::GroupOf(part) == fm::PART_WHEELS;
     Entry& big = Add(e, TR("Шаг", "Step"), g_bigStep ? TR("крупный", "big") : TR("мелкий", "small"));
     big.step = [](int) { g_bigStep = !g_bigStep; };
     big.hint = TR("Мелкий: 1 см, 1° и 1 %. Крупный: 5 см, 15° и 10 %.", "Small: 1 cm, 1° and 1 %. Big: 5 cm, 15° and 10 %.");
@@ -562,13 +563,14 @@ void BuildAdjust(Entries& e, int part) {
         x.enter = [part, v, own] {
             Do([&](std::string& err) { return fr::AdjustPart(part, cp::With(fr::PartAdjust(part), v, own), err); });
         };
-        x.hint = out ? TR("Стрелки: изменить, Enter: как было. Вторая половина повторяет.", "Arrows: change, Enter: as it was. The other half follows.")
+        x.hint = wheels ? TR("Стрелки: изменить, Enter: как было. Все четыре колеса сразу.", "Arrows: change, Enter: as it was. All four wheels at once.")
+                 : out ? TR("Стрелки: изменить, Enter: как было. Вторая половина повторяет.", "Arrows: change, Enter: as it was. The other half follows.")
                      : TR("Стрелки: изменить, Enter: как было.", "Arrows: change, Enter: as it was.");
     };
     row(TR("Вперёд / назад", "Forward / back"), cp::MOVE_Y, TR(" см", " cm"), 1);
     row(TR("Выше / ниже", "Up / down"), cp::MOVE_Z, TR(" см", " cm"), 1);
     row(out ? TR("Наружу / внутрь", "Outwards / inwards") : TR("Вправо / влево", "Right / left"), cp::MOVE_X, TR(" см", " cm"), out ? out : 1);
-    row(TR("Наклон вперёд / назад", "Tilt forward / back"), cp::TURN_X, "°", 1);
+    if (!wheels) row(TR("Наклон вперёд / назад", "Tilt forward / back"), cp::TURN_X, "°", 1);  // a wheel rolls that way by itself
     row(TR("Наклон вбок", "Tilt sideways"), cp::TURN_Y, "°", out ? out : 1);
     row(TR("Поворот", "Turn"), cp::TURN_Z, "°", out ? out : 1);
     row(TR("Размер", "Size"), cp::SIZE, " %", 1);

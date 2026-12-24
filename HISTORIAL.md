@@ -37,18 +37,19 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 Función jugable nueva en el Taller. Solo cambia el cliente (`coop.asi`); el protocolo sigue en 68.
 
 ### Novedades y cambios
-- **Ajustar una pieza** (Mod Menú › Taller, al final): los alerones, faldones, techos, capós, faros y tomas de aire que añade el Taller se pueden mover (±125 cm en tres ejes), girar (tres ejes) y cambiar de tamaño (20-500 %). Las flechas cambian cada valor, con paso pequeño (1 cm, 1°, 1 %) o grande (5 cm, 15°, 10 %); Enter repone esa fila y «Restablecer todo», la pieza entera. En las parejas, la otra mitad se ajusta en espejo.
+- **Ajustar una pieza** (Mod Menú › Taller, al final): todas las piezas del Taller que se ven en el auto (alerones, faldones, techos, capós, faros, tomas de aire, defensas, ruedas, escapes y parachoques) se pueden mover (±125 cm en tres ejes), girar (tres ejes) y cambiar de tamaño (20-500 %). Las flechas cambian cada valor, con paso pequeño (1 cm, 1°, 1 %) o grande (5 cm, 15°, 10 %); Enter repone esa fila y «Restablecer todo», la pieza entera. En las parejas, la otra mitad se ajusta en espejo; las cuatro ruedas cambian a la vez y mantienen su sitio e inclinación al rodar.
 - El ajuste se conserva al reparar el auto y se olvida al quitar la pieza o cambiarla por otra.
 - **Los demás jugadores ven el ajuste**, en vivo y al entrar a la partida, y sigue al auto cuando lo conduce otro. Viaja al final de `G_VEH_STATUS` (el aspecto del auto), donde una versión anterior deja de leer: quien tenga la 2.1.x o la 2.0.x juega igual y ve la pieza en su sitio normal. Si conduce el auto, el ajuste se conserva para los demás.
 - **Los vehículos personales guardan el ajuste** en `coop\vehicles.ini` (clave `adjusted`): vuelve al sacar el vehículo, en otra sesión y al recuperarlo tras destruirse.
-- No se ajustan las que sustituyen piezas del auto (ruedas, parachoques, escapes) ni las que no tienen modelo (nitro, hidráulica, altavoces).
+- No se ajustan el nitro, la hidráulica ni los altavoces: no tienen dibujo en el auto.
 
 ### Problemas conocidos resueltos
+- **Escapes:** desde la 2.1.0 no se podía poner ninguno, ni en el Mod Menú ni en los talleres del juego: la comprobación de si el auto tiene sitio para una pieza rechazaba todos los escapes. Vuelven a ponerse en los autos que lo tienen.
 - **Mod Menú:** la ayuda del pie se salía del panel cuando era larga. Ahora ocupa hasta dos líneas dentro de él.
 
 ### Problemas conocidos
 - Solo se guarda en los vehículos personales: un auto dejado en el garaje de un escondite vuelve con sus piezas en el sitio normal, porque el registro del juego no tiene lugar para el ajuste.
-- Es solo visual: no cambia las colisiones. Sin probar con autos de mods.
+- Es solo visual: no cambia las colisiones ni la altura del auto (unas ruedas más grandes se hunden en el suelo y en la carrocería), y el humo del escape sale de donde salía. Sin probar con autos de mods.
 
 ## 2.1.1 — 2026-12-24 (PATCH; etiqueta `v2.1.1`)
 
