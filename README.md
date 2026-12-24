@@ -1,4 +1,4 @@
-# SA:Together v2.1.0
+# SA:Together v2.1.1
 
 <p align="center">
   <a href="https://github.com/RI-CV/SA-Together/releases/latest/download/sa_together.exe"><b>⬇ Descargar SA:Together (sa_together.exe)</b></a>
@@ -585,8 +585,8 @@ A mano: descarga `SA-Together-vX.Y.Z.zip` de [Releases](https://github.com/RI-CV
 sobre los archivos anteriores. No hace falta volver a ejecutar `install.bat`. Tu configuración y el progreso de los
 compañeros se conservan.
 
-Todos los jugadores de una partida deben tener versiones compatibles: la 2.0.x y la 2.1.0 usan el protocolo 68 y **no se conecta
-con las versiones 1.x** ni con otros mods cooperativos. Una 2.0.x puede jugar con la 2.1.0 en partidas de hasta 4 jugadores; en una de más, el
+Todos los jugadores de una partida deben tener versiones compatibles: la 2.0.x y la 2.1.x usan el protocolo 68 y **no se conecta
+con las versiones 1.x** ni con otros mods cooperativos. Una 2.0.x puede jugar con la 2.1.x en partidas de hasta 4 jugadores; en una de más, el
 servidor la rechaza y pide actualizar. El historial de cada versión está en [HISTORIAL.md](HISTORIAL.md).
 
 ## Cómo jugar
