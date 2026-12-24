@@ -38,6 +38,29 @@ struct Adjust {
     }
 };
 
+// The menu's rows: what an arrow changes, a small step or a big one (centimetres, degrees, percent), on whole steps so
+// that a value brought back is exactly the one it had
+enum Value { MOVE_X, MOVE_Y, MOVE_Z, TURN_X, TURN_Y, TURN_Z, SIZE, VALUES };
+inline int Shown(const Adjust& a, Value v) {  // cm, degrees, %
+    float f = v <= MOVE_Z ? a.move[v] * 100.0f : v <= TURN_Z ? a.turn[v - TURN_X] : a.size * 100.0f;
+    return (int)std::lround(f);
+}
+inline Adjust With(Adjust a, Value v, int shown) {
+    if (v <= MOVE_Z) a.move[v] = (float)shown / 100.0f;
+    else if (v <= TURN_Z) a.turn[v - TURN_X] = (float)shown;
+    else a.size = (float)shown / 100.0f;
+    return a.Safe();
+}
+inline Adjust Stepped(const Adjust& a, Value v, int direction, bool big) {
+    int step = v <= MOVE_Z ? (big ? 5 : 1) : v <= TURN_Z ? (big ? 15 : 1) : (big ? 10 : 1);
+    int to = Shown(a, v) + direction * step;
+    if (v >= TURN_X && v <= TURN_Z) {  // round and round, 180 once
+        while (to > 180) to -= 360;
+        while (to <= -180) to += 360;
+    }
+    return With(a, v, to);
+}
+
 // A frame's place in its parent as RenderWare keeps it: a point p of the part is at p.x * axis[0] + p.y * axis[1] +
 // p.z * axis[2] + pos
 struct Pose {

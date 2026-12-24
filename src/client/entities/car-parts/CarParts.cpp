@@ -6,6 +6,7 @@
 #include "entities/car-parts/CarParts.h"
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 
 #include "common/lib/log/Log.h"
@@ -137,6 +138,13 @@ bool Adjustable(CVehicle* v, int part) { return ForPart(v, freeroam::LeftHalfOf(
 Adjust Get(CVehicle* v, int part) {
     const Adjust* a = v ? Find(v, part) : nullptr;
     return a ? *a : Adjust{};
+}
+
+int Outwards(CVehicle* v, int part) {
+    part = freeroam::LeftHalfOf(part);
+    bool pair = std::any_of(std::begin(freeroam::kLinkedParts), std::end(freeroam::kLinkedParts), [part](const auto& l) { return l[0] == part; });
+    const UpgradePosnDesc* place = v && pair ? PlaceOf(v, KindOf(part), false) : nullptr;
+    return !place ? 0 : place->pos[0] < 0.0f ? -1 : 1;
 }
 
 bool Set(CVehicle* v, int part, const Adjust& wanted) {

@@ -429,12 +429,15 @@ bool FitPart(int part, std::string& error) {
                           "This car has no place for that part: it was left off so the game does not crash."),
                false;
     }
+    std::vector<uint16_t> had(v->Upgrades(), v->Upgrades() + 15);
     int dummy = 0;
     Cmd(0x06E7).I(h).I(part).Out(&dummy).Run();  // ADD_VEHICLE_MOD
     if (!PartOn(part)) {  // its linked half has no place (app/patches), or the list of 15 is full
         LOGW("Freeroam: part %d did not go on car model %d", part, (int)v->ModelIndex());
         return error = TR("Деталь не встала на эту машину.", "The part did not go on this car."), false;
     }
+    for (uint16_t old : had)  // the one it took the place of goes with its adjustment, as one taken off
+        if (old != 0xFFFF && !PartOn(old)) carparts::Forget(v, old);
     LOGD("Freeroam: part %d on car model %d", part, (int)v->ModelIndex());
     return true;
 }
@@ -451,6 +454,26 @@ bool RemovePart(int group, std::string& error) {
         for (int s = 0; s < 15; ++s)
             if (v->Upgrades()[s] == (uint16_t)part) v->Upgrades()[s] = 0xFFFF;
     }
+    return true;
+}
+
+std::vector<int> AdjustableParts() {
+    std::vector<int> parts;
+    std::string error;
+    if (!Tunable(error)) return parts;
+    CVehicle* v = Driven(Me());
+    for (int s = 0; s < 15; ++s)
+        if (int part = v->Upgrades()[s]; part != 0xFFFF && freeroam::GroupOf(part) >= 0 && carparts::Adjustable(v, part)) parts.push_back(part);
+    return parts;
+}
+
+carparts::Adjust PartAdjust(int part) { return carparts::Get(Driven(Me()), part); }
+int PartOutwards(int part) { return carparts::Outwards(Driven(Me()), part); }
+
+bool AdjustPart(int part, const carparts::Adjust& a, std::string& error) {
+    if (!Tunable(error)) return false;
+    if (!PartOn(part) || !carparts::Set(Driven(Me()), part, a))
+        return error = TR("Этой детали на машине нет.", "The car has no such part."), false;
     return true;
 }
 

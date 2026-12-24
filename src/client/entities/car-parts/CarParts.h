@@ -10,6 +10,8 @@ namespace coop::carparts {
 
 bool Adjustable(game::CVehicle* v, int part);  // that part is on the car and can be moved
 Adjust Get(game::CVehicle* v, int part);
+// which way is outwards for a pair's half on the car's list: -1 the car's left, 1 its right; 0 for a part that is no pair
+int Outwards(game::CVehicle* v, int part);
 // `part` is the one on the car's list (the left half of a pair; its right half follows, mirrored). Kept while the car
 // lives: the game making the part again finds it. False when the part cannot be moved.
 bool Set(game::CVehicle* v, int part, const Adjust& a);

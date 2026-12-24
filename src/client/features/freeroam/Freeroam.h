@@ -4,7 +4,9 @@
 // widgets/mod-menu. Every function says why not in `error` and does nothing then.
 #include <cstdint>
 #include <string>
+#include <vector>
 
+#include "entities/car-parts/PartAdjust.h"
 #include "entities/freeroam/FreeroamRules.h"
 
 namespace coop::fr {
@@ -19,6 +21,11 @@ bool PartOn(int part);      // that part is on it
 bool PartIsStandard(int part);  // a mod shop of the game offers it for this car
 bool FitPart(int part, std::string& error);
 bool RemovePart(int group, std::string& error);  // every part of the group
+// the parts on it the player can move, turn and resize (entities/car-parts), as its list has them
+std::vector<int> AdjustableParts();
+carparts::Adjust PartAdjust(int part);
+int PartOutwards(int part);  // carparts::Outwards
+bool AdjustPart(int part, const carparts::Adjust& a, std::string& error);
 int CarColour(int which);  // 0 primary, 1 secondary; -1 no car
 bool SetCarColour(int which, int colour, std::string& error);
 bool SetPaintjob(int index, std::string& error);  // 0..2

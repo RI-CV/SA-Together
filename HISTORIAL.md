@@ -32,6 +32,22 @@ Si un merge reúne cambios de varios tipos, manda el más alto. Al subir una par
 7. **Firma (desde 2.0.3):** en el PC del mantenedor, `py -3 tools/sign_release.py vX.Y.Z` descarga el zip del borrador, firma la lista de sus archivos (Ed25519) con la clave privada de `%USERPROFILE%\SA-Together-firma\release-signing.key`, sube `SA-Together-vX.Y.Z.sig` y, si se confirma, publica la release. Sin `.sig` el lanzador no instala la versión. La clave privada nunca se sube a GitHub, ni a un secreto de la CI, ni se comparte; guardar una copia fuera del PC (memoria USB o gestor de contraseñas). Las releases anteriores a 2.0.3 se pueden firmar igual para que sigan instalándose desde el lanzador.
 8. **Versiones de prueba (`preX.Y.Z`):** para probar un cambio antes de publicarlo, `git tag -a pre2.1.0 -m "Prueba de la 2.1.0"` y `git push origin pre2.1.0` (si hace falta repetir: `pre2.1.0-2`, `pre2.1.0-3`). La CI las publica solas como **pre-release** (no borrador), "SA:Together prueba pre2.1.0", con el zip y `sa_together.exe`; el juego dice `2.1.0-pre` (`2.1.0-pre2` para `pre2.1.0-2`) en F9, los registros y `crash.log`. No cuentan como versión: no se firman, el lanzador las lista con una etiqueta morada «pre» pero no las instala (ni como última versión ni como actualización) y se instalan a mano (extraer el zip sobre el juego). Sus notas son las de la sección `## X.Y.Z` de este archivo, que debe existir. Al publicar la definitiva (`vX.Y.Z`), las pruebas se conservan.
 
+## Sin publicar (propuesta: 2.2.0, MINOR)
+
+Función jugable nueva en el Taller. Solo cambia el cliente (`coop.asi`); el protocolo sigue en 68.
+
+### Novedades y cambios
+- **Ajustar una pieza** (Mod Menú › Taller, al final): los alerones, faldones, techos, capós, faros y tomas de aire que añade el Taller se pueden mover (±50 cm en tres ejes), girar (tres ejes) y cambiar de tamaño (50-200 %). Las flechas cambian cada valor, con paso pequeño (1 cm, 1°, 1 %) o grande (5 cm, 15°, 10 %); Enter repone esa fila y «Restablecer todo», la pieza entera. En las parejas, la otra mitad se ajusta en espejo.
+- El ajuste se conserva al reparar el auto y se olvida al quitar la pieza o cambiarla por otra.
+- No se ajustan las que sustituyen piezas del auto (ruedas, parachoques, escapes) ni las que no tienen modelo (nitro, hidráulica, altavoces).
+
+### Problemas conocidos resueltos
+- **Mod Menú:** la ayuda del pie se salía del panel cuando era larga. Ahora ocupa hasta dos líneas dentro de él.
+
+### Problemas conocidos
+- El ajuste solo lo ve quien lo hace y se pierde al salir de la partida: falta enviarlo a los demás y guardarlo en los vehículos personales.
+- Es solo visual: no cambia las colisiones. Sin probar con autos de mods.
+
 ## 2.1.1 — 2026-12-24 (PATCH; etiqueta `v2.1.1`)
 
 Sube `PATCH`: corrige un cierre del juego y un límite que no se aplicaba. **Conviene actualizar desde la 2.1.0.** Cambia el cliente (`coop.asi`); el servidor y el lanzador solo cambian de número. El protocolo sigue en 68: se juega con la 2.1.0 y con las 2.0.x (estas, en partidas de hasta 4 jugadores).

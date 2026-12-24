@@ -509,6 +509,25 @@ static void PartAdjust() {
         CHECK(std::fabs(std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]) - 1.5f) < 1e-5f);
         CHECK(std::fabs(u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) < 1e-5f);
     }
+    // the menu's rows: whole steps, there and back to exactly nothing, the limits, a turn all the way round
+    for (int v = 0; v < cp::VALUES; ++v)
+        for (bool big : {false, true}) {
+            cp::Adjust m;
+            for (int i = 0; i < 4; ++i) m = cp::Stepped(m, (cp::Value)v, 1, big);
+            CHECK(!m.None() && cp::Shown(m, (cp::Value)v) > cp::Shown({}, (cp::Value)v));
+            for (int i = 0; i < 4; ++i) m = cp::Stepped(m, (cp::Value)v, -1, big);
+            CHECK(m.None());
+            for (int i = 0; i < 400; ++i) {
+                m = cp::Stepped(m, (cp::Value)v, i % 7 ? 1 : -1, big);
+                CHECK(m == m.Safe());
+            }
+            CHECK(cp::With(m, (cp::Value)v, cp::Shown({}, (cp::Value)v)).None());
+        }
+    cp::Adjust edge;
+    for (int i = 0; i < 60; ++i) edge = cp::Stepped(edge, cp::MOVE_Z, 1, false), edge = cp::Stepped(edge, cp::SIZE, -1, false);
+    CHECK(cp::Shown(edge, cp::MOVE_Z) == 50 && cp::Shown(edge, cp::SIZE) == 50);
+    CHECK(cp::Shown(cp::Stepped(cp::With({}, cp::TURN_Z, 180), cp::TURN_Z, 1, false), cp::TURN_Z) == -179);
+    CHECK(cp::Shown(cp::Stepped(cp::With({}, cp::TURN_Z, -179), cp::TURN_Z, -1, false), cp::TURN_Z) == 180);
     std::printf("workshop: a part moved, turned and resized, its pair mirrored: ok\n");
 }
 
