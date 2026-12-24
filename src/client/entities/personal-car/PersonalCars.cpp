@@ -287,6 +287,7 @@ void Load() {
         int16_t parts[carparts::kCarParts];
         memcpy(parts, s.record.data() + 0x14, sizeof(parts));
         s.look.adjusted = carparts::AdjustedFrom(ini.Get(sec, "adjusted"), s.Model(), parts);
+        s.look.dirt = (int8_t)std::clamp(ini.GetInt(sec, "dirt", -1), -1, freeroam::kMaxDirt);
         g_slots[i] = s;
     }
     // the first version kept an aircraft in any place
@@ -316,6 +317,7 @@ void Save() {
         ini.Set(sec, "tyres", Hex(s.look.bikeTyres, 2));
         std::string adjusted = carparts::AdjustedText(s.Model(), s.look.adjusted);
         if (!adjusted.empty() || !ini.Get(sec, "adjusted").empty()) ini.Set(sec, "adjusted", adjusted);
+        ini.SetInt(sec, "dirt", s.look.dirt);
     }
     if (!ini.Save(FilePath())) LOGW("Personal vehicles: vehicles.ini could not be written");
 }
@@ -356,7 +358,7 @@ void Capture(CVehicle* v, Slot& s) {
     VehicleLook look = LookOf(v);
     float health = v->Health();
     if (rec == s.record && !memcmp(look.damage, s.look.damage, sizeof(look.damage)) &&
-        !memcmp(look.bikeTyres, s.look.bikeTyres, 2) && look.adjusted == s.look.adjusted && std::fabs(health - s.health) < 1.0f)
+        !memcmp(look.bikeTyres, s.look.bikeTyres, 2) && look.adjusted == s.look.adjusted && look.dirt == s.look.dirt && std::fabs(health - s.health) < 1.0f)
         return;
     s.record = rec, s.look = look, s.health = health;
     g_dirty = true;
@@ -634,6 +636,7 @@ void Arrive(CVehicle* v, const Slot& s, const CVector& pos, float heading) {
     v->Health() = std::max(s.health, 300.0f);  // under 250 it burns and blows up as it comes
     carparts::Show(v, s.look.adjusted);
     ShowDamage(v, s.look);
+    ShowDirt(v, s.look.dirt);
     SetPlate(v, s.plate);
 }
 
@@ -1683,8 +1686,10 @@ bool Recover(int slot, std::string& error) {
     s.destroyed = false;
     s.health = 1000.0f;
     auto adjusted = std::move(s.look.adjusted);
+    int8_t dirt = s.look.dirt;
     s.look = VehicleLook();  // whole again, its parts as they were fitted
     s.look.adjusted = std::move(adjusted);
+    s.look.dirt = dirt;
     Save();
     LOGI("Personal vehicle %d bought back", slot + 1);
     return true;

@@ -409,6 +409,10 @@ static void Tuning() {
         CHECK(n >= 0 && n < fm::kCarColours && p >= 0 && p < fm::kCarColours);
     }
     CHECK(fm::StepColour(126, 1) == 0 && fm::StepColour(0, -1) == 126);
+    CHECK(fm::StepPaintjob(-1, 1) == 0 && fm::StepPaintjob(2, 1) == -1 && fm::StepPaintjob(-1, -1) == 2 && fm::StepPaintjob(0, -1) == -1);
+    CHECK(fm::DirtLevel(-1.0f) == 0 && fm::DirtLevel(NAN) == 0 && fm::DirtLevel(7.9f) == 7 && fm::DirtLevel(1e9f) == 15);
+    CHECK(fm::CleanPercent(0) == 100 && fm::CleanPercent(fm::kMaxDirt) == 0);
+    for (int d = 1; d <= fm::kMaxDirt; ++d) CHECK(fm::CleanPercent(d) < fm::CleanPercent(d - 1) && fm::DirtLevel((float)d) == d);
     std::printf("tuning: 194 parts (171 to pick, 23 right halves) in %d groups, named, safe ids only: ok\n", (int)fm::PART_GROUPS);
 }
 

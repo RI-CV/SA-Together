@@ -28,7 +28,11 @@ int PartOutwards(int part);  // carparts::Outwards
 bool AdjustPart(int part, const carparts::Adjust& a, std::string& error);
 int CarColour(int which);  // 0 primary, 1 secondary; -1 no car
 bool SetCarColour(int which, int colour, std::string& error);
-bool SetPaintjob(int index, std::string& error);  // 0..2
+int Paintjob();                                   // -1 none
+bool SetPaintjob(int index, std::string& error);  // 0..2, -1 takes it off
+int CarDirt();                                    // 0 clean .. freeroam::kMaxDirt; the roads and the rain go on changing it
+bool DirtShows();                                 // cardirt::Shows
+bool SetCarDirt(int level, std::string& error);
 
 // ---- ramps ahead of our vehicle (or of us on foot), in every game
 bool Ramp(std::string& error);

@@ -16,11 +16,13 @@
 #include "common/api/protocol/Protocol.h"
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
+#include "entities/car-dirt/CarDirt.h"
 #include "entities/car-parts/CarParts.h"
 #include "entities/freeroam/FreeroamState.h"
 #include "entities/player/Players.h"
 #include "entities/profile/Profile.h"
 #include "entities/session/Flow.h"
+#include "entities/vehicle/Vehicles.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/config/Config.h"
 #include "shared/game/Game.h"
@@ -494,11 +496,30 @@ bool SetCarColour(int which, int colour, std::string& error) {
     return true;
 }
 
+int Paintjob() {
+    CVehicle* v = Driven(Me());
+    return v ? PaintjobOf(v) : -1;
+}
+
 bool SetPaintjob(int index, std::string& error) {
     if (!Tunable(error)) return false;
-    if (index < 0 || index > 2) return false;
+    if (index == -1) return TakePaintjobOff(Driven(Me())), true;
+    if (index < 0 || index >= freeroam::kPaintjobs) return false;
     // CVehicle::SetRemap reads the model's paintjob at that index: a car without one stays as it is
     Cmd(0x06ED).I(GetVehicleRef(Driven(Me()))).I(index).Run();  // GIVE_VEHICLE_PAINTJOB
+    return true;
+}
+
+int CarDirt() {
+    CVehicle* v = Driven(Me());
+    return v ? freeroam::DirtLevel(v->Dirt()) : 0;
+}
+
+bool DirtShows() { return cardirt::Shows(Driven(Me())); }
+
+bool SetCarDirt(int level, std::string& error) {
+    if (!Tunable(error)) return false;
+    ShowDirt(Driven(Me()), std::clamp(level, 0, freeroam::kMaxDirt));
     return true;
 }
 

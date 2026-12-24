@@ -22,6 +22,7 @@ struct VehicleLook {
     uint8_t bikeTyres[2] = {};
     uint8_t lock = 0;  // CVehicle::m_nDoorLock: a mission locks and unlocks its cars after they are known to both
     carparts::Adjusted adjusted;  // the parts moved, turned or resized in the workshop
+    int8_t dirt = -1;             // how dirty, 0..15 (freeroam::DirtLevel); -1: its owner's game is before 2.2.0 and says nothing
     VehicleLook() {
         for (int16_t& u : upgrades) u = -1;
     }
@@ -180,6 +181,9 @@ private:
 
 // what a car looks like now, its damage with it, and that damage (with a bike's tyres) put on a car just made
 VehicleLook LookOf(game::CVehicle* v);
+int PaintjobOf(game::CVehicle* v);  // -1 none; one still being loaded counts
+void TakePaintjobOff(game::CVehicle* v);
+void ShowDirt(game::CVehicle* v, int level);  // -1: as it is
 void ShowDamage(game::CVehicle* v, const VehicleLook& look);
 
 // Vehicles that are synchronised at all (trains are left to each game). An RC toy is its player's game's car with

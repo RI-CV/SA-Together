@@ -353,6 +353,7 @@ struct CVehicle : CPhysical {
     uint8_t& NumPassengers() { return Field<uint8_t>(this, 0x484); }
     uint8_t& MaxPassengers() { return Field<uint8_t>(this, 0x488); }
     float& SteerAngle() { return Field<float>(this, 0x494); }
+    float& Dirt() { return Field<float>(this, 0x4B0); }  // 0 clean .. 15, one body texture for each whole level (entities/car-dirt)
     float& GasPedal() { return Field<float>(this, 0x49C); }
     float& BrakePedal() { return Field<float>(this, 0x4A0); }
     uint8_t& CreatedBy() { return Field<uint8_t>(this, 0x4A4); }

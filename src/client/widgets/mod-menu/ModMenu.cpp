@@ -486,16 +486,29 @@ void BuildWorkshop(Entries& e) {
     if (model != g_tunedModel) {  // another car: the choices start from its own parts
         g_tunedModel = model;
         for (int g = 0; g < fm::PART_GROUPS; ++g) g_partPick[g] = fr::FittedPart(g);
-        g_paint = 0;
+        g_paint = fr::Paintjob();
     }
     for (int which = 0; which < 2; ++which) {
         Entry& c = Add(e, which ? TR("Цвет 2", "Colour 2") : TR("Цвет 1", "Colour 1"), Format("%d", fr::CarColour(which)));
         c.step = [which](int d) { Do([&](std::string& err) { return fr::SetCarColour(which, fm::StepColour(fr::CarColour(which), d), err); }); };
     }
-    Entry& paint = Add(e, TR("Винил", "Paintjob"), Format("%d", g_paint + 1));
-    paint.step = [](int d) { g_paint = (g_paint + d + 3) % 3; };
-    paint.enter = [] { Do([](std::string& err) { return fr::SetPaintjob(g_paint, err); }); };
-    paint.hint = TR("Есть не у всех машин: у других ничего не меняется.", "Only some cars have them: the others stay as they are.");
+    Entry& paint = Add(e, TR("Винил", "Paintjob"), g_paint < 0 ? TR("без винила", "no paintjob") : Format("%d", g_paint + 1));
+    paint.valueColour = g_paint == fr::Paintjob() ? sa::kGood : sa::kText;  // as it is on the car
+    paint.step = [](int d) { g_paint = fm::StepPaintjob(g_paint, d); };
+    paint.enter = [] {
+        if (g_paint < 0) Do([](std::string& err) { return fr::SetPaintjob(-1, err); }, TR("Винил снят.", "The paintjob is off."));
+        else Do([](std::string& err) { return fr::SetPaintjob(g_paint, err); });
+    };
+    paint.hint = TR("Стрелки: выбрать, Enter: нанести (\"без винила\": снять). Есть не у всех машин.",
+                    "Arrows: pick one, Enter: put it on (\"no paintjob\": take it off). Only some cars have them.");
+    Entry& clean = Add(e, TR("Чистота", "Cleanliness"), Format("%d %%", fm::CleanPercent(fr::CarDirt())));
+    clean.enabled = fr::DirtShows();
+    clean.step = [](int d) { Do([d](std::string& err) { return fr::SetCarDirt(fr::CarDirt() - d, err); }); };
+    clean.enter = [] { Do([](std::string& err) { return fr::SetCarDirt(0, err); }, TR("Машина чистая.", "The car is clean.")); };
+    clean.hint = !clean.enabled ? TR("Краска этой машины не показывает грязь: так у машин с винилами.",
+                                     "This car's paint shows no dirt: the ones that take a paintjob are like that.")
+                                : TR("100 %: чистая. Enter: вымыть. В пути она снова пачкается.",
+                                     "100 %: clean. Enter: wash it. It gets dirty again on the road.");
     Header(e, TR("Детали (* с другой машины)", "Parts (* from another car)"));
     for (const fm::PartList& list : fm::Parts()) {
         int g = list.group;
